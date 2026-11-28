@@ -229,7 +229,7 @@ static void enhance_bitmap_glyph(unsigned char* pixels, int w, int h, float pixe
 ZenFont* zen_font_load_memory(const unsigned char* data, size_t size, int index) {
     if (!data || size == 0 || index < 0) return NULL;
 
-    ZenFont* font = (ZenFont*)calloc(1, sizeof(ZenFont));
+    ZenFont* font = (ZenFont*)zen__alloc(sizeof(ZenFont));
     if (!font) return NULL;
 
     font->id = s_next_font_id++;
@@ -516,4 +516,16 @@ int zen_font_get_glyph(ZenFont* font, int codepoint, float font_size, int mode, 
     }
 
     return 1;
+}
+
+void zen__font_shutdown(void) {
+    clear_glyph_hash();
+    if (s_atlas_image && s_atlas_owned_by_c) {
+        zen_image_destroy(s_atlas_image);
+    }
+    s_atlas_image = NULL;
+    s_atlas_owned_by_c = 0;
+    s_atlas_x = 1;
+    s_atlas_y = 1;
+    s_atlas_row_h = 0;
 }

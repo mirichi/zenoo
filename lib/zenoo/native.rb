@@ -404,71 +404,72 @@ module Zenoo
     end
   end
 
+  # ==========================================
+  # 2. Zenoo::Shader
+  # ==========================================
+  class Shader
+    def __ptr
+      @ptr
+    end
+
+    def initialize(vert_src, frag_src)
+      ptr = Native::C.zen_ffi_shader_create(vert_src ? vert_src.to_s : "", frag_src ? frag_src.to_s : "")
+      raise RuntimeError, "Failed to compile shader" unless ptr
+
+      @ptr = ptr
+      @box = [ptr]
+      Native.install_finalizer(self, @box, Native::KIND_SHADER)
+    end
+
+    def set_int(name, val)
+      Native::C.zen_shader_set_int(@ptr, name.to_s, val.to_i)
+      nil
+    end
+
+    def set_float(name, val)
+      Native::C.zen_shader_set_float(@ptr, name.to_s, val.to_f)
+      nil
+    end
+
+    def set_vec2(name, x, y)
+      Native::C.zen_shader_set_vec2(@ptr, name.to_s, x.to_f, y.to_f)
+      nil
+    end
+
+    def set_vec3(name, x, y, z)
+      Native::C.zen_shader_set_vec3(@ptr, name.to_s, x.to_f, y.to_f, z.to_f)
+      nil
+    end
+
+    def set_vec4(name, x, y, z, w)
+      Native::C.zen_shader_set_vec4(@ptr, name.to_s, x.to_f, y.to_f, z.to_f, w.to_f)
+      nil
+    end
+
+    def set_vec4_array(name, data)
+      str = data.is_a?(Array) ? data.pack("f*") : data.to_s
+      count = str.bytesize / 16
+      Native::C.zen_ffi_shader_set_vec4_array(@ptr, name.to_s, count, str) if count > 0
+      nil
+    end
+
+    def set_mat4(name, mat)
+      str = mat.is_a?(Array) ? mat.pack("f*") : mat.to_s
+      raise ArgumentError, "Expected 16-element Array of floats or 64-byte String for mat4" if str.bytesize < 64
+
+      Native::C.zen_ffi_shader_set_mat4(@ptr, name.to_s, str)
+      nil
+    end
+
+    def set_texture(name, unit, image)
+      Native::C.zen_shader_set_texture(@ptr, name.to_s, unit.to_i, image ? image.__ptr : nil)
+      nil
+    end
+  end
+
   module Native
     Image = Zenoo::Image
-
-    # ==========================================
-    # 2. Native::NativeShader
-    # ==========================================
-    class NativeShader
-      def __ptr
-        @ptr
-      end
-
-      def initialize(vert_src, frag_src)
-        ptr = C.zen_ffi_shader_create(vert_src ? vert_src.to_s : "", frag_src ? frag_src.to_s : "")
-        raise RuntimeError, "Failed to compile shader" unless ptr
-
-        @ptr = ptr
-        @box = [ptr]
-        Native.install_finalizer(self, @box, KIND_SHADER)
-      end
-
-      def set_int(name, val)
-        C.zen_shader_set_int(@ptr, name.to_s, val.to_i)
-        nil
-      end
-
-      def set_float(name, val)
-        C.zen_shader_set_float(@ptr, name.to_s, val.to_f)
-        nil
-      end
-
-      def set_vec2(name, x, y)
-        C.zen_shader_set_vec2(@ptr, name.to_s, x.to_f, y.to_f)
-        nil
-      end
-
-      def set_vec3(name, x, y, z)
-        C.zen_shader_set_vec3(@ptr, name.to_s, x.to_f, y.to_f, z.to_f)
-        nil
-      end
-
-      def set_vec4(name, x, y, z, w)
-        C.zen_shader_set_vec4(@ptr, name.to_s, x.to_f, y.to_f, z.to_f, w.to_f)
-        nil
-      end
-
-      def set_vec4_array(name, data)
-        str = data.is_a?(Array) ? data.pack("f*") : data.to_s
-        count = str.bytesize / 16
-        C.zen_ffi_shader_set_vec4_array(@ptr, name.to_s, count, str) if count > 0
-        nil
-      end
-
-      def set_mat4(name, mat)
-        str = mat.is_a?(Array) ? mat.pack("f*") : mat.to_s
-        raise ArgumentError, "Expected 16-element Array of floats or 64-byte String for mat4" if str.bytesize < 64
-
-        C.zen_ffi_shader_set_mat4(@ptr, name.to_s, str)
-        nil
-      end
-
-      def set_texture(name, unit, image)
-        C.zen_shader_set_texture(@ptr, name.to_s, unit.to_i, image ? image.__ptr : nil)
-        nil
-      end
-    end
+    NativeShader = Zenoo::Shader
 
     # ==========================================
     # 3. Native::Mesh
@@ -529,7 +530,7 @@ module Zenoo
         elsif argc >= 1 && argc <= 3
           vdata = args[0]
           offset = (args[1] || 0).to_i
-          vcount = (args[2] || 0).to_i
+          vcount = args[2].nil? ? -1 : args[2].to_i
           s = vdata ? vdata.to_s : ""
           vbytes = s.bytesize
         else

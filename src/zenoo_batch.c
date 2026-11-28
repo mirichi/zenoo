@@ -1587,3 +1587,63 @@ void zen_snapshot_execute_direct(const ZenSnapshot* snap) {
     execute_commands_with_arenas(snap->cmds, snap->count, snap->vbuf, snap->ubuf);
     s_skip_ondemand_flush = 0;
 }
+
+void zen__batch_shutdown(void) {
+    free(s_vertex_arena);
+    s_vertex_arena = NULL;
+    s_vertex_used = 0;
+    s_vertex_cap = 0;
+
+    free(s_uniform_arena);
+    s_uniform_arena = NULL;
+    s_uniform_used = 0;
+    s_uniform_cap = 0;
+    s_uniform_staging_start = 0;
+    s_uniform_staging_active = 0;
+
+    free(s_screen_queue.cmds);
+    memset(&s_screen_queue, 0, sizeof(s_screen_queue));
+    s_screen_queue.auto_clear = 1;
+
+    for (int i = 0; i < s_target_count; i++) {
+        free(s_target_queues[i].cmds);
+    }
+    free(s_target_queues);
+    s_target_queues = NULL;
+    s_target_count = 0;
+    s_target_cap = 0;
+
+    free(s_pending_images);
+    s_pending_images = NULL;
+    s_pending_count = 0;
+    s_pending_cap = 0;
+
+    for (int i = 0; i < s_clip_cap; i++) {
+        free(s_clip_stack[i].queue.cmds);
+    }
+    free(s_clip_stack);
+    s_clip_stack = NULL;
+    s_clip_depth = 0;
+    s_clip_cap = 0;
+    s_clip_base = 0;
+
+    for (int i = 0; i < ZEN_MAX_EXEC_DEPTH; i++) {
+        free(s_batch_buffers[i].data);
+        s_batch_buffers[i].data = NULL;
+        s_batch_buffers[i].cap = 0;
+    }
+
+    free(s_text_floats);
+    s_text_floats = NULL;
+    s_text_glyphs = 0;
+    s_text_cap = 0;
+
+    s_current_target = NULL;
+    s_active_gl_target = NULL;
+    s_target_scope_depth = 0;
+    s_exec_depth = 0;
+    s_sprite_color_staged = 0;
+    s_builtin_inited = 0;
+    s_pipeline_count = 0;
+    memset(s_pipelines, 0, sizeof(s_pipelines));
+}

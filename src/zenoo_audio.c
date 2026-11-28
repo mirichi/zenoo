@@ -17,6 +17,8 @@
 
 #include "zenoo.h"
 
+extern void* zen__alloc(size_t size);
+
 struct ZenSound {
     ma_sound sound;
     int is_data_source;
@@ -160,7 +162,7 @@ ZenSound* zen_sound_load_file(const char* filepath, int stream) {
         return NULL;
     }
 
-    ZenSound* s = (ZenSound*)calloc(1, sizeof(ZenSound));
+    ZenSound* s = (ZenSound*)zen__alloc(sizeof(ZenSound));
     if (!s) {
         return NULL;
     }
@@ -190,7 +192,7 @@ ZenSound* zen_sound_load_memory_pcm(const float* frames, int frame_count, int ch
         return NULL;
     }
 
-    ZenSound* s = (ZenSound*)calloc(1, sizeof(ZenSound));
+    ZenSound* s = (ZenSound*)zen__alloc(sizeof(ZenSound));
     if (!s) {
         return NULL;
     }

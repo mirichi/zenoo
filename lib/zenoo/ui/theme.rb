@@ -22,7 +22,38 @@ module Zenoo
         else
           apply_compact
         end
-        overrides.each { |k, v| public_send(:"#{k}=", v) }
+        apply_overrides(overrides) unless overrides.empty?
+      end
+
+      # ハッシュによるテーマ属性の一括上書き
+      def apply_overrides(overrides)
+        overrides.each do |k, v|
+          case k
+          when :bg_normal then @bg_normal = v
+          when :bg_hover then @bg_hover = v
+          when :bg_active then @bg_active = v
+          when :border_normal then @border_normal = v
+          when :border_hover then @border_hover = v
+          when :win_bg then @win_bg = v
+          when :win_border then @win_border = v
+          when :win_border_active then @win_border_active = v
+          when :text_color then @text_color = v
+          when :text_muted then @text_muted = v
+          when :accent_color then @accent_color = v
+          when :accent_hover then @accent_hover = v
+          when :track_bg then @track_bg = v
+          when :track_border then @track_border = v
+          when :font_size then @font_size = v
+          when :control_height then @control_height = v
+          when :header_height then @header_height = v
+          when :padding then @padding = v
+          when :gap then @gap = v
+          when :radius then @radius = v
+          else
+            raise ArgumentError, "Unknown UI::Theme option: #{k.inspect}"
+          end
+        end
+        self
       end
 
       # ツール向けの引き締まった標準テーマを適用する

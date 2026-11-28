@@ -166,7 +166,14 @@ class Zenoo::Image
   # - 戻り値: `Image` (`self`)
   def apply_filter!(shader, uniforms: nil)
     filtered = apply_filter(shader, uniforms: uniforms)
-    replace_texture!(filtered)
+    if sub_image?
+      Zenoo::Image.render_to(self) do
+        Zenoo::Window.draw(0, 0, filtered, blend: :none, camera: false)
+      end
+      Zenoo::Backend.flush_image(self)
+    else
+      replace_texture!(filtered)
+    end
     self
   end
 end

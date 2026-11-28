@@ -236,16 +236,12 @@ module Zenoo
       # - `bus:` (`Symbol`): 出力先オーディオバス
       # - 戻り値: `Zenoo::Sound`
       def from_pcm(samples, channels: 1, sample_rate: 44100, bus: :se)
-        if samples.is_a?(Array)
-          packed = samples.pack('e*')
-          native_sound = Native::Sound.load_pcm(packed, channels, sample_rate)
-        else
-          native_sound = Native::Sound.load_pcm(samples, channels, sample_rate)
-        end
+        packed = samples.is_a?(Array) ? samples.pack('e*') : samples
+        native_sound = Native::Sound.load_pcm(packed, channels, sample_rate)
 
         sound = new(native_sound)
         sound.bus = bus
-        sound.__set_pcm_data(samples, channels, sample_rate)
+        sound.__set_pcm_data(packed, channels, sample_rate)
         sound
       end
     end

@@ -211,13 +211,6 @@ DEMOS = {
         "src": "https://github.com/mirichi/zenoo/blob/master/examples/demo_tween.rb",
         "menu": False
     },
-    "shell_window.html": {
-        "title": "Zenoo Multi-Window &amp; Occlusion Showcase (Spinel Wasm)",
-        "heading": "ZENOO MULTI-WINDOW &amp; OCCLUSION SHOWCASE",
-        "desc": "GUI.window Floating Windows &amp; Hardware Clipping | Powered by Spinel AOT &amp; WebGL 2.0",
-        "src": "https://github.com/mirichi/zenoo/blob/master/examples/demo_new_features.rb",
-        "menu": False
-    },
     "shell_zero_gravity.html": {
         "title": "Zenoo Zero-Gravity Immediate-Mode Physics (Spinel Wasm)",
         "heading": "ZENOO ZERO-GRAVITY 2D RIGID BODY PHYSICS",

@@ -24,9 +24,9 @@ module Zenoo
       #
       # - `push_x` (`Float`): めり込み解消の X 押し出し量
       # - `push_y` (`Float`): めり込み解消の Y 押し出し量
-      # - `vx` (`Float`): 応答後の X 速度
-      # - `vy` (`Float`): 応答後の Y 速度
-      # - `omega` (`Float`): 応答後の角速度（度/秒）
+      # - `vx` (`Float`): 応答後の X 速度（ピクセル/フレーム）
+      # - `vy` (`Float`): 応答後の Y 速度（ピクセル/フレーム）
+      # - `omega` (`Float`): 応答後の角速度（度/フレーム）
       # - `d_angle` (`Float`): 位置補正に伴う角度変化量（度）
       # - `impact` (`Float`): 衝突の強さ指標
       # - `normal_impulse` (`Float`): 法線方向インパルス
@@ -355,8 +355,10 @@ module Zenoo
       end
 
       # 重心から接触点への相対ベクトル r
-      rx = cx - x.to_f
-      ry = cy - y.to_f
+      com_x = col_shape ? col_shape.center_x : x.to_f
+      com_y = col_shape ? col_shape.center_y : y.to_f
+      rx = cx - com_x
+      ry = cy - com_y
 
       # 角速度を rad/frame に変換
       w_rad = omega.to_f * DEG_TO_RAD
@@ -419,8 +421,8 @@ module Zenoo
           new_vy -= v_norm * ny
         end
 
-        # 面を地面と完全に平行にするアライメント (矩形のみ)
-        if col_shape.is_a?(Collision::Rect)
+        # 面を地面と完全に平行にするアライメント (非角丸の矩形のみ)
+        if col_shape.is_a?(Collision::Rect) && !col_shape.is_rounded
           ground_angle = Math.atan2(nx, -ny) * RAD_TO_DEG
           cur_ang = angle ? angle.to_f : col_shape.angle.to_f
 
@@ -543,11 +545,15 @@ module Zenoo
         cy = hit.contact_y
       end
 
-      # トルクアーム rA, rB
-      rax = cx - xa
-      ray = cy - ya
-      rbx = cx - xb
-      rby = cy - yb
+      # トルクアーム rA, rB (重心基準)
+      com_ax = col_a ? col_a.center_x : xa
+      com_ay = col_a ? col_a.center_y : ya
+      com_bx = col_b ? col_b.center_x : xb
+      com_by = col_b ? col_b.center_y : yb
+      rax = cx - com_ax
+      ray = cy - com_ay
+      rbx = cx - com_bx
+      rby = cy - com_by
 
       w_rad_a = wa * DEG_TO_RAD
       w_rad_b = wb * DEG_TO_RAD

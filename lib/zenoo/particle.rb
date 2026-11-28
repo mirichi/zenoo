@@ -47,7 +47,7 @@ module Zenoo
       layout (location = 0) in vec4 in_origin_vel; // x0, y0, vx0, vy0
       layout (location = 1) in vec4 in_timing;     // t0, life, size_mul, spin
       layout (location = 2) in vec4 in_seeds;      // angle0, wobble_phase, color_var, rand_seed
-      layout (location = 3) in vec4 in_tint;       // r, g, b, a (0.0=use uniform gradient, >0.0=use per-particle tint)
+      layout (location = 3) in vec4 in_tint;       // r, g, b, a (<0.0=use uniform gradient, >=0.0=use per-particle tint)
 
       uniform vec2  u_resolution;
       uniform float u_flip_y;
@@ -173,9 +173,8 @@ module Zenoo
           }
 
           vec4 col;
-          if (in_tint.a > 0.001) {
-              vec3 end_rgb = in_tint.rgb * 0.35;
-              col = vec4(mix(in_tint.rgb, end_rgb, progress * 0.7), in_tint.a * grad_col.a);
+          if (in_tint.a >= 0.0) {
+              col = vec4(in_tint.rgb, in_tint.a * grad_col.a);
           } else {
               col = grad_col;
           }
@@ -482,8 +481,58 @@ module Zenoo
     # - 戻り値: `self`
     def configure(**opts)
       opts.each do |k, v|
-        setter = :"#{k}="
-        send(setter, v)
+        case k
+        when :x then @x = v.to_f
+        when :y then @y = v.to_f
+        when :z then @z = v.to_f
+        when :local_space then @local_space = v
+        when :camera then @camera = v
+        when :emitting then @emitting = v
+        when :loop_mode then @loop_mode = v
+        when :emission_rate then @emission_rate = v
+        when :burst_count then @burst_count = v
+        when :spawn_shape then @spawn_shape = v
+        when :spawn_radius then @spawn_radius = v
+        when :spawn_inner_radius then @spawn_inner_radius = v
+        when :spawn_width then @spawn_width = v
+        when :spawn_height then @spawn_height = v
+        when :radial_direction then @radial_direction = v
+        when :lifetime then @lifetime = v
+        when :lifetime_var then @lifetime_var = v
+        when :speed then @speed = v
+        when :speed_var then @speed_var = v
+        when :angle then @angle = v
+        when :spread then @spread = v
+        when :gravity_x then @gravity_x = v
+        when :gravity_y then @gravity_y = v
+        when :drag then @drag = v
+        when :radial_accel then @radial_accel = v
+        when :tangential_accel then @tangential_accel = v
+        when :wobble_amp then @wobble_amp = v
+        when :wobble_freq then @wobble_freq = v
+        when :spin then @spin = v
+        when :spin_var then @spin_var = v
+        when :align_to_velocity then @align_to_velocity = v
+        when :stretch then @stretch = v
+        when :start_size then @start_size = v
+        when :end_size then @end_size = v
+        when :size_var then @size_var = v
+        when :size_curve then @size_curve = v
+        when :start_color then @start_color = v
+        when :mid_color then @mid_color = v
+        when :end_color then @end_color = v
+        when :color_mid_pos then @color_mid_pos = v
+        when :color_var then @color_var = v
+        when :fade_in then @fade_in = v
+        when :fade_out then @fade_out = v
+        when :shape then @shape = v
+        when :ring_thickness then @ring_thickness = v
+        when :blend then @blend = v
+        when :image then @image = v
+        when :anim_frames then @anim_frames = v
+        else
+          raise ArgumentError, "Unknown ParticleEmitter option: #{k.inspect}"
+        end
       end
       self
     end
@@ -636,9 +685,21 @@ module Zenoo
     def update(dt = Window.delta_time)
       @time += dt.to_f
 
-      if !@loop_mode && @used_count > 0 && @time >= @max_expire_time
-        @used_count = 0
-        @write_cursor = 0
+      if !@loop_mode && @used_count > 0
+        if @time >= @max_expire_time
+          @used_count = 0
+          @write_cursor = 0
+          @instance_buffer.update("", offset: 0, count: 0)
+        else
+          old_used = @used_count
+          while @used_count > 0 && @expire_times[@used_count - 1] <= @time
+            @used_count -= 1
+          end
+          if @used_count < old_used
+            @write_cursor = 0 if @write_cursor >= @used_count
+            @instance_buffer.update("", offset: 0, count: @used_count)
+          end
+        end
       end
 
       if !@loop_mode && @emitting && @emission_rate > 0.0
@@ -741,8 +802,50 @@ module Zenoo
       )
     end
 
+    def find_dead_slot_range(count)
+      return nil if count <= 0 || count > @max_particles
+      t = @time
+      if @write_cursor + count <= @max_particles
+        ok = true
+        k = 0
+        while k < count
+          if @expire_times[@write_cursor + k] > t
+            ok = false
+            break
+          end
+          k += 1
+        end
+        return @write_cursor if ok
+      end
+
+      run = 0
+      limit = @used_count
+      i = 0
+      while i < limit
+        if @expire_times[i] <= t
+          run += 1
+          return (i - count + 1) if run == count
+        else
+          run = 0
+        end
+        i += 1
+      end
+
+      return @used_count if @used_count + count <= @max_particles
+      nil
+    end
+
     def emit_batch(count, random_time_offset: false, size_scale: 1.0, tint_f4: nil)
       return if count <= 0
+      if !random_time_offset && !@loop_mode && count <= @max_particles
+        slot = find_dead_slot_range(count)
+        if slot
+          write_chunk(slot, count, random_time_offset, size_scale, tint_f4)
+          @write_cursor = (slot + count) % @max_particles
+          return
+        end
+      end
+
       remaining = count
       while remaining > 0
         chunk = [remaining, @max_particles - @write_cursor].min
@@ -761,7 +864,7 @@ module Zenoo
       tr = tint_f4 ? tint_f4[0] : 0.0
       tg = tint_f4 ? tint_f4[1] : 0.0
       tb = tint_f4 ? tint_f4[2] : 0.0
-      ta = tint_f4 ? tint_f4[3] : 0.0
+      ta = tint_f4 ? tint_f4[3] : -1.0
 
       i = 0
       while i < count
@@ -1006,15 +1109,16 @@ module Zenoo
     # - `camera:` (`Boolean`, `nil`): カメラ追従有無の一時指定
     # - 戻り値: `self`
     def draw(x: nil, y: nil, z: nil, camera: nil)
-      dx = x ? x.to_f : @x
-      dy = y ? y.to_f : @y
       dz = z ? z.to_f : @z
       cam = camera.nil? ? @camera : camera
 
       i = 0
       len = @emitters.length
       while i < len
-        @emitters[i].draw(x: dx, y: dy, z: dz + i * 0.01, camera: cam)
+        em = @emitters[i]
+        dx = x ? x.to_f : (em.local_space ? @x : nil)
+        dy = y ? y.to_f : (em.local_space ? @y : nil)
+        em.draw(x: dx, y: dy, z: dz + i * 0.01, camera: cam)
         i += 1
       end
       self

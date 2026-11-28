@@ -226,6 +226,10 @@ module Zenoo
     #
     # - 戻り値: `self`
     def bind!
+      img_w = @image ? @image.width.to_f : 0.0
+      img_h = @image ? @image.height.to_f : 0.0
+      @bind_tl_x = @x - @anchor_x * img_w
+      @bind_tl_y = @y - @anchor_y * img_h
       @bind_poses.clear
       @bones.first(MAX_BONES).each do |b|
         wx = b.world_pivot_x
@@ -416,6 +420,13 @@ module Zenoo
       eff_blend = blend || @blend
       eff_shader = shader || self.class.shader
 
+      img_w = @image.width.to_f
+      img_h = @image.height.to_f
+      cur_tl_x = @x - @anchor_x * img_w
+      cur_tl_y = @y - @anchor_y * img_h
+      shift_x = cur_tl_x - @bind_tl_x
+      shift_y = cur_tl_y - @bind_tl_y
+
       # カメラ変換の取得
       cam = if @camera.is_a?(Camera)
               @camera
@@ -426,9 +437,9 @@ module Zenoo
             end
       if cam
         cz, cam_ox, cam_oy = cam.view
-        view_vec = [cam_ox + Window.__offset_x, cam_oy + Window.__offset_y, cz, 0.0]
+        view_vec = [cam_ox + Window.__offset_x + shift_x * cz, cam_oy + Window.__offset_y + shift_y * cz, cz, 0.0]
       else
-        view_vec = [Window.__offset_x, Window.__offset_y, 1.0, 0.0]
+        view_vec = [Window.__offset_x + shift_x, Window.__offset_y + shift_y, 1.0, 0.0]
       end
 
       # 乗算カラーとアルファ
@@ -439,11 +450,6 @@ module Zenoo
       w_uv = @weight_map ? @weight_map.uv : [0.0, 0.0, 1.0, 1.0]
       bone_count = @active_bone_count || [@bones.length, MAX_BONES].min
 
-      img_w = @image.width.to_f
-      img_h = @image.height.to_f
-      tl_x = @x - @anchor_x * img_w
-      tl_y = @y - @anchor_y * img_h
-
       uniforms = {
         u_weight_map: @weight_map,
         u_weight_uv_rect: w_uv,
@@ -451,7 +457,7 @@ module Zenoo
         u_bone_count: bone_count,
         u_bone_m: @bone_m_packed,
         u_bone_t: @bone_t_packed,
-        u_bind_origin: [tl_x, tl_y],
+        u_bind_origin: [@bind_tl_x, @bind_tl_y],
         u_view: view_vec,
         u_tint: tint_vec
       }

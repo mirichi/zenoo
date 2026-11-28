@@ -40,7 +40,11 @@ module Zenoo
     # - `deg` (`Float`): 目標ワールド角度（度数法）
     def world_angle=(deg)
       if @parent
-        self.angle = deg.to_f - @parent.world_angle
+        if @parent.world_scale_x * @parent.world_scale_y < 0.0
+          self.angle = @parent.world_angle - deg.to_f
+        else
+          self.angle = deg.to_f - @parent.world_angle
+        end
       else
         self.angle = deg.to_f
       end
@@ -186,8 +190,8 @@ module Zenoo
       len2 = lower.length * lower.world_scale_x.abs
 
       u_deg, l_deg = calc_two_bone(x0, y0, tx, ty, len1, len2, bend: bend)
-      upper.world_angle = u_deg
-      lower.angle = l_deg
+      upper.world_angle = (upper.world_scale_x < 0.0) ? (u_deg + 180.0) : u_deg
+      lower.world_angle = (lower.world_scale_x < 0.0) ? (u_deg + l_deg + 180.0) : (u_deg + l_deg)
 
       if tip_bone && tip_angle
         tip_bone.world_angle = tip_angle.to_f
@@ -295,14 +299,13 @@ module Zenoo
       end
 
       # 算出された関節点座標から各ボーンの回転角を更新
-      parent_w_ang = root.parent ? root.parent.world_angle : 0.0
       i = 0
       while i < n
         vx = px[i + 1] - px[i]
         vy = py[i + 1] - py[i]
         w_deg = Math.atan2(vy, vx) * (180.0 / Math::PI)
-        bones[i].angle = w_deg - parent_w_ang
-        parent_w_ang = w_deg
+        b = bones[i]
+        b.world_angle = (b.world_scale_x < 0.0) ? (w_deg + 180.0) : w_deg
         i += 1
       end
 

@@ -81,4 +81,10 @@ ZenTexture* zen_texture_create(int width, int height);
 void        zen_texture_release(ZenTexture* texture);
 void        zen__texture_release(ZenTexture* texture);
 
+// ------------------------------------------
+// batch / font (終了時クリーンアップ)
+// ------------------------------------------
+void zen__batch_shutdown(void);
+void zen__font_shutdown(void);
+
 #endif // ZENOO_INTERNAL_H

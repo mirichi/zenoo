@@ -35,11 +35,11 @@ module Zenoo
       def theme(preset = nil, **overrides)
         if preset.is_a?(Theme)
           @theme = preset
-          overrides.each { |k, v| @theme.public_send(:"#{k}=", v) } unless overrides.empty?
+          @theme.apply_overrides(overrides) unless overrides.empty?
         elsif preset.is_a?(Symbol)
           @theme = Theme.new(preset, **overrides)
         elsif !overrides.empty?
-          overrides.each { |k, v| @theme.public_send(:"#{k}=", v) }
+          @theme.apply_overrides(overrides)
         end
         @theme
       end

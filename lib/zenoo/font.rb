@@ -86,16 +86,23 @@ module Zenoo
     # - `size` (`Numeric`): フォントサイズ（ピクセル単位、デフォルト: 24.0）
     # - 戻り値: `Float` ピクセル単位の送り幅
     def advance_x(char_or_cp, size = 24.0)
-      s = size.to_f
-      cp = char_or_cp.is_a?(String) ? char_or_cp.ord : char_or_cp.to_i
-      # [cp: 18bit] [size: 13bit] = 31bit (オーバーフローゼロ)
-      cp_18 = (cp ^ (cp >> 18)) & 0x3FFFF
-      sz_13 = (s * 2.0).to_i & 0x1FFF
-      key   = (cp_18 << 13) | sz_13
-      @advance_cache[key] ||= begin
-        g = get_glyph(char_or_cp, s)
-        g ? g[9].to_f : (s * 0.6)
+      gen = Native::FontHelper.atlas_generation
+      if @atlas_generation != gen
+        @glyph_cache.clear
+        @advance_cache.clear
+        @atlas_generation = gen
       end
+      s = size.to_f
+      s = 24.0 if s <= 0.0
+      cp = char_or_cp.is_a?(String) ? char_or_cp.ord : char_or_cp.to_i
+      by_size = (@advance_cache[s] ||= {})
+      adv = by_size[cp]
+      unless adv
+        g = get_glyph(cp, s)
+        adv = g ? g[9].to_f : (s * 0.6)
+        by_size[cp] = adv
+      end
+      adv
     end
 
     # 文字列の描画幅 (ピクセル単位) を計算 (キャッシュ対応で高速)
@@ -105,17 +112,25 @@ module Zenoo
     # - 戻り値: `Float` 文字列の描画幅（ピクセル単位）
     def text_width(text, size = 24.0)
       return 0.0 unless text
+      gen = Native::FontHelper.atlas_generation
+      if @atlas_generation != gen
+        @glyph_cache.clear
+        @advance_cache.clear
+        @atlas_generation = gen
+      end
       s = size.to_f
+      s = 24.0 if s <= 0.0
+      by_size = (@advance_cache[s] ||= {})
       w = 0.0
-      sz_13 = (s * 2.0).to_i & 0x1FFF
       text.to_s.each_char do |ch|
         cp = ch.ord
-        cp_18 = (cp ^ (cp >> 18)) & 0x3FFFF
-        key   = (cp_18 << 13) | sz_13
-        w += (@advance_cache[key] ||= begin
-          g = get_glyph(ch, s)
-          g ? g[9].to_f : (s * 0.6)
-        end)
+        adv = by_size[cp]
+        unless adv
+          g = get_glyph(cp, s)
+          adv = g ? g[9].to_f : (s * 0.6)
+          by_size[cp] = adv
+        end
+        w += adv
       end
       w
     end

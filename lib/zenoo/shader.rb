@@ -9,12 +9,20 @@ module Zenoo
     #
     # - `vert_or_frag` (`String`): Vertex Shader ソース（第2引数省略時は Fragment Shader ソース）
     # - `frag` (`String`, `nil`): Fragment Shader ソース
-    def self.new(vert_or_frag, frag = nil)
+    def initialize(vert_or_frag, frag = nil)
       if frag.nil?
-        Native::NativeShader.new(Shaders::DEFAULT_SPRITE_VERTEX, vert_or_frag)
+        vert = Shaders::DEFAULT_SPRITE_VERTEX
+        frag_s = vert_or_frag
       else
-        Native::NativeShader.new(vert_or_frag, frag)
+        vert = vert_or_frag
+        frag_s = frag
       end
+      ptr = Native::C.zen_ffi_shader_create(vert ? vert.to_s : "", frag_s ? frag_s.to_s : "")
+      raise RuntimeError, "Failed to compile shader" unless ptr
+
+      @ptr = ptr
+      @box = [ptr]
+      Native.install_finalizer(self, @box, Native::KIND_SHADER)
     end
   end
 end

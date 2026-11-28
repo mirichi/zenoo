@@ -155,7 +155,7 @@ module Zenoo
     # - `anchor:` (`Symbol`, `Array<Numeric>`): 自分自身のどの点を `(x, y)` に配置するか（`:top_left`, `:center`, `:bottom_center` 等、デフォルト: `:center`）
     # - `pivot:` (`Symbol`, `Array<Numeric>`): 回転・拡大縮小の中心点（`:center`, `:bottom_center` 等、デフォルト: `:center`）
     # - `z:` (`Numeric`): 描画 Z オーダー（大きいほど手前、デフォルト: 0.0）
-    # - `blend:` (`Symbol`): ブレンドモード（`:alpha`, `:add`, `:sub`, `:mul` 等、デフォルト: `:alpha`）
+    # - `blend:` (`Symbol`): ブレンドモード（`:alpha`, `:add`, `:multiply`, `:none` 等、デフォルト: `:alpha`）
     # - `shader:` (`Shader`, `nil`): カスタムシェーダー
     # - `uniforms:` (`Hash`, `nil`): シェーダーへ渡す uniform 変数ハッシュ
     # - `camera:` (`Boolean`, `Camera`): カメラ変換を適用するか（デフォルト: `true`）
@@ -302,7 +302,12 @@ module Zenoo
     # - `keep_frame:` (`Boolean`): 切り替え時に現在のコマ番号と経過フレーム数を引き継ぐか（デフォルト: `false`）
     # - 戻り値: `Sprite` (`self`)
     def play(name, reset: false, keep_frame: false)
+      old_ox = animation_offset_x
+      old_oy = animation_offset_y
       animator.play(self, name, reset: reset, keep_frame: keep_frame)
+      if @collider_shape && (old_ox != animation_offset_x || old_oy != animation_offset_y)
+        @collider_shape.dirty_geom!
+      end
       self
     end
 
@@ -310,7 +315,12 @@ module Zenoo
     #
     # - 戻り値: `Sprite` (`self`)
     def stop_animation
-      @animator&.stop
+      if @animator
+        old_ox = @animator.offset_x
+        old_oy = @animator.offset_y
+        @animator.stop
+        @collider_shape.dirty_geom! if @collider_shape && (old_ox != 0.0 || old_oy != 0.0)
+      end
       self
     end
 
@@ -351,7 +361,13 @@ module Zenoo
     # 1フレーム分のアニメーション更新処理
     # (update 内から自動で呼ばれますが、手動呼び出しも可能)
     def update_animation
-      @animator&.update(self)
+      return unless @animator
+      old_ox = @animator.offset_x
+      old_oy = @animator.offset_y
+      @animator.update(self)
+      if @collider_shape && (old_ox != @animator.offset_x || old_oy != @animator.offset_y)
+        @collider_shape.dirty_geom!
+      end
     end
 
     private
@@ -723,7 +739,7 @@ module Zenoo
 
         wt.scale_x = p_sx * @scale_x
         wt.scale_y = p_sy * @scale_y
-        wt.angle = p_wt.angle + @angle
+        wt.angle = (p_sx * p_sy < 0.0) ? (p_wt.angle - @angle) : (p_wt.angle + @angle)
       else
         wt.x = @x
         wt.y = @y

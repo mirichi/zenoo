@@ -159,6 +159,10 @@ module Zenoo
       Font.atlas_image
 
       @main_loop_block = block
+      tf_env = ENV["ZENOO_TEST_FRAMES"]
+      tf = tf_env ? tf_env.to_i : 0
+      @test_frames = tf > 0 ? tf : nil
+      @test_frames_counter = 0
 
       if Native::Window.wasm?
         __setup_wasm_visibility_listener
@@ -171,6 +175,13 @@ module Zenoo
         Native::Window.set_frame_callback(step_cb)
         while Native::Window.update
           __step_frame
+          if @test_frames
+            @test_frames_counter += 1
+            if @test_frames_counter >= @test_frames
+              puts "[Zenoo] Test completed successfully after #{@test_frames} frames."
+              break
+            end
+          end
         end
         Native::Window.set_frame_callback(nil)
         @step_proc = nil
@@ -685,7 +696,7 @@ module Zenoo
       end
     end
 
-    # 内部用描画座標オフセット (clip / render_to / ImGui 専用)
+    # 内部用描画座標オフセット (clip / render_to / UI 専用)
     def self.__offset_x
       @offset_x
     end
@@ -1776,26 +1787,34 @@ module Zenoo
       @canvas ||= Canvas.new
     end
 
-    # ベクターパス描画 (HTML5 Canvas 2D API 互換のベクター図形描画)
-    #
-    # - `camera:` (`Boolean`): カメラ適用有無 (デフォルト: `true`)
-    # - `&block`: パス描画用の `Canvas` オブジェクトを渡すブロック (`|c|`)
-    def self.draw_path(camera: true)
+    def self.__begin_draw_path(camera)
       c = canvas
+      c.save
       cam = camera ? @active_camera : nil
       zoom, cam_ox, cam_oy = cam ? cam.view : [1.0, 0.0, 0.0]
       cam_ox += @offset_x
       cam_oy += @offset_y
 
-      has_transform = (cam_ox != 0.0 || cam_oy != 0.0 || zoom != 1.0)
-      if has_transform
-        c.save
+      if cam_ox != 0.0 || cam_oy != 0.0 || zoom != 1.0
         c.translate(cam_ox, cam_oy)
         c.scale(zoom, zoom) if zoom != 1.0
       end
       c.begin_path
+      c
+    end
+
+    def self.__end_draw_path(c)
+      c.restore
+    end
+
+    # ベクターパス描画 (HTML5 Canvas 2D API 互換のベクター図形描画)
+    #
+    # - `camera:` (`Boolean`): カメラ適用有無 (デフォルト: `true`)
+    # - `&block`: パス描画用の `Canvas` オブジェクトを渡すブロック (`|c|`)
+    def self.draw_path(camera: true)
+      c = __begin_draw_path(camera)
       yield c
-      c.restore if has_transform
+      __end_draw_path(c)
     end
   end
 end

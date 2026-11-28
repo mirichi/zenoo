@@ -421,16 +421,14 @@ static void zen__ensure_cpu_pixels(ZenImage* img) {
             if (rw != img->width || rh != img->height) {
                 memset(img->pixels, 0, (size_t)img->width * (size_t)img->height * sizeof(uint32_t));
             }
-            unsigned char* temp = (unsigned char*)malloc((size_t)rw * (size_t)rh);
+            uint32_t* temp = (uint32_t*)malloc((size_t)rw * (size_t)rh * sizeof(uint32_t));
             if (temp) {
-                glPixelStorei(GL_PACK_ALIGNMENT, 1);
-                glReadPixels(rx0, ry0, rw, rh, GL_RED, GL_UNSIGNED_BYTE, temp);
-                glPixelStorei(GL_PACK_ALIGNMENT, 4);
+                glReadPixels(rx0, ry0, rw, rh, GL_RGBA, GL_UNSIGNED_BYTE, temp);
                 int dst_ox = rx0 - img->x;
                 int dst_oy = ry0 - img->y;
                 for (int r = 0; r < rh; r++) {
                     for (int c = 0; c < rw; c++) {
-                        uint32_t v = (uint32_t)temp[r * rw + c];
+                        uint32_t v = temp[r * rw + c] & 0xFFu;
                         img->pixels[(dst_oy + r) * img->width + (dst_ox + c)] = 0xFF000000u | (v << 16) | (v << 8) | v;
                     }
                 }

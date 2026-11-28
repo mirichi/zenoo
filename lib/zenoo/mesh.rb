@@ -953,12 +953,42 @@ module Zenoo
     end
 
     def count=(new_count)
-      @count = new_count.to_i
+      @count = [new_count.to_i, 0].max
       @vertex_count = @count
-      if @native_mesh && @data && @count > 0
-        @native_mesh.update_vertices(@data, 0, @count)
+      if @native_mesh
+        @native_mesh.update_vertices("", 0, @count)
       elsif @data && @count > 0
         rebuild_raw_native_mesh
+      end
+    end
+
+    def initialize_copy(other)
+      @vertices = other.vertices ? other.vertices.dup : nil
+      @base_vertices = other.base_vertices ? other.base_vertices.dup : nil
+      @indices = other.indices ? other.indices.dup : nil
+      @indices_bin = @indices_bin ? @indices_bin.dup : nil
+      @data = @data ? @data.dup : nil
+      @uniforms = @uniforms ? @uniforms.dup : nil
+      @cursor = VertexCursor.new
+      if other.native_mesh
+        if @managed && @vertices
+          @data = @vertices.pack("f*")
+          idx_bin = (@indices && !@indices.empty?) ? @indices.pack("I*") : ""
+          @native_mesh = Native::Mesh.new(
+            Backend::Topology::TRIANGLES,
+            Backend::Layout::POS2_UV2_COLOR4,
+            @data,
+            @data.bytesize,
+            @vertex_count,
+            idx_bin,
+            @index_count
+          )
+          @dirty = false
+        elsif @data && @count > 0
+          rebuild_raw_native_mesh
+        else
+          @native_mesh = nil
+        end
       end
     end
 
@@ -1293,7 +1323,19 @@ module Zenoo
           @data = binary_data
         end
       end
-      @native_buffer&.update_vertices(binary_data, offset, @count)
+      if @native_buffer
+        @native_buffer.update_vertices(binary_data, offset, @count)
+      elsif binary_data.bytesize > 0 && @count > 0
+        @native_buffer = Native::Mesh.new(
+          Backend::Topology::TRIANGLE_STRIP,
+          @layout,
+          binary_data,
+          binary_data.bytesize,
+          @count,
+          "",
+          0
+        )
+      end
       self
     end
 

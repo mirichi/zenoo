@@ -258,8 +258,8 @@ ZenMesh* zen_ffi_mesh_create(
 }
 
 void zen_ffi_mesh_update_vertices(ZenMesh* mesh, int offset_bytes, const void* vdata, int vbytes, int vcount) {
-    if (mesh && vdata && vbytes > 0) {
-        zen_mesh_update_vertices(mesh, (size_t)(offset_bytes >= 0 ? offset_bytes : 0), vdata, (size_t)vbytes, vcount);
+    if (mesh) {
+        zen_mesh_update_vertices(mesh, (size_t)(offset_bytes >= 0 ? offset_bytes : 0), vdata, (size_t)(vbytes > 0 ? vbytes : 0), vcount);
     }
 }
 

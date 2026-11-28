@@ -920,6 +920,8 @@ int zen_init_fullscreen(const char* title) {
 }
 
 void zen_shutdown(void) {
+    zen__font_shutdown();
+    zen__batch_shutdown();
     zen_audio_shutdown();
     zen__vibration_shutdown();
     zen__input_shutdown();

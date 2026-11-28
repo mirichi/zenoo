@@ -427,7 +427,7 @@ ZenShader* zen_shader_create(const char* vert_src, const char* frag_src) {
     glDeleteShader(vs);
     glDeleteShader(fs);
 
-    ZenShader* shader = (ZenShader*)malloc(sizeof(ZenShader));
+    ZenShader* shader = (ZenShader*)zen__alloc(sizeof(ZenShader));
     if (!shader) {
         glDeleteProgram(prog);
         return NULL;
@@ -740,14 +740,15 @@ void zen_mesh_update_vertices(ZenMesh* mesh,
                               const void* vertex_data,
                               size_t byte_size,
                               int vertex_count) {
-    if (!mesh || !vertex_data || byte_size == 0) return;
+    if (!mesh) return;
+    if (vertex_count >= 0) {
+        mesh->vertex_count = vertex_count;
+    }
+    if (!vertex_data || byte_size == 0) return;
     zen_ensure_context();
 
     // 頂点が更新された時点で自動的に GL_DYNAMIC_DRAW へ昇格
     mesh->is_dynamic = 1;
-    if (vertex_count > 0) {
-        mesh->vertex_count = vertex_count;
-    }
 
     if (mesh->vbo == 0) {
         GLuint vbo = 0;

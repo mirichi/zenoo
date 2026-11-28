@@ -302,8 +302,8 @@ module Zenoo
         at_x = @at_pivot ? pv_x : @at_x
         at_y = @at_pivot ? pv_y : @at_y
 
-        rel_cx = (at_x - pv_x) * pw + offset_x
-        rel_cy = (at_y - pv_y) * ph + offset_y
+        rel_cx = (at_x - pv_x) * pw + offset_x + p.animation_offset_x
+        rel_cy = (at_y - pv_y) * ph + offset_y + p.animation_offset_y
 
         if rel_cx.abs < 0.0001 && rel_cy.abs < 0.0001
           [wpv_x, wpv_y]
@@ -625,8 +625,8 @@ module Zenoo
             ph = @parent.height
             at_x = @at_pivot ? @parent.pivot_x : @at_x
             at_y = @at_pivot ? @parent.pivot_y : @at_y
-            rel_cx = (at_x - @parent.pivot_x) * pw + @offset_x
-            rel_cy = (at_y - @parent.pivot_y) * ph + @offset_y
+            rel_cx = (at_x - @parent.pivot_x) * pw + @offset_x + @parent.animation_offset_x
+            rel_cy = (at_y - @parent.pivot_y) * ph + @offset_y + @parent.animation_offset_y
           else
             rel_cx = (0.5 - @pivot_x) * w + @offset_x
             rel_cy = (0.5 - @pivot_y) * h + @offset_y
@@ -765,8 +765,8 @@ module Zenoo
             ph = @parent.height
             at_x = @at_pivot ? @parent.pivot_x : @at_x
             at_y = @at_pivot ? @parent.pivot_y : @at_y
-            rel_cx = (at_x - @parent.pivot_x) * pw + @offset_x
-            rel_cy = (at_y - @parent.pivot_y) * ph + @offset_y
+            rel_cx = (at_x - @parent.pivot_x) * pw + @offset_x + @parent.animation_offset_x
+            rel_cy = (at_y - @parent.pivot_y) * ph + @offset_y + @parent.animation_offset_y
           else
             rel_cx = @offset_x
             rel_cy = @offset_y

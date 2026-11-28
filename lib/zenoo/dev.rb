@@ -116,7 +116,8 @@ module Zenoo
         end
 
         # ZENOO_TEST_FRAMES 指定時は、エラーで停止させず即座にプロセスを終了 (exit 1)
-        if @test_frames
+        tf_env = ENV["ZENOO_TEST_FRAMES"]
+        if tf_env && tf_env.to_i > 0
           warn "\e[31m[Zenoo::Dev] ❌ Test run aborted due to exception.\e[0m"
           exit 1
         end
@@ -191,17 +192,9 @@ module Zenoo
         Inspector.update
       end
 
-      # フレーム終了フック (ZENOO_TEST_FRAMES 判定)
+      # フレーム終了フック
       def on_frame_end
         return unless @enabled
-
-        if @test_frames
-          @test_frames_counter += 1
-          if @test_frames_counter >= @test_frames
-            puts "\e[32m[Zenoo::Dev] ✅ Test completed successfully after #{@test_frames} frames.\e[0m"
-            exit 0
-          end
-        end
       end
 
       # エラーオーバーレイの描画
