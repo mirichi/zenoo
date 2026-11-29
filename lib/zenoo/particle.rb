@@ -1132,9 +1132,14 @@ module Zenoo
       len = @emitters.length
       while i < len
         em = @emitters[i]
-        dx = x ? x.to_f : (em.local_space ? @x : nil)
-        dy = y ? y.to_f : (em.local_space ? @y : nil)
-        em.draw(x: dx, y: dy, z: dz + i * 0.01, camera: cam)
+        ez = dz + i * 0.01
+        if !x && !y && !em.local_space
+          em.draw(z: ez, camera: cam)
+        else
+          dx = x ? x.to_f : (em.local_space ? @x : em.x.to_f)
+          dy = y ? y.to_f : (em.local_space ? @y : em.y.to_f)
+          em.draw(x: dx, y: dy, z: ez, camera: cam)
+        end
         i += 1
       end
       self

@@ -1420,8 +1420,36 @@ module Zenoo
     # ブロック内で `c.x`, `c.y`, `c.color`, `c.scale`, `c.visible`, `c.outline_width`, `c.outline_color`, `c.weight` を書き換えることで、
     # 波打ち・タイプライター・文字ごとの色分けなどの演出を実現できます（`color` / `outline_color` の初期値は `0..255` の `[r, g, b, a]`）。
     class CharContext
-      attr_accessor :char, :index, :line_index, :x, :y, :w, :h, :color, :visible
-      attr_accessor :outline_width, :outline_color, :weight
+      attr_accessor :char, :index, :line_index, :x, :y, :w, :h, :visible
+      attr_accessor :outline_width, :weight
+
+      # この文字の描画色を取得します（初期値は `0..255` の `[r, g, b, a]`）。
+      #
+      # - 戻り値: `Array<Integer>`, `Color`, `Symbol`, `String`
+      def color
+        @color
+      end
+
+      # この文字の描画色を設定します。
+      #
+      # - `val` (`Array<Integer>`, `Color`, `Symbol`, `String`): 描画色
+      def color=(val)
+        @color = val
+      end
+
+      # この文字の縁取り色を取得します（初期値は `0..255` の `[r, g, b, a]`）。
+      #
+      # - 戻り値: `Array<Integer>`, `Color`, `Symbol`, `String`
+      def outline_color
+        @outline_color
+      end
+
+      # この文字の縁取り色を設定します。
+      #
+      # - `val` (`Array<Integer>`, `Color`, `Symbol`, `String`): 縁取り色
+      def outline_color=(val)
+        @outline_color = val
+      end
 
       # この文字の拡大倍率を取得します（デフォルト: `1.0`）。
       #

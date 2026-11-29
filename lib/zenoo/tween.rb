@@ -596,7 +596,7 @@ module Zenoo
     # - 戻り値: `Tween`
     def tween
       t = Tween.new(self)
-      tweens << t
+      (@tweens ||= []) << t
       t
     end
 
