@@ -7,23 +7,22 @@ module Zenoo
   # Zenoo::Tween - 直感的・軽量なメソッドチェーン対応アニメーションシステム
   # ====================================================================
   # 主な特徴:
-  # 1. クラスメソッド Tween.to(target, duration, ...) で対象をバインドし、
+  # 1. Sprite 等に組み込まれた sprite.tween または Tween.new(target) で生成し、
   #    チェーン (.to, .delay, .call, .loop, .yoyo) で直列実行
   # 2. 複数プロパティ（x, y, angle, alpha 等）の同時トゥイーンに対応
   # 3. Spinel AOT コンパイルに最適化 (動的 send を完全排除し静的ディスパッチ)
   # 4. register_property によるカスタムプロパティ（Getter/Setter Proc）の柔軟な拡張
   # 5. .call { ... } による時間軸イベント（画像切替・SE再生・パーティクル等）の挿入
-  # 6. オブジェクト指定一括停止 (Tween.kill(target)) や即時完了 (tween.finish)
+  # 6. オブジェクト指定一括停止 (sprite.kill_tweens) や即時完了 (tween.finish)
   # ====================================================================
   class Tween
     # ------------------------------------------------------------------
-    # クラスメソッド & グローバルマネージャ
+    # クラスメソッド (カスタムプロパティ・アクセスヘルパー)
     # ------------------------------------------------------------------
-    @active_tweens = []
     @custom_accessors = {} # { prop_sym => [getter_proc, setter_proc] }
 
     class << self
-      attr_reader :active_tweens, :custom_accessors
+      attr_reader :custom_accessors
 
       # カスタムプロパティ用の Getter / Setter を Proc で登録
       #
@@ -32,180 +31,6 @@ module Zenoo
       # - `setter:` (`Proc`, `nil`): `->(target, val) { target.foo = val }`
       def register_property(name, getter: nil, setter: nil)
         @custom_accessors[name.to_sym] = [getter, setter]
-      end
-
-      # 対象オブジェクトのプロパティをアニメーション開始 (クラスメソッドは target 必須)
-      # 例: Tween.to(player, 1.0, x: 400, y: 300, ease: :quad_out)
-      #
-      # - `target` (`Object`): アニメーション対象オブジェクト（`x`, `y`, `angle`, `scale`, `alpha` 等を持つオブジェクト）
-      # - `duration` (`Numeric`): 補間にかける時間（秒）
-      # - `ease:` (`Symbol`, `Array`): イージング種別（デフォルト: `:linear`）
-      # - `delay:` (`Numeric`): 開始前の待機時間（秒、デフォルト: 0.0）
-      # - `from:` (`Hash`, `nil`): 開始値を明示指定するハッシュ（省略時は開始時の現在値を自動取得）
-      # - `steps:` (`Integer`, `nil`): `:step` イージング使用時の段階分割数
-      # - `round:` (`Boolean`, `nil`): `true` の場合は補間結果を整数に丸める
-      # - `**props`: 目標値となるプロパティ名と値のペア（例: `x: 400, alpha: 255`）
-      # - 戻り値: `Tween` メソッドチェーン用のインスタンス
-      def to(target, duration, ease: :linear, delay: 0.0, from: nil, steps: nil, round: nil, **props)
-        tween = new(target)
-        tween.to(duration, ease: ease, delay: delay, from: from, steps: steps, round: round, **props)
-        register(tween)
-        tween
-      end
-
-      # 待機から始まるチェーンを作成
-      # 例: Tween.delay(player, 0.5).to(1.0, x: 400)
-      #
-      # - `target` (`Object`, `nil`): 後続チェーンの対象オブジェクト
-      # - `duration` (`Numeric`): 待機時間（秒）
-      # - 戻り値: `Tween`
-      def delay(target, duration)
-        tween = new(target)
-        tween.delay(duration)
-        register(tween)
-        tween
-      end
-
-      # 即座（または遅延後）にブロックを実行するステップから始まるチェーンを作成
-      #
-      # - `target` (`Object`, `nil`): 後続チェーンの対象オブジェクト（省略可）
-      # - `&block`: 実行する処理ブロック
-      # - 戻り値: `Tween`
-      def call(target = nil, &block)
-        tween = new(target)
-        tween.call(&block)
-        register(tween)
-        tween
-      end
-
-      # 数値範囲を補間してブロックへ渡す（直接描画やカスタム値更新用）
-      # 例: Tween.value(from: 0, to: 255, duration: 0.5) { |v| alpha = v }
-      #
-      # - `from:` (`Numeric`): 開始数値
-      # - `to:` (`Numeric`): 終了数値
-      # - `duration:` (`Numeric`): 補間時間（秒、デフォルト: 0.0）
-      # - `ease:` (`Symbol`, `Array`): イージング種別（デフォルト: `:linear`）
-      # - `delay:` (`Numeric`): 開始前待機時間（秒、デフォルト: 0.0）
-      # - `steps:` (`Integer`, `nil`): `:step` イージング使用時の分割数
-      # - `round:` (`Boolean`, `nil`): 整数丸め有無（`nil` 時は `from`・`to` が共に `Integer` なら自動で丸める）
-      # - `&block`: 補間された現在値 `|val|` を受け取るブロック
-      # - 戻り値: `Tween`
-      def value(from:, to:, duration: 0.0, ease: :linear, delay: 0.0, steps: nil, round: nil, &block)
-        tween = new(nil)
-        tween.value(from: from, to: to, duration: duration, ease: ease, delay: delay, steps: steps, round: round, &block)
-        register(tween)
-        tween
-      end
-
-      # 対象オブジェクトに関わる全ての Tween を破棄・中断
-      #
-      # - `target` (`Object`, `nil`): 停止対象のオブジェクト
-      def kill(target)
-        return if target.nil?
-        target.kill_tweens if target.is_a?(Tweenable)
-        list = @active_tweens.dup
-        i = 0
-        while i < list.size
-          t = list[i]
-          t.stop if t.involves_target?(target)
-          i += 1
-        end
-      end
-
-      # 指定ターゲット、または全グローバル Tween を停止します（`target` 指定時は `Tween.kill`、省略時は `Tween.clear` と同等）。
-      #
-      # - `target` (`Object`, `nil`): 停止対象オブジェクト（`nil` で全クリア）
-      def stop_all(target = nil)
-        if target
-          kill(target)
-        else
-          clear
-        end
-      end
-
-      # 全ての Tween を強制クリア
-      def clear
-        list = @active_tweens.dup
-        @active_tweens.clear
-        i = 0
-        while i < list.size
-          list[i].stop
-          i += 1
-        end
-      end
-
-      # 対象オブジェクトの全 Tween を最終状態にスキップして完了
-      #
-      # - `target` (`Object`, `nil`): 対象オブジェクト（省略時はグローバル管理下の全 Tween を完了）
-      def finish_all(target = nil)
-        if target
-          target.finish_tweens if target.is_a?(Tweenable)
-          list = @active_tweens.dup
-          i = 0
-          while i < list.size
-            t = list[i]
-            t.finish if t.involves_target?(target)
-            i += 1
-          end
-        else
-          list = @active_tweens.dup
-          i = 0
-          while i < list.size
-            list[i].finish
-            i += 1
-          end
-        end
-      end
-
-      # 全 Tween の一時停止 / 再開
-      #
-      # グローバル管理下のアクティブな全 Tween を一時停止します。
-      def pause_all
-        @active_tweens.each(&:pause)
-      end
-
-      # 一時停止中のグローバル管理下の全 Tween を再開します。
-      def resume_all
-        @active_tweens.each(&:resume)
-      end
-
-      # 現在アクティブな Tween 数
-      #
-      # - 戻り値: `Integer`
-      def count
-        @active_tweens.size
-      end
-
-      # マネージャに登録
-      #
-      # - `tween` (`Tween`): グローバル自動更新対象に加える `Tween`
-      def register(tween)
-        @active_tweens << tween unless @active_tweens.include?(tween)
-      end
-
-      # マネージャから解除
-      #
-      # - `tween` (`Tween`): グローバル自動更新対象から外す `Tween`
-      def unregister(tween)
-        @active_tweens.delete(tween)
-      end
-
-      # エンジン内部フレーム更新 (Window.__update_step から自動呼び出し)
-      def __update_step(dt)
-        return if @active_tweens.empty?
-
-        i = 0
-        while i < @active_tweens.size
-          t = @active_tweens[i]
-          t.__update(dt)
-          if i < @active_tweens.size && @active_tweens[i].equal?(t)
-            if t.completed?
-              @active_tweens.delete_at(i)
-            else
-              i += 1
-            end
-          end
-        end
       end
 
       # ----------------------------------------------------------------
@@ -260,7 +85,7 @@ module Zenoo
     # ------------------------------------------------------------------
     attr_reader :target
 
-    # Tween インスタンスを初期化します（通常は `Tween.to` または `sprite.tween` から生成します）。
+    # Tween インスタンスを初期化します（通常は `sprite.tween` または `Tween.new(target)` から生成します）。
     #
     # - `target` (`Object`, `nil`): プロパティを操作する対象オブジェクト
     def initialize(target = nil)
@@ -385,12 +210,11 @@ module Zenoo
 
     # 制御メソッド
     #
-    # この Tween を直ちに停止・完了状態とし、マネージャから登録解除します。
+    # この Tween を直ちに停止・完了状態にします。
     #
     # - 戻り値: `Tween` (`self`)
     def stop
       @completed = true
-      Tween.unregister(self)
       self
     end
 
@@ -479,7 +303,6 @@ module Zenoo
       end
 
       @completed = true
-      Tween.unregister(self)
       @on_complete&.call(self)
       self
     end
@@ -505,18 +328,13 @@ module Zenoo
       @paused
     end
 
-    # この Tween が指定したターゲットに関与しているか判定
+    # ------------------------------------------------------------------
+    # 更新ループ (update)
+    # ------------------------------------------------------------------
+    # Tween の進行を `dt` 秒だけ進めます（`sprite.tween` では `Sprite#update` から自動で呼ばれます）。
     #
-    # - `target` (`Object`): 比較対象オブジェクト
-    # - 戻り値: `Boolean`
-    def involves_target?(target)
-      @target.equal?(target)
-    end
-
-    # ------------------------------------------------------------------
-    # 内部更新ループ (__update)
-    # ------------------------------------------------------------------
-    def __update(dt)
+    # - `dt` (`Float`): 経過時間（秒、省略時は `Window.delta_time`）
+    def update(dt = Window.delta_time)
       return if @completed || @paused
 
       loop_start_dt = dt
@@ -740,7 +558,6 @@ module Zenoo
           @loop_mode -= 1
           if @loop_mode <= 0
             @completed = true
-            Tween.unregister(self)
             @on_complete&.call(self)
           end
         end
@@ -755,7 +572,6 @@ module Zenoo
         @step_initialized = false
       else
         @completed = true
-        Tween.unregister(self)
         @on_complete&.call(self)
       end
     end
@@ -777,9 +593,8 @@ module Zenoo
     end
 
     # 新しい Tween を作成し、このオブジェクトの管理下に登録して返す
-    # ※ グローバルマネージャ (Zenoo::Tween) には登録されず、このオブジェクトの更新に同期します
     # 例: sprite.tween.to(0.5, x: 200, ease: :quad_out)
-    #     sprite.tween.delay(0.2).to(0.3, alpha: 0.0).call { sprite.vanish! }
+    #     sprite.tween.delay(0.2).to(0.3, alpha: 0).call { sprite.vanish! }
     #
     # - 戻り値: `Tween`
     def tween
@@ -854,7 +669,7 @@ module Zenoo
       i = 0
       while i < @tweens.size
         t = @tweens[i]
-        t.__update(dt)
+        t.update(dt)
         if @tweens[i].equal?(t)
           if t.completed?
             @tweens.delete_at(i)

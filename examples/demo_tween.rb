@@ -151,7 +151,7 @@ Window.loop(1280, 720, "Zenoo - Tween & Tweenable Animation Demo") do
 
   Window.draw_text(40, 25, "Zenoo Tween & Tweenable Engine", size: 26, color: :white)
   Window.draw_text(40, 58, "Sprite-scoped tweens: sprite.tween.to(...).delay(...).call { ... }.yoyo", size: 15, color: [160, 175, 200, 255])
-  Window.draw_text(920, 25, "Local Tweens: #{local_count} (Global: #{Tween.count})", size: 16, color: :cyan)
+  Window.draw_text(980, 25, "Active Tweens: #{local_count}", size: 16, color: :cyan)
 
   # ----------------------------------------------------
   # 左カラム: 各種イージング比較 (yoyo ループ)

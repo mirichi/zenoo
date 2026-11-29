@@ -223,7 +223,7 @@ module Zenoo
     def __vanish_recursive
       return if @vanished
       @vanished = true
-      Tween.kill(self)
+      kill_tweens
       if (ch = @children)
         i = 0
         len = ch.length

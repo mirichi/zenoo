@@ -1206,6 +1206,17 @@ module Zenoo
       @friction = friction.to_f
     end
 
+    # 1フレーム分の物理移動・回転積分とスプライト更新を行います。
+    # 動的物体（`mass > 0`）の場合のみ `vx` / `vy` / `omega` を座標・角度へ反映し、続けて `Sprite#update`（アニメーション・Tween・子更新）を実行します。
+    def update
+      if @mass > 0.00001
+        self.x += @vx if @vx != 0.0
+        self.y += @vy if @vy != 0.0
+        self.angle += @omega if @omega != 0.0
+      end
+      super
+    end
+
     # 逆質量 (1 / mass)
     #
     # - 戻り値: `Float`

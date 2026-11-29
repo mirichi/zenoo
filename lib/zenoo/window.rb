@@ -216,7 +216,6 @@ module Zenoo
       end
 
       Audio.update(delta_time)
-      Tween.__update_step(delta_time)
       Input.__begin_frame
       UI.begin_frame
       Input.__update_virtual_pad

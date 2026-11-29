@@ -379,7 +379,6 @@ module Zenoo
 
         # 通常のゲームブロック実行を begin ... rescue で保護
         Audio.update(delta_time)
-        Tween.__update_step(delta_time) if @current_frame_ran_game
         Input.__begin_frame
         UI.begin_frame
         Zenoo::Dev::Inspector.update_gui if Zenoo::Dev.enabled
