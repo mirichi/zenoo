@@ -9,7 +9,7 @@ module Zenoo
   #   class TitleScene < Scene
   #     def call
   #       Window.draw_text(640, 360, "PRESS ENTER", align: :center)
-  #       Scene.change(PlayScene.new(world), fade: 0.5) if Input.key_push?(:enter)
+  #       Scene.change(PlayScene.new(world), fade: 30) if Input.key_push?(:enter)
   #     end
   #   end
   #
@@ -25,8 +25,8 @@ module Zenoo
   #    - 下のシーンは call されないのでゲームは完全に停止
   #    - 見た目は push 直前フレームの描画コマンドを再投入して再現 (テクスチャ不要・高解像度のまま)
   #    - below: :live なら下も動き続け、below: :hide なら下は描画しない
-  # 3. fade: 秒数 を付けるだけでフェードアウト → 切り替え → フェードイン
-  # 4. シーンごとの経過フレーム `frames` / 経過秒 `elapsed` (覆われている間は止まる)
+  # 3. fade: フレーム数 を付けるだけでフェードアウト → 切り替え → フェードイン
+  # 4. シーンごとの経過フレーム `frames` (覆われている間は止まる)
   #    → 遷移直後の誤入力防止や点滅演出がタイマー変数なしで書ける
   # 5. 任意フック: enter (積まれた時) / leave (外された時) / resume (上が閉じて再開した時)
   # 6. クラスを作らずブロックだけでもシーンになる: Scene.push { ... }
@@ -63,10 +63,10 @@ module Zenoo
       # 全シーンを破棄して scene へ切り替え
       #
       # - `scene` (`Scene`, `nil`): 遷移先のシーンインスタンス（省略時は `&block` から無名シーンを生成）
-      # - `fade:` (`Numeric`): フェード遷移に要する合計秒数（0.0 以下で即座に切り替え、デフォルト: 0.0）
+      # - `fade:` (`Numeric`): フェード遷移に要する合計フレーム数（0 以下で即座に切り替え、デフォルト: 0）
       # - `color:` (`Color`, `Symbol`, `Array<Integer>`): フェード幕の色（デフォルト: `:black`）
       # - `&block`: `scene` を省略した場合に使用する更新・描画ブロック
-      def change(scene = nil, fade: 0.0, color: :black, &block)
+      def change(scene = nil, fade: 0, color: :black, &block)
         __request(:change, scene || Scene.new(&block), :freeze, fade, color)
       end
 
@@ -75,18 +75,18 @@ module Zenoo
       #
       # - `scene` (`Scene`, `nil`): 重ねるシーンインスタンス（省略時は `&block` から無名シーンを生成）
       # - `below:` (`Symbol`): 下層シーンの振る舞い（`:freeze` = 止めて表示、`:live` = 下も更新・描画、`:hide` = 隠す、デフォルト: `:freeze`）
-      # - `fade:` (`Numeric`): フェード遷移の合計秒数（デフォルト: 0.0）
+      # - `fade:` (`Numeric`): フェード遷移の合計フレーム数（デフォルト: 0）
       # - `color:` (`Color`, `Symbol`, `Array<Integer>`): フェード幕の色（デフォルト: `:black`）
       # - `&block`: `scene` を省略した場合に使用する更新・描画ブロック
-      def push(scene = nil, below: :freeze, fade: 0.0, color: :black, &block)
+      def push(scene = nil, below: :freeze, fade: 0, color: :black, &block)
         __request(:push, scene || Scene.new(&block), below, fade, color)
       end
 
       # 一番上のシーンを閉じる
       #
-      # - `fade:` (`Numeric`): フェード遷移の合計秒数（デフォルト: 0.0）
+      # - `fade:` (`Numeric`): フェード遷移の合計フレーム数（デフォルト: 0）
       # - `color:` (`Color`, `Symbol`, `Array<Integer>`): フェード幕の色（デフォルト: `:black`）
-      def pop(fade: 0.0, color: :black)
+      def pop(fade: 0, color: :black)
         __request(:pop, nil, :freeze, fade, color)
       end
 
@@ -102,12 +102,11 @@ module Zenoo
 
         q = Backend.active_queue
         start = q.queue_count
-        dt = Window.delta_time.to_f
 
         # フェードアウト中: シーンは一切動かさず、直前の画面を再投入して暗転させる
         if @fade_state == :out
           __replay_layer(@stack.length - 1) if @fade_source && !@stack.empty?
-          @fade_t += dt
+          @fade_t += 1.0
           ratio = @fade_half > 0.0 ? @fade_t / @fade_half : 1.0
           ratio = 1.0 if ratio > 1.0
           __draw_fade(ratio)
@@ -146,7 +145,7 @@ module Zenoo
 
         # フェードイン中: 新しいシーンは動かしつつ、上に重ねた幕を薄くしていく
         if @fade_state == :in
-          @fade_t += dt
+          @fade_t += 1.0
           ratio = @fade_half > 0.0 ? @fade_t / @fade_half : 1.0
           ratio = 1.0 if ratio > 1.0
           __draw_fade(1.0 - ratio)
@@ -183,14 +182,6 @@ module Zenoo
       def frames
         top = @stack.last
         top ? top.frames : 0
-      end
-
-      # 現在のシーンの経過秒数
-      #
-      # - 戻り値: `Float`
-      def elapsed
-        top = @stack.last
-        top ? top.elapsed : 0.0
       end
 
       # 現在スタックに積まれているシーンの数を返します。
@@ -334,13 +325,6 @@ module Zenoo
       @scene_frames || 0
     end
 
-    # このシーンが動いた累計秒数
-    #
-    # - 戻り値: `Float`
-    def elapsed
-      @scene_elapsed || 0.0
-    end
-
     # このシーンが現在スタックの最前面にあるか (上に別シーンが積まれていないか)
     #
     # - 戻り値: `Boolean`
@@ -352,7 +336,6 @@ module Zenoo
     def __attach(below)
       @scene_below = below
       @scene_frames = 0
-      @scene_elapsed = 0.0
     end
 
     def __below
@@ -361,7 +344,6 @@ module Zenoo
 
     def __tick
       @scene_frames = frames + 1
-      @scene_elapsed = elapsed + Window.delta_time.to_f
     end
 
     def __capture(queue, from)
@@ -478,7 +460,7 @@ module Zenoo
       __update_and_clean_sprites
 
       # 4. カメラ更新 (プレイヤー移動後の最新座標に追従)
-      @camera.update(Window.delta_time.to_f) if @camera
+      @camera.update if @camera
 
       # 5. Game レイヤー描画 (カメラ適用 + フラッシュによる Z オーダー分離)
       __run_game_layer

@@ -252,11 +252,11 @@ class GameParticleVfx
       emitting: false,
       shape: :box,
       blend: :add,
-      lifetime: 0.75, lifetime_var: 0.25,
-      speed: 240.0, speed_var: 140.0, spread: 360.0,
-      drag: 3.2,
-      wobble_amp: 10.0, wobble_freq: 4.0,
-      spin: 260.0, spin_var: 360.0,
+      lifetime: 45.0, lifetime_var: 15.0,
+      speed: 4.0, speed_var: 2.33, spread: 360.0,
+      drag: 0.053,
+      wobble_amp: 10.0, wobble_freq: 0.067,
+      spin: 4.33, spin_var: 6.0,
       start_size: 11.0, end_size: 0.0, size_var: 0.35, size_curve: :ease_out,
       fade_in: 0.02, fade_out: 0.35, color_var: 0.08
     )
@@ -268,9 +268,9 @@ class GameParticleVfx
       emitting: false,
       shape: :spark,
       blend: :add,
-      lifetime: 0.45, lifetime_var: 0.18,
-      speed: 420.0, speed_var: 200.0, spread: 360.0,
-      drag: 4.0,
+      lifetime: 27.0, lifetime_var: 10.8,
+      speed: 7.0, speed_var: 3.33, spread: 360.0,
+      drag: 0.067,
       align_to_velocity: true, stretch: 2.8,
       start_size: 8.0, end_size: 1.0, size_var: 0.3, size_curve: :ease_out,
       fade_in: 0.0, fade_out: 0.3, color_var: 0.1
@@ -284,7 +284,7 @@ class GameParticleVfx
       shape: :ring,
       ring_thickness: 0.14,
       blend: :add,
-      lifetime: 0.38, lifetime_var: 0.04,
+      lifetime: 22.8, lifetime_var: 2.4,
       speed: 0.0, speed_var: 0.0,
       start_size: 16.0, end_size: 160.0, size_var: 0.1, size_curve: :ease_out,
       fade_in: 0.02, fade_out: 0.5
@@ -297,10 +297,10 @@ class GameParticleVfx
       emitting: false,
       shape: :star,
       blend: :add,
-      lifetime: 0.65, lifetime_var: 0.2,
-      speed: 140.0, speed_var: 70.0, spread: 360.0,
-      drag: 2.5,
-      spin: 180.0, spin_var: 180.0,
+      lifetime: 39.0, lifetime_var: 12.0,
+      speed: 2.33, speed_var: 1.17, spread: 360.0,
+      drag: 0.042,
+      spin: 3.0, spin_var: 3.0,
       start_size: 15.0, end_size: 2.0, size_var: 0.25, size_curve: :sine,
       fade_in: 0.05, fade_out: 0.35, color_var: 0.08
     )
@@ -317,11 +317,11 @@ class GameParticleVfx
     @poly_emitter.used_count + @spark_emitter.used_count + @ring_emitter.used_count + @star_emitter.used_count
   end
 
-  def update(dt = 1.0 / 60.0)
-    @poly_emitter.update(dt)
-    @spark_emitter.update(dt)
-    @ring_emitter.update(dt)
-    @star_emitter.update(dt)
+  def update(frames = 1.0)
+    @poly_emitter.update(frames)
+    @spark_emitter.update(frames)
+    @ring_emitter.update(frames)
+    @star_emitter.update(frames)
   end
 
   def draw
@@ -334,80 +334,80 @@ class GameParticleVfx
   # ショット発射時のマズルフラッシュ
   def emit_muzzle(x, y, angle_rad)
     deg = angle_rad * (180.0 / Math::PI)
-    @spark_emitter.burst(3, x: x, y: y, color: Color::YELLOW, speed: 260.0, size: 6.5, angle: deg, spread: 45.0, lifetime: 0.18)
+    @spark_emitter.burst(3, x: x, y: y, color: Color::YELLOW, speed: 4.33, size: 6.5, angle: deg, spread: 45.0, lifetime: 10.8)
   end
 
   # 移動時・ミサイル飛翔時の推進スラスター軌跡
   def emit_thruster(x, y, angle_rad, color, size = 7.0)
     deg = angle_rad * (180.0 / Math::PI)
-    @poly_emitter.burst(2, x: x, y: y, color: color, speed: 95.0, size: size, angle: deg, spread: 35.0, lifetime: 0.32)
+    @poly_emitter.burst(2, x: x, y: y, color: color, speed: 1.58, size: size, angle: deg, spread: 35.0, lifetime: 19.2)
   end
 
   # オービター旋回刃の光の残像
   def emit_orbiter_trail(x, y)
-    @star_emitter.burst(1, x: x, y: y, color: Color::CYAN, speed: 30.0, size: 9.0, lifetime: 0.28)
+    @star_emitter.burst(1, x: x, y: y, color: Color::CYAN, speed: 0.5, size: 9.0, lifetime: 16.8)
   end
 
   # 敵への弾着弾スパーク
   def emit_hit(x, y, color = Color::WHITE)
-    @spark_emitter.burst(8, x: x, y: y, color: color, speed: 320.0, size: 7.0, lifetime: 0.28)
-    @poly_emitter.burst(4, x: x, y: y, color: color, speed: 160.0, size: 6.5, lifetime: 0.35)
+    @spark_emitter.burst(8, x: x, y: y, color: color, speed: 5.33, size: 7.0, lifetime: 16.8)
+    @poly_emitter.burst(4, x: x, y: y, color: color, speed: 2.67, size: 6.5, lifetime: 21.0)
   end
 
   # ジェム / ハート取得エフェクト
   def emit_pickup(x, y, color, is_heart = false)
     if is_heart
-      @star_emitter.burst(28, x: x, y: y, color: color, speed: 200.0, size: 16.0, lifetime: 0.7)
-      @ring_emitter.burst(1, x: x, y: y, color: color, size: 12.0, lifetime: 0.35)
+      @star_emitter.burst(28, x: x, y: y, color: color, speed: 3.33, size: 16.0, lifetime: 42.0)
+      @ring_emitter.burst(1, x: x, y: y, color: color, size: 12.0, lifetime: 21.0)
     else
-      @star_emitter.burst(8, x: x, y: y, color: color, speed: 120.0, size: 11.0, lifetime: 0.4)
+      @star_emitter.burst(8, x: x, y: y, color: color, speed: 2.0, size: 11.0, lifetime: 24.0)
     end
   end
 
   # ミサイル範囲爆発
   def emit_missile_explosion(x, y)
-    @poly_emitter.burst(45, x: x, y: y, color: Color::RED, speed: 300.0, size: 13.0, lifetime: 0.65)
-    @spark_emitter.burst(35, x: x, y: y, color: COLOR_ORANGE, speed: 460.0, size: 9.0, lifetime: 0.45)
-    @ring_emitter.burst(1, x: x, y: y, color: COLOR_ORANGE, size: 18.0, lifetime: 0.32)
+    @poly_emitter.burst(45, x: x, y: y, color: Color::RED, speed: 5.0, size: 13.0, lifetime: 39.0)
+    @spark_emitter.burst(35, x: x, y: y, color: COLOR_ORANGE, speed: 7.67, size: 9.0, lifetime: 27.0)
+    @ring_emitter.burst(1, x: x, y: y, color: COLOR_ORANGE, size: 18.0, lifetime: 19.2)
   end
 
   # 敵撃破時のポリゴン飛散 (通常 / エリート / ボス)
   def emit_enemy_kill(x, y, type, base_color)
     case type
     when :boss
-      @poly_emitter.burst(280, x: x, y: y, color: COLOR_PURPLE, speed: 520.0, size: 18.0, lifetime: 1.35)
-      @poly_emitter.burst(120, x: x, y: y, color: Color::CYAN, speed: 380.0, size: 14.0, lifetime: 1.1)
-      @spark_emitter.burst(200, x: x, y: y, color: Color::WHITE, speed: 700.0, size: 12.0, lifetime: 0.9)
-      @star_emitter.burst(80, x: x, y: y, color: Color::YELLOW, speed: 420.0, size: 22.0, lifetime: 1.2)
-      @ring_emitter.burst(3, x: x, y: y, color: COLOR_PURPLE, size: 32.0, lifetime: 0.55)
+      @poly_emitter.burst(280, x: x, y: y, color: COLOR_PURPLE, speed: 8.67, size: 18.0, lifetime: 81.0)
+      @poly_emitter.burst(120, x: x, y: y, color: Color::CYAN, speed: 6.33, size: 14.0, lifetime: 66.0)
+      @spark_emitter.burst(200, x: x, y: y, color: Color::WHITE, speed: 11.67, size: 12.0, lifetime: 54.0)
+      @star_emitter.burst(80, x: x, y: y, color: Color::YELLOW, speed: 7.0, size: 22.0, lifetime: 72.0)
+      @ring_emitter.burst(3, x: x, y: y, color: COLOR_PURPLE, size: 32.0, lifetime: 33.0)
     when :elite
-      @poly_emitter.burst(75, x: x, y: y, color: Color::RED, speed: 340.0, size: 13.0, lifetime: 0.85)
-      @spark_emitter.burst(50, x: x, y: y, color: COLOR_ORANGE, speed: 480.0, size: 9.5, lifetime: 0.55)
-      @ring_emitter.burst(1, x: x, y: y, color: Color::RED, size: 18.0, lifetime: 0.38)
+      @poly_emitter.burst(75, x: x, y: y, color: Color::RED, speed: 5.67, size: 13.0, lifetime: 51.0)
+      @spark_emitter.burst(50, x: x, y: y, color: COLOR_ORANGE, speed: 8.0, size: 9.5, lifetime: 33.0)
+      @ring_emitter.burst(1, x: x, y: y, color: Color::RED, size: 18.0, lifetime: 22.8)
     else
-      @poly_emitter.burst(28, x: x, y: y, color: base_color, speed: 240.0, size: 10.0, lifetime: 0.6)
-      @spark_emitter.burst(16, x: x, y: y, color: COLOR_ORANGE, speed: 340.0, size: 7.5, lifetime: 0.4)
+      @poly_emitter.burst(28, x: x, y: y, color: base_color, speed: 4.0, size: 10.0, lifetime: 36.0)
+      @spark_emitter.burst(16, x: x, y: y, color: COLOR_ORANGE, speed: 5.67, size: 7.5, lifetime: 24.0)
     end
   end
 
   # 自機被弾・撃墜エフェクト
   def emit_player_damage(x, y)
-    @poly_emitter.burst(40, x: x, y: y, color: COLOR_HEART_RED, speed: 320.0, size: 12.0, lifetime: 0.7)
-    @spark_emitter.burst(35, x: x, y: y, color: Color::WHITE, speed: 480.0, size: 9.0, lifetime: 0.45)
-    @ring_emitter.burst(1, x: x, y: y, color: COLOR_HEART_RED, size: 20.0, lifetime: 0.35)
+    @poly_emitter.burst(40, x: x, y: y, color: COLOR_HEART_RED, speed: 5.33, size: 12.0, lifetime: 42.0)
+    @spark_emitter.burst(35, x: x, y: y, color: Color::WHITE, speed: 8.0, size: 9.0, lifetime: 27.0)
+    @ring_emitter.burst(1, x: x, y: y, color: COLOR_HEART_RED, size: 20.0, lifetime: 21.0)
   end
 
   def emit_player_death(x, y)
-    @poly_emitter.burst(220, x: x, y: y, color: Color::GREEN, speed: 480.0, size: 16.0, lifetime: 1.4)
-    @spark_emitter.burst(160, x: x, y: y, color: Color::WHITE, speed: 620.0, size: 11.0, lifetime: 1.0)
-    @star_emitter.burst(70, x: x, y: y, color: Color::CYAN, speed: 350.0, size: 18.0, lifetime: 1.2)
-    @ring_emitter.burst(3, x: x, y: y, color: Color::GREEN, size: 28.0, lifetime: 0.55)
+    @poly_emitter.burst(220, x: x, y: y, color: Color::GREEN, speed: 8.0, size: 16.0, lifetime: 84.0)
+    @spark_emitter.burst(160, x: x, y: y, color: Color::WHITE, speed: 10.33, size: 11.0, lifetime: 60.0)
+    @star_emitter.burst(70, x: x, y: y, color: Color::CYAN, speed: 5.83, size: 18.0, lifetime: 72.0)
+    @ring_emitter.burst(3, x: x, y: y, color: Color::GREEN, size: 28.0, lifetime: 33.0)
   end
 
   def emit_levelup(x, y)
-    @star_emitter.burst(60, x: x, y: y, color: COLOR_EXP_GREEN, speed: 340.0, size: 20.0, lifetime: 0.9)
-    @spark_emitter.burst(45, x: x, y: y, color: Color::CYAN, speed: 420.0, size: 9.0, lifetime: 0.65)
-    @ring_emitter.burst(2, x: x, y: y, color: COLOR_EXP_GREEN, size: 24.0, lifetime: 0.45)
+    @star_emitter.burst(60, x: x, y: y, color: COLOR_EXP_GREEN, speed: 5.67, size: 20.0, lifetime: 54.0)
+    @spark_emitter.burst(45, x: x, y: y, color: Color::CYAN, speed: 7.0, size: 9.0, lifetime: 39.0)
+    @ring_emitter.burst(2, x: x, y: y, color: COLOR_EXP_GREEN, size: 24.0, lifetime: 27.0)
   end
 end
 
@@ -1188,7 +1188,7 @@ class Game
   end
 
   def add_shake(amount)
-    @camera.shake([amount * 1.5, 20.0].min, 0.25)
+    @camera.shake([amount * 1.5, 20.0].min, 15)
   end
 
   def add_hitstop(frames)

@@ -97,7 +97,7 @@ EASINGS.each_with_index do |item, idx|
   label = item[1]
   col = item[2]
   b = AnimatedBox.new(220.0, 140.0 + idx * 60.0, label, col)
-  b.tween.to(1.5, x: 600.0, ease: ease).yoyo
+  b.tween.to(90, x: 600.0, ease: ease).yoyo
   boxes << b
 end
 
@@ -115,15 +115,15 @@ start_hero_combo = proc do
   hero.status_text = "Ready"
 
   hero.tween
-      .to(0.4, y: 160.0, ease: :quad_out)
+      .to(24, y: 160.0, ease: :quad_out)
       .call { sfx_jump.play }
       .call { |t| hero.status_text = "Jumping!" }
-      .to(0.3, y: 260.0, ease: :bounce_out)
+      .to(18, y: 260.0, ease: :bounce_out)
       .call { sfx_land.play; hero.status_text = "Landed!"; hero.scale = 1.35 }
-      .to(0.2, scale: 1.0, ease: :quad_out)
-      .delay(0.2)
+      .to(12, scale: 1.0, ease: :quad_out)
+      .delay(12)
       .call { sfx_spin.play; hero.status_text = "Spin Attack!" }
-      .to(0.6, angle: 720.0, ease: :cubic_in_out)
+      .to(36, angle: 720.0, ease: :cubic_in_out)
       .call { hero.angle = 0.0; hero.status_text = "Done! Click button to replay" }
 end
 
@@ -207,7 +207,7 @@ Window.loop(1280, 720, "Zenoo - Tween & Tweenable Animation Demo") do
       click_target.kill_tweens
       target_x = mx - click_target.box_size / 2.0
       target_y = my - click_target.box_size / 2.0
-      click_target.tween.to(0.6, x: target_x, y: target_y, ease: :back_out)
+      click_target.tween.to(36, x: target_x, y: target_y, ease: :back_out)
     end
   end
 

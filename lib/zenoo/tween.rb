@@ -104,11 +104,11 @@ module Zenoo
     end
 
     # チェーンの次のステップとしてプロパティ変更を追加 (インスタンスメソッドには target を渡さない)
-    # 例: tween.to(1.0, x: 400, y: 300, ease: :quad_out)
+    # 例: tween.to(60, x: 400, y: 300, ease: :quad_out)
     #
-    # - `duration` (`Numeric`): 補間にかける時間（秒）
+    # - `duration` (`Numeric`): 補間にかけるフレーム数
     # - `ease:` (`Symbol`, `Array`): イージング種別（デフォルト: `:linear`）
-    # - `delay:` (`Numeric`): このステップの前に挿入する待機時間（秒、デフォルト: 0.0）
+    # - `delay:` (`Numeric`): このステップの前に挿入する待機フレーム数（デフォルト: 0.0）
     # - `from:` (`Hash`, `nil`): 開始値を明示指定するハッシュ
     # - `steps:` (`Integer`, `nil`): `:step` イージング時の分割数
     # - `round:` (`Boolean`, `nil`): 補間結果を整数に丸めるかどうか
@@ -131,7 +131,7 @@ module Zenoo
 
     # チェーンの次のステップとして待機時間を追加
     #
-    # - `duration` (`Numeric`): 待機時間（秒）
+    # - `duration` (`Numeric`): 待機フレーム数
     # - 戻り値: `Tween` (`self`)
     def delay(duration)
       @steps << {
@@ -157,9 +157,9 @@ module Zenoo
     #
     # - `from:` (`Numeric`): 開始数値
     # - `to:` (`Numeric`): 終了数値
-    # - `duration:` (`Numeric`): 補間時間（秒、デフォルト: 0.0）
+    # - `duration:` (`Numeric`): 補間フレーム数（デフォルト: 0.0）
     # - `ease:` (`Symbol`, `Array`): イージング種別（デフォルト: `:linear`）
-    # - `delay:` (`Numeric`): このステップの前に挿入する待機時間（秒、デフォルト: 0.0）
+    # - `delay:` (`Numeric`): このステップの前に挿入する待機フレーム数（デフォルト: 0.0）
     # - `steps:` (`Integer`, `nil`): `:step` イージング時の分割数
     # - `round:` (`Boolean`, `nil`): 整数丸め有無
     # - `&block`: 補間値 `|val|` を受け取るブロック
@@ -331,12 +331,13 @@ module Zenoo
     # ------------------------------------------------------------------
     # 更新ループ (update)
     # ------------------------------------------------------------------
-    # Tween の進行を `dt` 秒だけ進めます（`sprite.tween` では `Sprite#update` から自動で呼ばれます）。
+    # Tween の進行を `frames` 分だけ進めます（`sprite.tween` では `Sprite#update` から自動で呼ばれます）。
     #
-    # - `dt` (`Float`): 経過時間（秒、省略時は `Window.delta_time`）
-    def update(dt = Window.delta_time)
+    # - `frames` (`Numeric`): 進めるフレーム数（デフォルト: 1.0）
+    def update(frames = 1.0)
       return if @completed || @paused
 
+      dt = frames.to_f
       loop_start_dt = dt
       while !@completed && dt >= 0
         if @step_index >= @steps.size
@@ -593,8 +594,8 @@ module Zenoo
     end
 
     # 新しい Tween を作成し、このオブジェクトの管理下に登録して返す
-    # 例: sprite.tween.to(0.5, x: 200, ease: :quad_out)
-    #     sprite.tween.delay(0.2).to(0.3, alpha: 0).call { sprite.vanish! }
+    # 例: sprite.tween.to(30, x: 200, ease: :quad_out)
+    #     sprite.tween.delay(12).to(18, alpha: 0).call { sprite.vanish! }
     #
     # - 戻り値: `Tween`
     def tween
@@ -660,11 +661,11 @@ module Zenoo
 
     # Tween のフレーム更新処理 (Sprite#update から自動で呼ばれます)
     #
-    # - `dt` (`Float`, `nil`): 経過時間（秒）。省略時は `Window.delta_time` を使用
-    def update_tweens(dt = nil)
+    # - `frames` (`Numeric`, `nil`): 進めるフレーム数（省略時は `1.0`）
+    def update_tweens(frames = 1.0)
       return if @tweens.nil? || @tweens.empty?
 
-      dt ||= Window.delta_time
+      dt = frames ? frames.to_f : 1.0
 
       i = 0
       while i < @tweens.size

@@ -71,7 +71,7 @@ module Zenoo
       vec2 eval_position(float t, vec2 p0, vec2 v0, vec2 g, float drag, float rad_acc, float tan_acc, float wob_amp, float wob_freq, float wob_phase) {
           // 1. 初速と空気抵抗 (指数減衰の解析積分) + 重力
           vec2 pos;
-          if (drag > 0.001) {
+          if (drag > 0.0001) {
               float inv_d = 1.0 / drag;
               float decay = (1.0 - exp(-drag * t)) * inv_d;
               vec2 v_term = v0 * decay;
@@ -87,10 +87,10 @@ module Zenoo
           vec2 rad_dir = (r_len > 0.001) ? (rel / r_len) : vec2(cos(wob_phase), sin(wob_phase));
           vec2 tan_dir = vec2(-rad_dir.y, rad_dir.x);
 
-          if (abs(rad_acc) > 0.001) {
+          if (abs(rad_acc) > 0.00001) {
               pos += rad_dir * (0.5 * rad_acc * t * t);
           }
-          if (abs(tan_acc) > 0.001) {
+          if (abs(tan_acc) > 0.00001) {
               float swirl_angle = 0.5 * tan_acc * t * t * 0.015;
               float cs = cos(swirl_angle);
               float sn = sin(swirl_angle);
@@ -204,12 +204,12 @@ module Zenoo
           float shape = u_sim.z;
           bool align_vel = (u_emitter.z > 0.5) || (shape > 1.5 && shape < 2.5);
           if (align_vel) {
-              float dt_eps = 0.016;
+              float dt_eps = 0.25;
               vec2 next_pos = eval_position(age + dt_eps, p0, v0, g, drag, rad_acc, tan_acc, wob_amp, wob_freq, wob_phase);
               vec2 vel_vec = (next_pos - cur_pos) / dt_eps;
               float spd = length(vel_vec);
-              rot_rad = (spd > 0.1) ? atan(vel_vec.y, vel_vec.x) : (in_seeds.x * 0.0174532925);
-              stretch_x = max(u_emitter.w, 1.0) + spd * 0.004 * max(u_emitter.w - 1.0, 0.5);
+              rot_rad = (spd > 0.002) ? atan(vel_vec.y, vel_vec.x) : (in_seeds.x * 0.0174532925);
+              stretch_x = max(u_emitter.w, 1.0) + spd * 0.24 * max(u_emitter.w - 1.0, 0.5);
           } else {
               rot_rad = (in_seeds.x + in_timing.w * age) * 0.0174532925;
               stretch_x = max(u_emitter.w, 1.0);
@@ -421,7 +421,7 @@ module Zenoo
       @camera             = true
       @emitting           = true
       @loop_mode          = false
-      @emission_rate      = 150.0
+      @emission_rate      = 2.5
       @burst_count        = 80
 
       @spawn_shape        = :point
@@ -431,22 +431,22 @@ module Zenoo
       @spawn_height       = 40.0
       @radial_direction   = false
 
-      @lifetime           = 0.8
-      @lifetime_var       = 0.25
-      @speed              = 160.0
-      @speed_var          = 50.0
+      @lifetime           = 48.0
+      @lifetime_var       = 15.0
+      @speed              = 2.6
+      @speed_var          = 0.8
       @angle              = 270.0
       @spread             = 40.0
 
       @gravity_x          = 0.0
-      @gravity_y          = -40.0
-      @drag               = 1.2
+      @gravity_y          = -0.011
+      @drag               = 0.02
       @radial_accel       = 0.0
       @tangential_accel   = 0.0
       @wobble_amp         = 15.0
-      @wobble_freq        = 3.0
+      @wobble_freq        = 0.05
       @spin               = 0.0
-      @spin_var           = 90.0
+      @spin_var           = 1.5
       @align_to_velocity  = false
       @stretch            = 1.0
 
@@ -562,13 +562,13 @@ module Zenoo
         speed_var:          @speed_var.round(2),
         angle:              @angle.round(2),
         spread:             @spread.round(2),
-        gravity_x:          @gravity_x.round(2),
-        gravity_y:          @gravity_y.round(2),
-        drag:               @drag.round(3),
-        radial_accel:       @radial_accel.round(2),
-        tangential_accel:   @tangential_accel.round(2),
+        gravity_x:          @gravity_x.round(4),
+        gravity_y:          @gravity_y.round(4),
+        drag:               @drag.round(4),
+        radial_accel:       @radial_accel.round(4),
+        tangential_accel:   @tangential_accel.round(4),
         wobble_amp:         @wobble_amp.round(2),
-        wobble_freq:        @wobble_freq.round(2),
+        wobble_freq:        @wobble_freq.round(4),
         spin:               @spin.round(2),
         spin_var:           @spin_var.round(2),
         align_to_velocity:  @align_to_velocity,
@@ -636,7 +636,7 @@ module Zenoo
     # - `size:` (`Float`, `nil`): サイズの一時上書き
     # - `angle:` (`Float`, `nil`): 放出中心角（度数法）の一時上書き
     # - `spread:` (`Float`, `nil`): 拡散角（度数法）の一時上書き
-    # - `lifetime:` (`Float`, `nil`): 寿命（秒）の一時上書き
+    # - `lifetime:` (`Float`, `nil`): 寿命（フレーム数）の一時上書き
     # - 戻り値: `self`
     def burst(count = @burst_count, x: nil, y: nil, color: nil, speed: nil, size: nil, angle: nil, spread: nil, lifetime: nil)
       n = count.to_i
@@ -683,10 +683,11 @@ module Zenoo
 
     # 毎フレーム更新 (新規発生分のみリングバッファへ glBufferSubData 転送)
     #
-    # - `dt` (`Float`): 経過時間（秒、省略時は `Window.delta_time`）
+    # - `frames` (`Numeric`): 進めるフレーム数（デフォルト: `1.0`）
     # - 戻り値: `self`
-    def update(dt = Window.delta_time)
-      @time += dt.to_f
+    def update(frames = 1.0)
+      dt = frames.to_f
+      @time += dt
 
       if !@loop_mode && @used_count > 0
         if @time >= @max_expire_time
@@ -706,7 +707,7 @@ module Zenoo
       end
 
       if !@loop_mode && @emitting && @emission_rate > 0.0
-        @emit_accumulator += @emission_rate * dt.to_f
+        @emit_accumulator += @emission_rate * dt
         spawn_n = @emit_accumulator.to_i
         if spawn_n > 0
           @emit_accumulator -= spawn_n.to_f
@@ -916,7 +917,7 @@ module Zenoo
         vy = Math.sin(dir_rad) * spd
 
         # 3. 寿命・発生時刻・サイズ倍率・スピン
-        life = [@lifetime + (@rng.rand * 2.0 - 1.0) * @lifetime_var, 0.05].max
+        life = [@lifetime + (@rng.rand * 2.0 - 1.0) * @lifetime_var, 1.0].max
         t0 = random_time_offset ? (@time - @rng.rand * life) : @time
         size_mul = [1.0 + (@rng.rand * 2.0 - 1.0) * @size_var, 0.1].max * size_scale
         spin_spd = @spin + (@rng.rand * 2.0 - 1.0) * @spin_var
@@ -1090,16 +1091,16 @@ module Zenoo
 
     # 配下の全エミッターの座標を同期して更新する
     #
-    # - `dt` (`Float`): 経過時間（秒、省略時は `Window.delta_time`）
+    # - `frames` (`Numeric`): 進めるフレーム数（デフォルト: `1.0`）
     # - 戻り値: `self`
-    def update(dt = Window.delta_time)
+    def update(frames = 1.0)
       i = 0
       len = @emitters.length
       while i < len
         em = @emitters[i]
         em.x = @x
         em.y = @y
-        em.update(dt)
+        em.update(frames)
         i += 1
       end
       self
@@ -1158,11 +1159,11 @@ module Zenoo
         # Layer 1: 立ち昇る黒煙 (Alpha)
         add_emitter(
           max_particles: 1500,
-          emitting: true, emission_rate: 70.0,
+          emitting: true, emission_rate: 1.2,
           spawn_shape: :circle, spawn_radius: 18.0,
-          lifetime: 1.5, lifetime_var: 0.4,
-          speed: 85.0, speed_var: 30.0, angle: 270.0, spread: 35.0,
-          gravity_y: -35.0, drag: 0.8, wobble_amp: 28.0, wobble_freq: 2.2,
+          lifetime: 90.0, lifetime_var: 24.0,
+          speed: 1.4, speed_var: 0.5, angle: 270.0, spread: 35.0,
+          gravity_y: -0.01, drag: 0.013, wobble_amp: 28.0, wobble_freq: 0.037,
           start_size: 18.0, end_size: 64.0, size_curve: :ease_out,
           start_color: [90, 80, 85, 130], mid_color: [55, 55, 65, 90], end_color: [30, 30, 38, 0],
           color_mid_pos: 0.4, fade_in: 0.15, fade_out: 0.5,
@@ -1171,11 +1172,11 @@ module Zenoo
         # Layer 2: 紅蓮の炎コア (Add)
         add_emitter(
           max_particles: 3000,
-          emitting: true, emission_rate: 320.0,
+          emitting: true, emission_rate: 5.3,
           spawn_shape: :circle, spawn_radius: 16.0,
-          lifetime: 0.75, lifetime_var: 0.25,
-          speed: 150.0, speed_var: 50.0, angle: 270.0, spread: 32.0,
-          gravity_y: -60.0, drag: 1.2, radial_accel: -35.0, wobble_amp: 16.0, wobble_freq: 4.5,
+          lifetime: 45.0, lifetime_var: 15.0,
+          speed: 2.5, speed_var: 0.83, angle: 270.0, spread: 32.0,
+          gravity_y: -0.017, drag: 0.02, radial_accel: -0.01, wobble_amp: 16.0, wobble_freq: 0.075,
           start_size: 32.0, end_size: 4.0, size_curve: :linear,
           start_color: [255, 250, 180, 240], mid_color: [255, 110, 20, 220], end_color: [200, 15, 5, 0],
           color_mid_pos: 0.35, fade_in: 0.08, fade_out: 0.4,
@@ -1184,11 +1185,11 @@ module Zenoo
         # Layer 3: 舞い上がる火の粉 (Spark Add)
         add_emitter(
           max_particles: 1000,
-          emitting: true, emission_rate: 60.0,
+          emitting: true, emission_rate: 1.0,
           spawn_shape: :circle, spawn_radius: 22.0,
-          lifetime: 1.3, lifetime_var: 0.5,
-          speed: 220.0, speed_var: 90.0, angle: 270.0, spread: 50.0,
-          gravity_y: -80.0, drag: 0.6, wobble_amp: 35.0, wobble_freq: 6.0,
+          lifetime: 78.0, lifetime_var: 30.0,
+          speed: 3.67, speed_var: 1.5, angle: 270.0, spread: 50.0,
+          gravity_y: -0.022, drag: 0.01, wobble_amp: 35.0, wobble_freq: 0.1,
           align_to_velocity: true, stretch: 2.2,
           start_size: 7.0, end_size: 1.5,
           start_color: [255, 255, 200, 255], mid_color: [255, 160, 40, 240], end_color: [255, 50, 10, 0],
@@ -1201,9 +1202,9 @@ module Zenoo
           max_particles: 1000,
           emitting: false, burst_count: 120,
           spawn_shape: :circle, spawn_radius: 15.0, radial_direction: true,
-          lifetime: 1.4, lifetime_var: 0.4,
-          speed: 240.0, speed_var: 120.0, spread: 360.0,
-          gravity_y: -25.0, drag: 3.2, wobble_amp: 15.0, wobble_freq: 2.0,
+          lifetime: 84.0, lifetime_var: 24.0,
+          speed: 4.0, speed_var: 2.0, spread: 360.0,
+          gravity_y: -0.007, drag: 0.053, wobble_amp: 15.0, wobble_freq: 0.033,
           start_size: 24.0, end_size: 85.0, size_curve: :ease_out,
           start_color: [140, 120, 110, 180], mid_color: [70, 65, 75, 130], end_color: [35, 35, 45, 0],
           fade_in: 0.05, fade_out: 0.5, shape: :soft, blend: :alpha
@@ -1213,9 +1214,9 @@ module Zenoo
           max_particles: 2500,
           emitting: false, burst_count: 350,
           spawn_shape: :circle, spawn_radius: 10.0, radial_direction: true,
-          lifetime: 0.75, lifetime_var: 0.3,
-          speed: 420.0, speed_var: 220.0, spread: 360.0,
-          gravity_y: 40.0, drag: 4.0, wobble_amp: 12.0, wobble_freq: 5.0,
+          lifetime: 45.0, lifetime_var: 18.0,
+          speed: 7.0, speed_var: 3.67, spread: 360.0,
+          gravity_y: 0.011, drag: 0.067, wobble_amp: 12.0, wobble_freq: 0.083,
           start_size: 42.0, end_size: 4.0, size_curve: :ease_out,
           start_color: [255, 255, 220, 255], mid_color: [255, 120, 25, 230], end_color: [200, 20, 10, 0],
           color_mid_pos: 0.3, fade_in: 0.02, fade_out: 0.4,
@@ -1226,9 +1227,9 @@ module Zenoo
           max_particles: 2000,
           emitting: false, burst_count: 250,
           spawn_shape: :point,
-          lifetime: 1.1, lifetime_var: 0.4,
-          speed: 650.0, speed_var: 280.0, spread: 360.0,
-          gravity_y: 380.0, drag: 1.8,
+          lifetime: 66.0, lifetime_var: 24.0,
+          speed: 10.83, speed_var: 4.67, spread: 360.0,
+          gravity_y: 0.106, drag: 0.03,
           align_to_velocity: true, stretch: 3.2,
           start_size: 9.0, end_size: 2.0,
           start_color: [255, 255, 240, 255], mid_color: [255, 190, 60, 255], end_color: [255, 60, 10, 0],
@@ -1239,7 +1240,7 @@ module Zenoo
           max_particles: 128,
           emitting: false, burst_count: 3,
           spawn_shape: :point,
-          lifetime: 0.45, lifetime_var: 0.05,
+          lifetime: 27.0, lifetime_var: 3.0,
           speed: 0.0, speed_var: 0.0,
           start_size: 16.0, end_size: 360.0, size_curve: :ease_out,
           start_color: [255, 240, 200, 255], mid_color: [255, 150, 50, 180], end_color: [255, 80, 20, 0],
@@ -1250,11 +1251,11 @@ module Zenoo
       when :sparks
         add_emitter(
           max_particles: 4000,
-          emitting: true, emission_rate: 450.0, burst_count: 250,
+          emitting: true, emission_rate: 7.5, burst_count: 250,
           spawn_shape: :point,
-          lifetime: 1.0, lifetime_var: 0.35,
-          speed: 440.0, speed_var: 180.0, angle: 270.0, spread: 110.0,
-          gravity_y: 580.0, drag: 0.8,
+          lifetime: 60.0, lifetime_var: 21.0,
+          speed: 7.33, speed_var: 3.0, angle: 270.0, spread: 110.0,
+          gravity_y: 0.161, drag: 0.013,
           align_to_velocity: true, stretch: 2.8,
           start_size: 8.0, end_size: 2.0,
           start_color: [255, 255, 220, 255], mid_color: [255, 180, 50, 240], end_color: [255, 50, 15, 0],
@@ -1266,12 +1267,12 @@ module Zenoo
         # Layer 1: 銀河渦巻き星屑 (Star Swirl)
         add_emitter(
           max_particles: 5000,
-          emitting: true, emission_rate: 600.0, burst_count: 300,
+          emitting: true, emission_rate: 10.0, burst_count: 300,
           spawn_shape: :ring, spawn_radius: 28.0, spawn_inner_radius: 8.0, radial_direction: true,
-          lifetime: 1.8, lifetime_var: 0.4,
-          speed: 110.0, speed_var: 40.0, spread: 40.0,
-          drag: 0.6, radial_accel: 20.0, tangential_accel: 180.0,
-          wobble_amp: 12.0, wobble_freq: 3.0, spin: 180.0, spin_var: 120.0,
+          lifetime: 108.0, lifetime_var: 24.0,
+          speed: 1.83, speed_var: 0.67, spread: 40.0,
+          drag: 0.01, radial_accel: 0.0056, tangential_accel: 0.05,
+          wobble_amp: 12.0, wobble_freq: 0.05, spin: 3.0, spin_var: 2.0,
           start_size: 20.0, end_size: 3.0, size_curve: :sine,
           start_color: [120, 255, 255, 255], mid_color: [190, 90, 255, 230], end_color: [255, 40, 160, 0],
           color_mid_pos: 0.5, color_var: 0.12, fade_in: 0.15, fade_out: 0.35,
@@ -1280,9 +1281,9 @@ module Zenoo
         # Layer 2: 中心魔力リング脈動
         add_emitter(
           max_particles: 500,
-          emitting: true, emission_rate: 12.0,
+          emitting: true, emission_rate: 0.2,
           spawn_shape: :point,
-          lifetime: 1.1, lifetime_var: 0.1,
+          lifetime: 66.0, lifetime_var: 6.0,
           speed: 0.0, speed_var: 0.0,
           start_size: 12.0, end_size: 220.0, size_curve: :ease_out,
           start_color: [80, 220, 255, 200], mid_color: [160, 80, 255, 120], end_color: [220, 40, 255, 0],
@@ -1294,11 +1295,11 @@ module Zenoo
         add_emitter(
           max_particles: 4000,
           local_space: true,
-          emitting: true, emission_rate: 500.0, burst_count: 200,
+          emitting: true, emission_rate: 8.33, burst_count: 200,
           spawn_shape: :ring, spawn_radius: 170.0, spawn_inner_radius: 25.0, radial_direction: true,
-          lifetime: 0.85, lifetime_var: 0.15,
-          speed: -180.0, speed_var: 30.0, spread: 15.0,
-          drag: 0.2, radial_accel: -120.0, tangential_accel: 110.0,
+          lifetime: 51.0, lifetime_var: 9.0,
+          speed: -3.0, speed_var: 0.5, spread: 15.0,
+          drag: 0.0033, radial_accel: -0.0333, tangential_accel: 0.0306,
           align_to_velocity: true, stretch: 2.2,
           start_size: 4.0, end_size: 22.0, size_curve: :ease_in,
           start_color: [40, 180, 255, 0], mid_color: [100, 240, 255, 230], end_color: [255, 255, 255, 255],
@@ -1309,10 +1310,10 @@ module Zenoo
         add_emitter(
           max_particles: 1000,
           local_space: true,
-          emitting: true, emission_rate: 90.0,
+          emitting: true, emission_rate: 1.5,
           spawn_shape: :circle, spawn_radius: 12.0,
-          lifetime: 0.4, lifetime_var: 0.1,
-          speed: 25.0, speed_var: 15.0, spread: 360.0,
+          lifetime: 24.0, lifetime_var: 6.0,
+          speed: 0.42, speed_var: 0.25, spread: 360.0,
           start_size: 38.0, end_size: 5.0, size_curve: :sine,
           start_color: [255, 255, 255, 255], mid_color: [100, 230, 255, 220], end_color: [40, 120, 255, 0],
           shape: :star, blend: :add
@@ -1322,12 +1323,12 @@ module Zenoo
         # 広範囲ボックスから吹き荒れる吹雪
         add_emitter(
           max_particles: 5000,
-          emitting: true, emission_rate: 450.0,
+          emitting: true, emission_rate: 7.5,
           spawn_shape: :box, spawn_width: 750.0, spawn_height: 40.0,
-          lifetime: 3.2, lifetime_var: 0.8,
-          speed: 190.0, speed_var: 60.0, angle: 110.0, spread: 20.0,
-          gravity_x: -35.0, gravity_y: 45.0, drag: 0.3,
-          wobble_amp: 35.0, wobble_freq: 1.8, spin: 120.0, spin_var: 180.0,
+          lifetime: 192.0, lifetime_var: 48.0,
+          speed: 3.17, speed_var: 1.0, angle: 110.0, spread: 20.0,
+          gravity_x: -0.01, gravity_y: 0.0125, drag: 0.005,
+          wobble_amp: 35.0, wobble_freq: 0.03, spin: 2.0, spin_var: 3.0,
           start_size: 12.0, end_size: 4.0, size_var: 0.45,
           start_color: [240, 250, 255, 230], mid_color: [190, 225, 255, 190], end_color: [140, 190, 245, 0],
           fade_in: 0.1, fade_out: 0.3,
@@ -1337,11 +1338,11 @@ module Zenoo
       when :star_fountain
         add_emitter(
           max_particles: 3000,
-          emitting: true, emission_rate: 220.0, burst_count: 150,
+          emitting: true, emission_rate: 3.67, burst_count: 150,
           spawn_shape: :circle, spawn_radius: 10.0,
-          lifetime: 1.5, lifetime_var: 0.3,
-          speed: 380.0, speed_var: 110.0, angle: 270.0, spread: 65.0,
-          gravity_y: 520.0, drag: 0.4, spin: 240.0, spin_var: 180.0,
+          lifetime: 90.0, lifetime_var: 18.0,
+          speed: 6.33, speed_var: 1.83, angle: 270.0, spread: 65.0,
+          gravity_y: 0.144, drag: 0.0067, spin: 4.0, spin_var: 3.0,
           start_size: 22.0, end_size: 6.0, size_var: 0.3,
           start_color: [255, 250, 120, 255], mid_color: [255, 180, 40, 240], end_color: [255, 80, 120, 0],
           color_var: 0.1, fade_in: 0.05, fade_out: 0.25,
@@ -1351,12 +1352,12 @@ module Zenoo
       when :cyber_portal
         add_emitter(
           max_particles: 4000,
-          emitting: true, emission_rate: 400.0,
+          emitting: true, emission_rate: 6.67,
           spawn_shape: :ring, spawn_radius: 110.0, spawn_inner_radius: 4.0, radial_direction: true,
-          lifetime: 1.2, lifetime_var: 0.2,
-          speed: 20.0, speed_var: 15.0, spread: 20.0,
-          radial_accel: -60.0, tangential_accel: 260.0,
-          spin: 90.0, spin_var: 90.0,
+          lifetime: 72.0, lifetime_var: 12.0,
+          speed: 0.33, speed_var: 0.25, spread: 20.0,
+          radial_accel: -0.0167, tangential_accel: 0.0722,
+          spin: 1.5, spin_var: 1.5,
           start_size: 14.0, end_size: 2.0, size_curve: :sine,
           start_color: [0, 255, 180, 255], mid_color: [0, 160, 255, 220], end_color: [120, 40, 255, 0],
           shape: :box, blend: :add

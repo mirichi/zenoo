@@ -639,16 +639,16 @@ module Zenoo
     # - `id` (`Integer`): ゲームパッド番号（デフォルト: 0）
     # - `strong` (`Numeric`): 低周波（強）モーター強度 `0.0 〜 1.0`（デフォルト: 1.0）
     # - `weak` (`Numeric`): 高周波（弱）モーター強度 `0.0 〜 1.0`（デフォルト: 1.0）
-    # - `duration` (`Numeric`): 振動時間（秒、デフォルト: 0.2）
-    def self.vibrate_gamepad(id = 0, strong = 1.0, weak = 1.0, duration = 0.2)
-      Native::Input.vibrate_gamepad(id.to_i, strong.to_f, weak.to_f, duration.to_f)
+    # - `duration` (`Numeric`): 振動時間（フレーム数、デフォルト: 12）
+    def self.vibrate_gamepad(id = 0, strong = 1.0, weak = 1.0, duration = 12)
+      Native::Input.vibrate_gamepad(id.to_i, strong.to_f, weak.to_f, duration.to_f / 60.0)
     end
 
     # スマホ/デバイス本体の振動 (Web/Android等)
     #
-    # - `duration` (`Numeric`): 振動時間（秒、デフォルト: 0.2）
-    def self.vibrate(duration = 0.2)
-      Native::Input.vibrate(duration.to_f)
+    # - `duration` (`Numeric`): 振動時間（フレーム数、デフォルト: 12）
+    def self.vibrate(duration = 12)
+      Native::Input.vibrate(duration.to_f / 60.0)
     end
 
     # アナログスティックの円形デッドゾーン処理 (Radial Deadzone)

@@ -24,24 +24,24 @@ Window.loop(960, 540, "Zenoo Vibration Demo") do
 
   # 入力と振動トリガー
   if Input.gamepad_button_push?(:a, 0) || Input.key_push?(:z)
-    Input.vibrate_gamepad(0, 0.0, 1.0, 0.2) # 弱モーター (高周波)
+    Input.vibrate_gamepad(0, 0.0, 1.0, 12) # 弱モーター (高周波)
     status = "Weak Vibration (High-freq motor) triggered!"
   elsif Input.gamepad_button_push?(:b, 0) || Input.key_push?(:x)
-    Input.vibrate_gamepad(0, 1.0, 0.0, 0.2) # 強モーター (低周波)
+    Input.vibrate_gamepad(0, 1.0, 0.0, 12) # 強モーター (低周波)
     status = "Strong Vibration (Low-freq motor) triggered!"
   elsif Input.gamepad_button_push?(:x, 0) || Input.key_push?(:c)
-    Input.vibrate_gamepad(0, 0.8, 0.8, 0.5) # 両方
-    status = "Dual Rumble (Both motors 0.8 for 0.5s) triggered!"
+    Input.vibrate_gamepad(0, 0.8, 0.8, 30) # 両方
+    status = "Dual Rumble (Both motors 0.8 for 30f) triggered!"
   elsif Input.gamepad_button_push?(:y, 0) || Input.key_push?(:v) || Input.mouse_push?(:left)
-    Input.vibrate(0.2) # スマホ端末本体用 (Web/Android等)
+    Input.vibrate(12) # スマホ端末本体用 (Web/Android等)
     status = "Device Vibration (navigator.vibrate) triggered!"
   end
 
   # 説明テキスト
   Window.draw_text(40, 120, "Controls:", size: 24, color: Color.new(200, 200, 200))
-  Window.draw_text(60, 160, "[A] or [Z] : Weak motor (0.2s)", size: 20, color: Color.new(180, 180, 180))
-  Window.draw_text(60, 200, "[B] or [X] : Strong motor (0.2s)", size: 20, color: Color.new(180, 180, 180))
-  Window.draw_text(60, 240, "[X] or [C] : Both motors (0.5s)", size: 20, color: Color.new(180, 180, 180))
+  Window.draw_text(60, 160, "[A] or [Z] : Weak motor (12f)", size: 20, color: Color.new(180, 180, 180))
+  Window.draw_text(60, 200, "[B] or [X] : Strong motor (12f)", size: 20, color: Color.new(180, 180, 180))
+  Window.draw_text(60, 240, "[X] or [C] : Both motors (30f)", size: 20, color: Color.new(180, 180, 180))
   Window.draw_text(60, 280, "[Y] or [V] or Click : Device vibrate (Web/Mobile)", size: 20, color: Color.new(180, 180, 180))
 
   Window.draw_text(40, 360, "Status: #{status}", size: 22, color: Color.new(240, 220, 100))

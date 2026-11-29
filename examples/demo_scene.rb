@@ -45,7 +45,7 @@ class TitleScene < Scene
     Window.clear([15, 23, 42, 255])
 
     # 背景アニメーション
-    t = elapsed * 2.5
+    t = frames * (2.5 / 60.0)
     Window.draw_rect(540, 140, 200, 200, angle: t * 25, radius: 24, color: [59, 130, 246, 180], shadow_blur: 25)
 
     Window.draw_text(640, 380, "ZENOO SCENE & TRANSITION DEMO", size: 34, color: :white, align: :center)
@@ -55,12 +55,12 @@ class TitleScene < Scene
     return if Scene.transitioning?
 
     # GUI ボタン配置
-    if SceneUI.button(390, 480, 240, 46, "Play (Black Fade: 0.5s)", base_color: [37, 99, 235, 240])
-      Scene.change(PlayScene.new, fade: 0.5)
+    if SceneUI.button(390, 480, 240, 46, "Play (Black Fade: 30f)", base_color: [37, 99, 235, 240])
+      Scene.change(PlayScene.new, fade: 30)
     end
 
-    if SceneUI.button(650, 480, 240, 46, "Play (White Fade: 0.5s)", base_color: [202, 138, 4, 240])
-      Scene.change(PlayScene.new, fade: 0.5, color: :white)
+    if SceneUI.button(650, 480, 240, 46, "Play (White Fade: 30f)", base_color: [202, 138, 4, 240])
+      Scene.change(PlayScene.new, fade: 30, color: :white)
     end
 
     if SceneUI.button(520, 540, 240, 42, "Play (Immediate / No Fade)", base_color: [71, 85, 105, 240])
@@ -91,10 +91,10 @@ class PlayScene < Scene
     # ボール & 地面 & 回転立方体
     Window.draw_line(80, 410, 1200, 410, width: 4.0, color: [100, 116, 139, 255])
     Window.draw_circle(@x, @y, 40, color: [244, 63, 94, 255], shadow_blur: 18)
-    Window.draw_rect(640, 260, 60, 60, angle: elapsed * 90.0, radius: 8, color: [16, 185, 129, 220])
+    Window.draw_rect(640, 260, 60, 60, angle: frames * 1.5, radius: 8, color: [16, 185, 129, 220])
 
     Window.draw_text(640, 60, "PLAY SCENE (BACKGROUND GAME)", size: 30, color: :white, align: :center)
-    Window.draw_text(640, 105, "Active Time: #{elapsed.round(2)}s  |  Frames: #{frames}", size: 18, color: [148, 163, 184, 255], align: :center)
+    Window.draw_text(640, 105, "Active Frames: #{frames}", size: 18, color: [148, 163, 184, 255], align: :center)
 
     return if Scene.transitioning?
 
@@ -128,8 +128,8 @@ class PlayScene < Scene
     end
 
     # 4. タイトルへ戻るボタン
-    if SceneUI.button(520, 580, 240, 42, "Back to Title (Fade 0.4s)", base_color: [71, 85, 105, 240], enabled: is_active)
-      Scene.change(TitleScene.new, fade: 0.4)
+    if SceneUI.button(520, 580, 240, 42, "Back to Title (Fade 24f)", base_color: [71, 85, 105, 240], enabled: is_active)
+      Scene.change(TitleScene.new, fade: 24)
     end
   end
 end
@@ -154,7 +154,7 @@ class FreezePauseScene < Scene
     end
 
     if SceneUI.button(500, 420, 280, 42, "Title Scene (Scene.change)", base_color: [71, 85, 105, 240])
-      Scene.change(TitleScene.new, fade: 0.4)
+      Scene.change(TitleScene.new, fade: 24)
     end
   end
 end
@@ -171,7 +171,7 @@ class LiveOverlayScene < Scene
     Window.draw_text(640, 225, "OVERLAY (LIVE MODE)", size: 26, color: :teal, align: :center)
     Window.draw_text(640, 265, "Background game is RUNNING! (:live)", size: 16, color: [52, 211, 153, 255], align: :center)
     Window.draw_text(640, 295, "Notice the ball and cube moving behind!", size: 15, color: :white, align: :center)
-    Window.draw_text(640, 330, "Overlay Active: #{elapsed.round(2)}s", size: 16, color: [148, 163, 184, 255], align: :center)
+    Window.draw_text(640, 330, "Overlay Active: #{frames}f", size: 16, color: [148, 163, 184, 255], align: :center)
 
     return if Scene.transitioning?
 
@@ -180,7 +180,7 @@ class LiveOverlayScene < Scene
     end
 
     if SceneUI.button(500, 440, 280, 42, "Title Scene (Scene.change)", base_color: [71, 85, 105, 240])
-      Scene.change(TitleScene.new, fade: 0.4)
+      Scene.change(TitleScene.new, fade: 24)
     end
   end
 end

@@ -1884,12 +1884,12 @@ burst_emitter = ParticleEmitter.new(
   spawn_shape: :ring,
   spawn_radius: 16.0,
   radial_direction: true,
-  lifetime: 0.95,
-  lifetime_var: 0.35,
-  speed: 320.0,
-  speed_var: 140.0,
-  drag: 2.4,
-  gravity_y: 40.0,
+  lifetime: 57.0,
+  lifetime_var: 21.0,
+  speed: 5.33,
+  speed_var: 2.33,
+  drag: 0.04,
+  gravity_y: 0.011,
   start_size: 16.0,
   end_size: 1.5,
   shape: :star,
@@ -2060,15 +2060,15 @@ Window.loop(WIDTH, HEIGHT, "NEON ABYSS — Luminous Leviathan & 2D GI", vsync: f
     pw = orb.release_charge!
     shockwaves[sw_cursor].spawn(orb.x, orb.y, pw)
     sw_cursor = (sw_cursor + 1) % 4
-    cam.shake(8.0 + pw * 6.0, 0.32)
-    cam_half.shake((8.0 + pw * 6.0) * 0.5, 0.32)
+    cam.shake(8.0 + pw * 6.0, 19)
+    cam_half.shake((8.0 + pw * 6.0) * 0.5, 19)
     sound_bank.play_shockwave
     leviathan.trigger_surge(pw)
 
     # ParticleEmitter 一斉バースト
     oc = theme[:orb]
     burst_emitter.mid_color = [oc[0], oc[1], oc[2], 230]
-    burst_emitter.burst((160 + pw * 180).to_i, x: orb.x, y: orb.y, speed: 240.0 + pw * 210.0)
+    burst_emitter.burst((160 + pw * 180).to_i, x: orb.x, y: orb.y, speed: 4.0 + pw * 3.5)
   end
 
   # 右クリック (長押し: 重力特異点 / 短押し: 柱配置) または [V] / [P]
@@ -2119,11 +2119,11 @@ Window.loop(WIDTH, HEIGHT, "NEON ABYSS — Luminous Leviathan & 2D GI", vsync: f
   desired_cam_y = HEIGHT * 0.5 + (orb.y - WATER_Y * 0.5) * 0.035
   cam.x = lerp_f(cam.x, desired_cam_x, 0.08)
   cam.y = lerp_f(cam.y, desired_cam_y, 0.08)
-  cam.update(DT)
+  cam.update
 
   cam_half.x = cam.x
   cam_half.y = cam.y
-  cam_half.update(DT)
+  cam_half.update
 
   # --- C. エンティティ & 物理更新 ---
   i = 0
@@ -2168,7 +2168,7 @@ Window.loop(WIDTH, HEIGHT, "NEON ABYSS — Luminous Leviathan & 2D GI", vsync: f
           cr.is_target = false
           target_crystal_idx = (target_crystal_idx + 1 + (frame % 3)) % crystals.length
           crystals[target_crystal_idx].is_target = true
-          burst_emitter.burst(90, x: cr.x, y: cr.y, speed: 220.0)
+          burst_emitter.burst(90, x: cr.x, y: cr.y, speed: 3.67)
         end
       end
     end
@@ -2204,7 +2204,7 @@ Window.loop(WIDTH, HEIGHT, "NEON ABYSS — Luminous Leviathan & 2D GI", vsync: f
     i += 1
   end
 
-  burst_emitter.update(DT)
+  burst_emitter.update
 
   # --- D. 共通カメラパラメータ & ライト配列の組み立て (0..11, 12灯) ---
   cz, cam_ox, cam_oy = cam.view

@@ -148,8 +148,8 @@ module Zenoo
     # 画面シェイクの発動
     #
     # - `intensity` (`Numeric`): 揺れの強さ (ピクセル単位、デフォルト: `12.0`)
-    # - `duration` (`Numeric`): 揺れる時間 (`update` の `dt` と同じ単位、デフォルト: `0.3`)
-    def shake(intensity = 12.0, duration = 0.3)
+    # - `duration` (`Numeric`): 揺れるフレーム数（デフォルト: `18`）
+    def shake(intensity = 12.0, duration = 18)
       @shake_intensity = intensity.to_f
       @shake_duration = duration.to_f
       @shake_timer = duration.to_f
@@ -157,8 +157,9 @@ module Zenoo
 
     # 毎フレームの更新 (ターゲット追従とシェイク減衰)
     #
-    # - `dt` (`Numeric`): 経過時間 (秒単位、デフォルト: `1.0 / 60.0`)
-    def update(dt = 1.0 / 60.0)
+    # - `frames` (`Numeric`): 進めるフレーム数（デフォルト: `1.0`）
+    def update(frames = 1.0)
+      dt_f = frames.to_f
       # 1. ターゲット自動追従
       if @target
         valid = true
@@ -177,7 +178,7 @@ module Zenoo
         if valid
           if @smooth_speed > 0.0
             # 滑らかな補間 (Lerp)
-            rate = [dt * @smooth_speed * 10.0, 1.0].min
+            rate = [(dt_f / 60.0) * @smooth_speed * 10.0, 1.0].min
             @x += (tx + @target_offset_x - @x) * rate
             @y += (ty + @target_offset_y - @y) * rate
           else
@@ -194,7 +195,7 @@ module Zenoo
 
       # 2. 画面シェイクの計算
       if @shake_timer > 0.0
-        @shake_timer -= dt
+        @shake_timer -= dt_f
         decay = @shake_duration > 0.0 ? (@shake_timer / @shake_duration) : 0.0
         decay = 0.0 if decay < 0.0
         cur_intensity = @shake_intensity * decay

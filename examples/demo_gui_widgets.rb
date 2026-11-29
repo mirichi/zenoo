@@ -134,13 +134,13 @@ end
 btn_bounce.on_click do |btn|
   btn.kill_tweens
   btn.scale = 0.85
-  btn.tween.to(0.45, scale: 1.0, ease: :elastic_out)
+  btn.tween.to(27, scale: 1.0, ease: :elastic_out)
 end
 
 btn_spin.on_click do |btn|
   btn.kill_tweens
   btn.angle = 0.0
-  btn.tween.to(0.5, angle: 360.0, ease: :cubic_out)
+  btn.tween.to(30, angle: 360.0, ease: :cubic_out)
 end
 
 # -------------------------------------------------------------------
@@ -261,7 +261,7 @@ Window.loop(1280, 720, "Zenoo - Sprite-based Retained Mode UI Showcase", msaa: 4
     lbl_summary_stat.text = "Profile Saved!"
     btn_save.kill_tweens
     btn_save.scale = 0.92
-    btn_save.tween.to(0.25, scale: 1.0, ease: :back_out)
+    btn_save.tween.to(15, scale: 1.0, ease: :back_out)
   end
 
   if btn_reset.clicked?

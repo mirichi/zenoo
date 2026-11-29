@@ -125,7 +125,7 @@ class TitleScene < GameScene
       p.label("Object Management + 2-Layer (Game/UI) + Scene Stack", size: 14, color: [148, 163, 184, 255])
       p.spacer(12)
       p.button("START GAME", width: 392, height: 44) do
-        Scene.change(PlayScene.new, fade: 0.4)
+        Scene.change(PlayScene.new, fade: 24)
       end
     end
   end
@@ -214,7 +214,7 @@ class PlayScene < GameScene
       bullet.vanish!
       enemy.vanish!
       @score += 100
-      camera.shake(4.0, 0.12)
+      camera.shake(4.0, 7)
       update_hud_text
     end
 
@@ -222,10 +222,10 @@ class PlayScene < GameScene
     Sprite.check(@player, @enemies) do |_player, enemy|
       enemy.vanish!
       @hp -= 1
-      camera.shake(14.0, 0.25)
+      camera.shake(14.0, 15)
       update_hud_text
       if @hp <= 0
-        Scene.change(GameOverScene.new(@score), fade: 0.5)
+        Scene.change(GameOverScene.new(@score), fade: 30)
         return
       end
     end
@@ -275,7 +275,7 @@ class PauseScene < GameScene
       p.label("Game layer is frozen in the background.", size: 14, color: [148, 163, 184, 255])
       p.spacer(8)
       p.button("Resume Game", width: 352, height: 40) { Scene.pop }
-      p.button("Back to Title", width: 352, height: 40) { Scene.change(TitleScene.new, fade: 0.4) }
+      p.button("Back to Title", width: 352, height: 40) { Scene.change(TitleScene.new, fade: 24) }
     end
   end
 
@@ -302,8 +302,8 @@ class GameOverScene < GameScene
       p.label("GAME OVER", size: 28, color: [244, 63, 94, 255])
       p.label("FINAL SCORE: #{@score}", size: 20, color: :white)
       p.spacer(8)
-      p.button("Retry", width: 352, height: 42) { Scene.change(PlayScene.new, fade: 0.4) }
-      p.button("Title", width: 352, height: 40) { Scene.change(TitleScene.new, fade: 0.4) }
+      p.button("Retry", width: 352, height: 42) { Scene.change(PlayScene.new, fade: 24) }
+      p.button("Title", width: 352, height: 40) { Scene.change(TitleScene.new, fade: 24) }
     end
   end
 

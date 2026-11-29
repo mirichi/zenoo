@@ -131,8 +131,8 @@ Window.loop(960, 540, "Zenoo - Input Module All-in-One Showcase") do
 
   # 振動テスト操作
   if Input.key_push?(:v) || Input.gamepad_button_push?(:a, 0)
-    Input.vibrate_gamepad(0, 0.7, 0.7, 0.2)
-    Input.vibrate(0.2)
+    Input.vibrate_gamepad(0, 0.7, 0.7, 12)
+    Input.vibrate(12)
   end
   Window.draw_text(35, 370, "Press [V] key or Pad [A] to trigger Rumble", size: 13, color: Color.new(255, 220, 140))
 

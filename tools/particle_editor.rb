@@ -293,10 +293,10 @@ stage.panel(820, 10, width: 450, height: 700, title: "GPU Particle Inspector") d
     # Tab 1: Spawn & Timing
     pages << sv.vbox(padding: 0, gap: 5, visible: false) do |p1|
       p1.label("=== Emission Rate & Lifetime ===", size: 15, color: [255, 205, 80])
-      ctrls[:emission_rate] = p1.slider("Emit Rate (p/s)", 0.0, 0.0, 2000.0, format: "%.0f", label_width: 130) { |v| current_em.call.emission_rate = v }
+      ctrls[:emission_rate] = p1.slider("Emit Rate (p/f)", 0.0, 0.0, 35.0, format: "%.2f", label_width: 130) { |v| current_em.call.emission_rate = v }
       ctrls[:burst_count]   = p1.slider("Burst Count", 1.0, 1.0, 1000.0, format: "%.0f", label_width: 130) { |v| current_em.call.burst_count = v.round.to_i }
-      ctrls[:lifetime]      = p1.slider("Lifetime (s)", 1.0, 0.1, 6.0, format: "%.2f", label_width: 130) { |v| current_em.call.lifetime = v }
-      ctrls[:lifetime_var]  = p1.slider("Lifetime Var (s)", 0.0, 0.0, 2.5, format: "%.2f", label_width: 130) { |v| current_em.call.lifetime_var = v }
+      ctrls[:lifetime]      = p1.slider("Lifetime (f)", 60.0, 6.0, 360.0, format: "%.0f", label_width: 130) { |v| current_em.call.lifetime = v }
+      ctrls[:lifetime_var]  = p1.slider("Lifetime Var (f)", 0.0, 0.0, 150.0, format: "%.0f", label_width: 130) { |v| current_em.call.lifetime_var = v }
 
       p1.divider
       p1.label("=== Spawn Shape (放出領域) ===", size: 15, color: [100, 220, 255])
@@ -328,25 +328,25 @@ stage.panel(820, 10, width: 450, height: 700, title: "GPU Particle Inspector") d
     # Tab 2: Motion & Physics
     pages << sv.vbox(padding: 0, gap: 5, visible: false) do |p2|
       p2.label("=== Initial Velocity ===", size: 15, color: [255, 205, 80])
-      ctrls[:speed]     = p2.slider("Speed (負で集束)", 0.0, -500.0, 800.0, format: "%.0f", label_width: 130) { |v| current_em.call.speed = v }
-      ctrls[:speed_var] = p2.slider("Speed Variance", 0.0, 0.0, 400.0, format: "%.0f", label_width: 130) { |v| current_em.call.speed_var = v }
+      ctrls[:speed]     = p2.slider("Speed (px/f)", 0.0, -10.0, 15.0, format: "%.2f", label_width: 130) { |v| current_em.call.speed = v }
+      ctrls[:speed_var] = p2.slider("Speed Variance", 0.0, 0.0, 8.0, format: "%.2f", label_width: 130) { |v| current_em.call.speed_var = v }
       ctrls[:angle]     = p2.slider("Angle (deg)", 0.0, 0.0, 360.0, format: "%.0f", label_width: 130) { |v| current_em.call.angle = v }
       ctrls[:spread]    = p2.slider("Spread (deg)", 0.0, 0.0, 360.0, format: "%.0f", label_width: 130) { |v| current_em.call.spread = v }
 
       p2.divider
       p2.label("=== GPU Forces (飛翔中の粒子に即反映) ===", size: 15, color: [100, 220, 255])
-      ctrls[:gravity_x]    = p2.slider("Gravity X (風)", 0.0, -600.0, 600.0, format: "%.0f", label_width: 130) { |v| current_em.call.gravity_x = v }
-      ctrls[:gravity_y]    = p2.slider("Gravity Y (重力)", 0.0, -800.0, 800.0, format: "%.0f", label_width: 130) { |v| current_em.call.gravity_y = v }
-      ctrls[:drag]         = p2.slider("Air Drag", 0.0, 0.0, 8.0, format: "%.2f", label_width: 130) { |v| current_em.call.drag = v }
-      ctrls[:radial_accel] = p2.slider("Radial Accel", 0.0, -400.0, 400.0, format: "%.0f", label_width: 130) { |v| current_em.call.radial_accel = v }
-      ctrls[:tangential]   = p2.slider("Vortex Swirl", 0.0, -400.0, 400.0, format: "%.0f", label_width: 130) { |v| current_em.call.tangential_accel = v }
+      ctrls[:gravity_x]    = p2.slider("Gravity X (px/f^2)", 0.0, -0.25, 0.25, format: "%.3f", label_width: 130) { |v| current_em.call.gravity_x = v }
+      ctrls[:gravity_y]    = p2.slider("Gravity Y (px/f^2)", 0.0, -0.25, 0.25, format: "%.3f", label_width: 130) { |v| current_em.call.gravity_y = v }
+      ctrls[:drag]         = p2.slider("Air Drag (/f)", 0.0, 0.0, 0.15, format: "%.4f", label_width: 130) { |v| current_em.call.drag = v }
+      ctrls[:radial_accel] = p2.slider("Radial Accel", 0.0, -0.15, 0.15, format: "%.4f", label_width: 130) { |v| current_em.call.radial_accel = v }
+      ctrls[:tangential]   = p2.slider("Vortex Swirl", 0.0, -0.15, 0.15, format: "%.4f", label_width: 130) { |v| current_em.call.tangential_accel = v }
 
       p2.divider
       p2.label("=== Turbulence & Orientation ===", size: 15, color: [255, 205, 80])
       ctrls[:wobble_amp]  = p2.slider("Wobble Amp", 0.0, 0.0, 80.0, format: "%.0f", label_width: 130) { |v| current_em.call.wobble_amp = v }
-      ctrls[:wobble_freq] = p2.slider("Wobble Freq", 1.0, 0.5, 15.0, format: "%.1f", label_width: 130) { |v| current_em.call.wobble_freq = v }
-      ctrls[:spin]        = p2.slider("Spin Speed", 0.0, -720.0, 720.0, format: "%.0f", label_width: 130) { |v| current_em.call.spin = v }
-      ctrls[:spin_var]    = p2.slider("Spin Variance", 0.0, 0.0, 720.0, format: "%.0f", label_width: 130) { |v| current_em.call.spin_var = v }
+      ctrls[:wobble_freq] = p2.slider("Wobble Freq (/f)", 0.02, 0.01, 0.25, format: "%.3f", label_width: 130) { |v| current_em.call.wobble_freq = v }
+      ctrls[:spin]        = p2.slider("Spin (deg/f)", 0.0, -12.0, 12.0, format: "%.2f", label_width: 130) { |v| current_em.call.spin = v }
+      ctrls[:spin_var]    = p2.slider("Spin Variance", 0.0, 0.0, 12.0, format: "%.2f", label_width: 130) { |v| current_em.call.spin_var = v }
       ctrls[:align_vel]   = p2.checkbox("Align to Velocity (進行方向を向く)", false) { |v| current_em.call.align_to_velocity = v }
       ctrls[:stretch]     = p2.slider("Velocity Stretch", 1.0, 1.0, 6.0, format: "%.1f", label_width: 130) { |v| current_em.call.stretch = v }
     end
@@ -430,7 +430,6 @@ test_max = ENV['ZENOO_TEST_FRAMES'] ? ENV['ZENOO_TEST_FRAMES'].to_i : 0
 frame_count = 0
 
 Window.loop(WIDTH, HEIGHT, "Zenoo - 2D GPU Particle Designer & Editor") do
-  dt = Window.delta_time
   if copy_feedback_frames > 0
     copy_feedback_frames -= 1
     btn_copy_code.label = "Copy Ruby Code to Clipboard" if copy_feedback_frames == 0
@@ -471,7 +470,7 @@ Window.loop(WIDTH, HEIGHT, "Zenoo - 2D GPU Particle Designer & Editor") do
   system.burst if Input.key_push?(:space)
 
   # 3. GPU パーティクル更新 & 描画
-  system.update(dt)
+  system.update
   system.draw
 
   active_em = current_em.call
