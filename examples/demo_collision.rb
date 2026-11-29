@@ -10,7 +10,20 @@ require_relative '../lib/zenoo'
 # ==============================================================================
 
 class ShapeItem
-  attr_accessor :name, :shape, :type, :init_x, :init_y, :init_angle, :hit
+  def name; @name; end
+  def name=(v); @name = v; end
+  def shape; @shape; end
+  def shape=(v); @shape = v; end
+  def type; @type; end
+  def type=(v); @type = v; end
+  def init_x; @init_x; end
+  def init_x=(v); @init_x = v; end
+  def init_y; @init_y; end
+  def init_y=(v); @init_y = v; end
+  def init_angle; @init_angle; end
+  def init_angle=(v); @init_angle = v; end
+  def hit; @hit; end
+  def hit=(v); @hit = v; end
 
   def initialize(name, shape, type)
     @name = name
@@ -31,9 +44,22 @@ class ShapeItem
 end
 
 class CollisionPlayground
-  attr_accessor :items, :mouse_pt, :active_item, :drag_mode
-  attr_accessor :drag_offset_x, :drag_offset_y, :rotate_base_angle
-  attr_accessor :hit_count
+  def items; @items; end
+  def items=(v); @items = v; end
+  def mouse_pt; @mouse_pt; end
+  def mouse_pt=(v); @mouse_pt = v; end
+  def active_item; @active_item; end
+  def active_item=(v); @active_item = v; end
+  def drag_mode; @drag_mode; end
+  def drag_mode=(v); @drag_mode = v; end
+  def drag_offset_x; @drag_offset_x; end
+  def drag_offset_x=(v); @drag_offset_x = v; end
+  def drag_offset_y; @drag_offset_y; end
+  def drag_offset_y=(v); @drag_offset_y = v; end
+  def rotate_base_angle; @rotate_base_angle; end
+  def rotate_base_angle=(v); @rotate_base_angle = v; end
+  def hit_count; @hit_count; end
+  def hit_count=(v); @hit_count = v; end
 
   def initialize
     @items = create_items

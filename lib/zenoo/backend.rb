@@ -62,7 +62,12 @@ module Zenoo
     # 描画パイプライン定義 (トポロジー・レイアウト・Divisor・頂点数を集約)
     # ----------------------------------------------------
     class Pipeline
-      attr_reader :id, :topology, :layout, :divisors, :base_vertex_count, :default_shader
+      def id; @id; end                               # パイプライン ID
+      def topology; @topology; end                   # 描画プリミティブトポロジー (`Topology` 定数)
+      def layout; @layout; end                       # 頂点属性レイアウト (`Layout` 定数)
+      def divisors; @divisors; end                   # インスタンス Divisor 列 (`Divisor` 定数)
+      def base_vertex_count; @base_vertex_count; end # 1インスタンスあたりのベース頂点数（非インスタンス時は `0`）
+      def default_shader; @default_shader; end       # シェーダー未指定時に使用する既定シェーダー (`NativeShader | nil`)
 
       # パイプライン定義を初期化する
       #

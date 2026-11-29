@@ -41,7 +41,11 @@ module Zenoo
     # 予約されたシーン操作
     # ------------------------------------------------------------------
     class Op
-      attr_reader :kind, :scene, :below, :fade, :color
+      def kind; @kind; end   # 操作種別 (`:change`, `:push`, `:pop`)
+      def scene; @scene; end # 対象シーンインスタンス (`Scene | nil`)
+      def below; @below; end # `push` 時の下層シーンの振る舞い (`:freeze`, `:live`, `:hide`)
+      def fade; @fade; end   # フェード遷移に要する合計フレーム数
+      def color; @color; end # フェード幕の色 (`Color`, `Symbol`, `Array<Integer>`)
 
       def initialize(kind, scene, below, fade, color = :black)
         @kind = kind   # :change / :push / :pop
@@ -397,8 +401,11 @@ module Zenoo
   #   end
   # ====================================================================
   class GameScene < Scene
-    attr_accessor :camera
-    attr_reader :ui, :sprites, :sprite_lists
+    def camera; @camera; end             # ゲームレイヤー用の標準 `Camera` インスタンス
+    def camera=(v); @camera = v; end     # ゲームレイヤー用の `Camera` インスタンスを設定します
+    def ui; @ui; end                     # UI レイヤー用の `UI::Stage` インスタンス
+    def sprites; @sprites; end           # `add` で登録された単体スプライト配列
+    def sprite_lists; @sprite_lists; end # `sprite_list` で生成された管理配列のリスト
 
     def initialize(&block)
       super(&block)

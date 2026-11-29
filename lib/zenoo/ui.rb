@@ -23,7 +23,8 @@ module Zenoo
     @focused_stage    = nil
 
     class << self
-      attr_accessor :frame
+      def frame; @frame; end     # UI システムの経過フレームカウンタ
+      def frame=(v); @frame = v; end # UI システムの経過フレームカウンタを設定します
 
       # 当たり判定用の再利用 Point コライダーを返す
       def point_collider(px, py)

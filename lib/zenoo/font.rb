@@ -7,7 +7,9 @@ module Zenoo
     # SDF 生成時の基準サイズ（ピクセル）
     SDF_BASE_SIZE = 64.0
 
-    attr_reader :path, :index, :native
+    def path; @path; end     # フォントファイルのパス
+    def index; @index; end   # TTC コレクション内のフォント番号（0始まり）
+    def native; @native; end # ネイティブフォントハンドル (`Native::Font`)
 
 
     # TTF / OTF / TTC ファイルパスから初期化 (index: TTCコレクション内のフォント番号)

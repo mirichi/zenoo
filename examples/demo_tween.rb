@@ -16,7 +16,12 @@ require_relative '../lib/zenoo'
 class AnimatedBox
   include Tweenable
 
-  attr_reader :x, :y, :box_size, :color, :alpha, :label
+  def x; @x; end
+  def y; @y; end
+  def box_size; @box_size; end
+  def color; @color; end
+  def alpha; @alpha; end
+  def label; @label; end
 
   def initialize(x, y, label, color)
     @x = x.to_f
@@ -73,7 +78,8 @@ end
 
 # 2. Sprite を継承したキャラクター (Sprite に Tweenable が標準統合済み)
 class Hero < Zenoo::Sprite
-  attr_accessor :status_text
+  def status_text; @status_text; end
+  def status_text=(v); @status_text = v; end
 
   def initialize(img)
     super(880.0, 260.0, img)

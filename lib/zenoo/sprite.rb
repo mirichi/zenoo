@@ -18,7 +18,10 @@ module Zenoo
 
     # アニメーション管理コンポーネント (アニメーション使用時のみ遅延生成)
     class Animator
-      attr_reader :current_name, :frame_index, :finished, :tick
+      def current_name; @current_name; end # 現在再生中のアニメーション名（未再生時は `nil`）
+      def frame_index; @frame_index; end   # 現在のコマ番号（0始まり）
+      def finished; @finished; end         # 非ループ再生が完了したかどうか (`Boolean`)
+      def tick; @tick; end                 # 現在コマ内の経過フレーム数カウンタ
 
       def initialize
         @animations = {}
@@ -142,8 +145,27 @@ module Zenoo
 
     EMPTY_CHILDREN = [].freeze
 
-    attr_reader :x, :y, :z, :angle, :scale_x, :scale_y, :pivot, :anchor_x, :anchor_y, :alpha, :color, :visible, :image, :parent, :blend
-    attr_accessor :shader, :uniforms, :camera
+    def x; @x; end                     # X 座標（親がある場合は親からの相対座標）
+    def y; @y; end                     # Y 座標（親がある場合は親からの相対座標）
+    def z; @z; end                     # 描画 Z オーダー（大きいほど手前に描画）
+    def angle; @angle; end             # 回転角度（度数法・時計回り）
+    def scale_x; @scale_x; end         # X 方向の拡大倍率
+    def scale_y; @scale_y; end         # Y 方向の拡大倍率
+    def pivot; @pivot; end             # 回転・拡大縮小の基準点（`:center` 等のシンボルまたは `[px, py]`）
+    def anchor_x; @anchor_x; end       # 座標 `(x, y)` に配置する自身上の正規化 X 基準 (`0.0..1.0`)
+    def anchor_y; @anchor_y; end       # 座標 `(x, y)` に配置する自身上の正規化 Y 基準 (`0.0..1.0`)
+    def alpha; @alpha; end             # 不透明度 (`0..255`)
+    def color; @color; end             # 乗算カラー（ティント色、未設定時は `nil`）
+    def visible; @visible; end         # 描画の有効・無効 (`Boolean`)
+    def image; @image; end             # 表示する画像 (`Image | nil`)
+    def parent; @parent; end           # 親スプライト (`Sprite | nil`)
+    def blend; @blend; end             # 描画ブレンドモード (`:alpha`, `:add`, `:multiply` 等)
+    def shader; @shader; end           # カスタムシェーダー (`Shader | nil`)
+    def shader=(v); @shader = v; end   # カスタムシェーダーを設定します
+    def uniforms; @uniforms; end       # シェーダーへ渡す uniform 変数ハッシュ (`Hash | nil`)
+    def uniforms=(v); @uniforms = v; end # シェーダーへ渡す uniform 変数ハッシュを設定します
+    def camera; @camera; end           # カメラ変換を適用するかどうか (`Boolean`)
+    def camera=(v); @camera = v; end   # カメラ変換を適用するかどうかを設定します
 
     # 新しい `Sprite` インスタンスを初期化します。
     #

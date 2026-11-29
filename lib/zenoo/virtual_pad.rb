@@ -43,9 +43,37 @@ module Zenoo
     # Stick: フローティング / 固定バーチャルスティック
     # ==========================================================================
     class Stick
-      attr_accessor :zone, :target, :radius, :knob_radius, :deadzone, :follow
-      attr_accessor :fixed_x, :fixed_y, :color, :border_color, :knob_color
-      attr_reader   :touch, :ox, :oy, :cx, :cy, :vx, :vy, :last_ox, :last_oy
+      def zone; @zone; end                         # スティックが反応する画面領域 (`:left_half`, `:right_half`, `:full`, `[x, y, w, h]`)
+      def zone=(v); @zone = v; end                 # スティックが反応する画面領域を設定します
+      def target; @target; end                     # ベクトルの注入先 (`:move`, `:aim` / `:right`)
+      def target=(v); @target = v; end             # ベクトルの注入先を設定します
+      def radius; @radius; end                     # スティック外周の最大可動半径（px）
+      def radius=(v); @radius = v; end             # スティック外周の最大可動半径を設定します
+      def knob_radius; @knob_radius; end           # 内側ノブの描画半径（px）
+      def knob_radius=(v); @knob_radius = v; end   # 内側ノブの描画半径を設定します
+      def deadzone; @deadzone; end                 # 入力を 0 とみなす中心不感帯半径（px）
+      def deadzone=(v); @deadzone = v; end         # 中心不感帯半径を設定します
+      def follow; @follow; end                     # フローティング時に指が可動半径を超えたら基準中心を追従させるか (`Boolean`)
+      def follow=(v); @follow = v; end             # 基準中心の追従フラグを設定します
+      def fixed_x; @fixed_x; end                   # 固定位置モード時の中心 X 座標 (`nil` でフローティング)
+      def fixed_x=(v); @fixed_x = v; end           # 固定位置モード時の中心 X 座標を設定します
+      def fixed_y; @fixed_y; end                   # 固定位置モード時の中心 Y 座標 (`nil` でフローティング)
+      def fixed_y=(v); @fixed_y = v; end           # 固定位置モード時の中心 Y 座標を設定します
+      def color; @color; end                       # 外周ベースの塗り色 (`0..255`)
+      def color=(v); @color = v; end               # 外周ベースの塗り色を設定します
+      def border_color; @border_color; end         # 外周ベースの枠線色 (`0..255`)
+      def border_color=(v); @border_color = v; end # 外周ベースの枠線色を設定します
+      def knob_color; @knob_color; end             # ノブの色 (`0..255`)
+      def knob_color=(v); @knob_color = v; end     # ノブの色を設定します
+      def touch; @touch; end                       # 現在スティックを捕捉中の `Touch` インスタンス (`nil` で未捕捉)
+      def ox; @ox; end                             # 現在のスティック基準中心 X 座標
+      def oy; @oy; end                             # 現在のスティック基準中心 Y 座標
+      def cx; @cx; end                             # 現在のノブ中心 X 座標
+      def cy; @cy; end                             # 現在のノブ中心 Y 座標
+      def vx; @vx; end                             # 正規化入力 X 成分 (`-1.0..1.0`)
+      def vy; @vy; end                             # 正規化入力 Y 成分 (`-1.0..1.0`)
+      def last_ox; @last_ox; end                   # 直前に離した時点でのスティック基準中心 X 座標
+      def last_oy; @last_oy; end                   # 直前に離した時点でのスティック基準中心 Y 座標
 
       # バーチャルアナログスティックを初期化します。
       #
@@ -204,9 +232,32 @@ module Zenoo
     # Button: アクションボタン (ワイド判定 & 最寄り吸着対応)
     # ==========================================================================
     class Button
-      attr_accessor :action, :x, :y, :radius, :hit_radius, :label, :font_size
-      attr_accessor :color, :active_color, :border_color, :active_border_color
-      attr_accessor :pressed, :touch
+      def action; @action; end                               # 押下時に発火するアクション名 (`Symbol`)
+      def action=(v); @action = v; end                       # 発火するアクション名を設定します
+      def x; @x; end                                         # 中心 X 座標（負値で右端からの相対座標）
+      def x=(v); @x = v; end                                 # 中心 X 座標を設定します
+      def y; @y; end                                         # 中心 Y 座標（負値で下端からの相対座標）
+      def y=(v); @y = v; end                                 # 中心 Y 座標を設定します
+      def radius; @radius; end                               # ボタンの見た目上の半径（px）
+      def radius=(v); @radius = v; end                       # ボタンの見た目上の半径を設定します
+      def hit_radius; @hit_radius; end                       # タッチ反応半径（px）
+      def hit_radius=(v); @hit_radius = v; end               # タッチ反応半径を設定します
+      def label; @label; end                                 # ボタン中央の表示テキスト
+      def label=(v); @label = v; end                         # ボタン中央の表示テキストを設定します
+      def font_size; @font_size; end                         # ラベルの文字サイズ
+      def font_size=(v); @font_size = v; end                 # ラベルの文字サイズを設定します
+      def color; @color; end                                 # 通常時の背景色 (`0..255`)
+      def color=(v); @color = v; end                         # 通常時の背景色を設定します
+      def active_color; @active_color; end                   # 押下時の背景色 (`0..255`)
+      def active_color=(v); @active_color = v; end           # 押下時の背景色を設定します
+      def border_color; @border_color; end                   # 通常時の枠線色 (`0..255`)
+      def border_color=(v); @border_color = v; end           # 通常時の枠線色を設定します
+      def active_border_color; @active_border_color; end     # 押下時の枠線色 (`0..255`)
+      def active_border_color=(v); @active_border_color = v; end # 押下時の枠線色を設定します
+      def pressed; @pressed; end                             # 現在押下されているかどうか (`Boolean`)
+      def pressed=(v); @pressed = v; end                     # 押下状態を設定します
+      def touch; @touch; end                                 # ボタンを捕捉中の `Touch` インスタンス (`nil` で未捕捉)
+      def touch=(v); @touch = v; end                         # 捕捉中の `Touch` インスタンスを設定します
 
       # バーチャルパッドの円形アクションボタンを初期化します。
       # `x:` / `y:` に負値を指定すると画面右端／下端からの相対座標として配置されます。
@@ -287,9 +338,30 @@ module Zenoo
     # GestureZone: タップ & フリック領域
     # ==========================================================================
     class GestureZone
-      attr_accessor :zone, :tap_action, :flick_action, :flick_direction
-      attr_accessor :flick_distance, :flick_speed, :tap_max_duration, :shared_with_stick
-      attr_accessor :guide_text, :guide_x, :guide_y, :guide_color
+      def zone; @zone; end                           # 判定対象領域 (`:right_half`, `:full`, `[x, y, w, h]` 等)
+      def zone=(v); @zone = v; end                   # 判定対象領域を設定します
+      def tap_action; @tap_action; end               # タップ検出時に発火するアクション名 (`Symbol | nil`)
+      def tap_action=(v); @tap_action = v; end       # タップ時のアクション名を設定します
+      def flick_action; @flick_action; end           # フリック検出時に発火するアクション名 (`Symbol | nil`)
+      def flick_action=(v); @flick_action = v; end   # フリック時のアクション名を設定します
+      def flick_direction; @flick_direction; end     # フリック方向を `Input.vector` に注入するか (`Boolean`)
+      def flick_direction=(v); @flick_direction = v; end # フリック方向注入フラグを設定します
+      def flick_distance; @flick_distance; end       # フリックとみなす最小移動距離（px）
+      def flick_distance=(v); @flick_distance = v; end # フリック最小移動距離を設定します
+      def flick_speed; @flick_speed; end             # フリックとみなす最小終端速度（px/frame）
+      def flick_speed=(v); @flick_speed = v; end     # フリック最小終端速度を設定します
+      def tap_max_duration; @tap_max_duration; end   # スティック共有時にタップとみなす最大経過フレーム数
+      def tap_max_duration=(v); @tap_max_duration = v; end # タップ最大経過フレーム数を設定します
+      def shared_with_stick; @shared_with_stick; end # スティックと領域を共有するワンハンド判定モードを使用するか (`Boolean`)
+      def shared_with_stick=(v); @shared_with_stick = v; end # スティック共有モードを設定します
+      def guide_text; @guide_text; end               # 画面上に表示する操作ガイドテキスト (`String | nil`)
+      def guide_text=(v); @guide_text = v; end       # 操作ガイドテキストを設定します
+      def guide_x; @guide_x; end                     # ガイドテキスト X 座標（負値で右端基準）
+      def guide_x=(v); @guide_x = v; end             # ガイドテキスト X 座標を設定します
+      def guide_y; @guide_y; end                     # ガイドテキスト Y 座標（負値で下端基準）
+      def guide_y=(v); @guide_y = v; end             # ガイドテキスト Y 座標を設定します
+      def guide_color; @guide_color; end             # ガイドテキストの色 (`0..255`)
+      def guide_color=(v); @guide_color = v; end     # ガイドテキストの色を設定します
 
       # タップおよびフリック入力を検出するジェスチャー領域を初期化します。
       #
@@ -417,8 +489,21 @@ module Zenoo
     # ==========================================================================
     # VirtualPad 本体
     # ==========================================================================
-    attr_accessor :enabled, :visible, :auto_draw, :mouse_input, :z, :preset_name
-    attr_reader   :sticks, :buttons, :gestures
+    def enabled; @enabled; end             # バーチャルパッドの更新・入力注入の有効化 (`Boolean`)
+    def enabled=(v); @enabled = v; end         # バーチャルパッドの有効・無効を設定します
+    def visible; @visible; end             # 画面描画の有効・無効 (`Boolean`)
+    def visible=(v); @visible = v; end         # 画面描画の有効・無効を設定します
+    def auto_draw; @auto_draw; end         # `VirtualPad.update_all` 等での自動描画有無 (`Boolean`)
+    def auto_draw=(v); @auto_draw = v; end     # 自動描画有無を設定します
+    def mouse_input; @mouse_input; end     # PC デバッグ向けにマウス左ドラッグを仮想タッチとして扱うか (`Boolean`)
+    def mouse_input=(v); @mouse_input = v; end # マウス入力エミュレーションを設定します
+    def z; @z; end                         # 描画 Z オーダー（デフォルト: `Float::INFINITY`）
+    def z=(v); @z = v; end                 # 描画 Z オーダーを設定します
+    def preset_name; @preset_name; end     # 識別用プリセット名 (`Symbol`)
+    def preset_name=(v); @preset_name = v; end # プリセット名を設定します
+    def sticks; @sticks; end               # 登録された `Stick` 配列
+    def buttons; @buttons; end             # 登録された `Button` 配列
+    def gestures; @gestures; end           # 登録された `GestureZone` 配列
 
     # 空のバーチャルパッドを生成します。通常は `VirtualPad.gamepad` 等のプリセットファクトリも利用できます。
     #

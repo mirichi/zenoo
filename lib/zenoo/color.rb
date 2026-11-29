@@ -2,7 +2,10 @@ module Zenoo
   # RGBA 各色成分を 0〜255 の整数で保持する不変色クラス。
   # 描画 API の color: 引数では Color インスタンスのほか、[r, g, b, a] 配列や :red などのシンボルも利用できます。
   class Color
-    attr_reader :r, :g, :b, :a
+    def r; @r; end # 赤成分 (`0..255`)
+    def g; @g; end # 緑成分 (`0..255`)
+    def b; @b; end # 青成分 (`0..255`)
+    def a; @a; end # 不透明度 (`0..255`)
 
     # 新しい Color インスタンスを生成します。
     #

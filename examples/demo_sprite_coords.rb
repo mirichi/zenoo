@@ -122,10 +122,30 @@ SHAPE_PRESETS = [
 # シミュレーター本体
 # ----------------------------------------------------
 class CoordsSimulator
-  attr_accessor :sprite, :mouse_circle, :col_type, :is_hit
-  attr_accessor :anchor_idx, :pivot_idx, :at_idx, :shape_idx
-  attr_accessor :drag_target, :drag_start_mx, :drag_start_my
-  attr_accessor :pulse_time
+  def sprite; @sprite; end
+  def sprite=(v); @sprite = v; end
+  def mouse_circle; @mouse_circle; end
+  def mouse_circle=(v); @mouse_circle = v; end
+  def col_type; @col_type; end
+  def col_type=(v); @col_type = v; end
+  def is_hit; @is_hit; end
+  def is_hit=(v); @is_hit = v; end
+  def anchor_idx; @anchor_idx; end
+  def anchor_idx=(v); @anchor_idx = v; end
+  def pivot_idx; @pivot_idx; end
+  def pivot_idx=(v); @pivot_idx = v; end
+  def at_idx; @at_idx; end
+  def at_idx=(v); @at_idx = v; end
+  def shape_idx; @shape_idx; end
+  def shape_idx=(v); @shape_idx = v; end
+  def drag_target; @drag_target; end
+  def drag_target=(v); @drag_target = v; end
+  def drag_start_mx; @drag_start_mx; end
+  def drag_start_mx=(v); @drag_start_mx = v; end
+  def drag_start_my; @drag_start_my; end
+  def drag_start_my=(v); @drag_start_my = v; end
+  def pulse_time; @pulse_time; end
+  def pulse_time=(v); @pulse_time = v; end
 
   def initialize
     @init_x = 640.0

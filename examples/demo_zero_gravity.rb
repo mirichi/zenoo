@@ -19,7 +19,22 @@ require 'zenoo/physics'
 
 # 衝突スパーク (火花パーティクル)
 class Spark
-  attr_accessor :x, :y, :vx, :vy, :life, :max_life, :color, :size
+  def x; @x; end
+  def x=(v); @x = v; end
+  def y; @y; end
+  def y=(v); @y = v; end
+  def vx; @vx; end
+  def vx=(v); @vx = v; end
+  def vy; @vy; end
+  def vy=(v); @vy = v; end
+  def life; @life; end
+  def life=(v); @life = v; end
+  def max_life; @max_life; end
+  def max_life=(v); @max_life = v; end
+  def color; @color; end
+  def color=(v); @color = v; end
+  def size; @size; end
+  def size=(v); @size = v; end
 
   def initialize(x, y, vx, vy, life, color, size = 3.0)
     @x = x.to_f
@@ -59,9 +74,30 @@ end
 
 # 剛体物理オブジェクト
 class PhysicsBody < PhysicsSprite
-  attr_accessor :name, :shape, :type, :color, :border_color
-  attr_accessor :init_x, :init_y, :init_vx, :init_vy, :init_angle, :init_omega
-  attr_accessor :hit
+  def name; @name; end
+  def name=(v); @name = v; end
+  def shape; @shape; end
+  def shape=(v); @shape = v; end
+  def type; @type; end
+  def type=(v); @type = v; end
+  def color; @color; end
+  def color=(v); @color = v; end
+  def border_color; @border_color; end
+  def border_color=(v); @border_color = v; end
+  def init_x; @init_x; end
+  def init_x=(v); @init_x = v; end
+  def init_y; @init_y; end
+  def init_y=(v); @init_y = v; end
+  def init_vx; @init_vx; end
+  def init_vx=(v); @init_vx = v; end
+  def init_vy; @init_vy; end
+  def init_vy=(v); @init_vy = v; end
+  def init_angle; @init_angle; end
+  def init_angle=(v); @init_angle = v; end
+  def init_omega; @init_omega; end
+  def init_omega=(v); @init_omega = v; end
+  def hit; @hit; end
+  def hit=(v); @hit = v; end
 
   def initialize(name, shape, type, mass: 1.0, restitution: 0.88, friction: 0.35, color: nil, vx: 0.0, vy: 0.0, omega: 0.0)
     super(shape.center_x, shape.center_y,
@@ -233,9 +269,34 @@ class PhysicsBody < PhysicsSprite
 end
 
 class ZeroGravityDemo
-  attr_accessor :items, :walls, :constraints, :sparks, :active_item, :drag_mode
-  attr_accessor :drag_anchor, :prev_mx, :prev_my, :mouse_vx, :mouse_vy
-  attr_accessor :rotate_base_angle, :mouse_pt, :hit_count
+  def items; @items; end
+  def items=(v); @items = v; end
+  def walls; @walls; end
+  def walls=(v); @walls = v; end
+  def constraints; @constraints; end
+  def constraints=(v); @constraints = v; end
+  def sparks; @sparks; end
+  def sparks=(v); @sparks = v; end
+  def active_item; @active_item; end
+  def active_item=(v); @active_item = v; end
+  def drag_mode; @drag_mode; end
+  def drag_mode=(v); @drag_mode = v; end
+  def drag_anchor; @drag_anchor; end
+  def drag_anchor=(v); @drag_anchor = v; end
+  def prev_mx; @prev_mx; end
+  def prev_mx=(v); @prev_mx = v; end
+  def prev_my; @prev_my; end
+  def prev_my=(v); @prev_my = v; end
+  def mouse_vx; @mouse_vx; end
+  def mouse_vx=(v); @mouse_vx = v; end
+  def mouse_vy; @mouse_vy; end
+  def mouse_vy=(v); @mouse_vy = v; end
+  def rotate_base_angle; @rotate_base_angle; end
+  def rotate_base_angle=(v); @rotate_base_angle = v; end
+  def mouse_pt; @mouse_pt; end
+  def mouse_pt=(v); @mouse_pt = v; end
+  def hit_count; @hit_count; end
+  def hit_count=(v); @hit_count = v; end
 
   def initialize
     @mouse_pt = Collision.point(0.0, 0.0)

@@ -14,7 +14,22 @@ require_relative '../lib/zenoo'
 # 1. 衝突スパーク・パーティクル
 # ------------------------------------------------------------------------------
 class Spark
-  attr_accessor :x, :y, :vx, :vy, :life, :max_life, :color, :size
+  def x; @x; end
+  def x=(v); @x = v; end
+  def y; @y; end
+  def y=(v); @y = v; end
+  def vx; @vx; end
+  def vx=(v); @vx = v; end
+  def vy; @vy; end
+  def vy=(v); @vy = v; end
+  def life; @life; end
+  def life=(v); @life = v; end
+  def max_life; @max_life; end
+  def max_life=(v); @max_life = v; end
+  def color; @color; end
+  def color=(v); @color = v; end
+  def size; @size; end
+  def size=(v); @size = v; end
 
   def initialize(x, y, vx, vy, life, color, size = 3.0)
     @x = x.to_f
@@ -56,7 +71,24 @@ end
 # 2. 壁・障害物 (Rect / OBB / 角丸矩形)
 # ------------------------------------------------------------------------------
 class Wall
-  attr_accessor :x, :y, :width, :height, :angle, :radius, :color, :border_color, :shape
+  def x; @x; end
+  def x=(v); @x = v; end
+  def y; @y; end
+  def y=(v); @y = v; end
+  def width; @width; end
+  def width=(v); @width = v; end
+  def height; @height; end
+  def height=(v); @height = v; end
+  def angle; @angle; end
+  def angle=(v); @angle = v; end
+  def radius; @radius; end
+  def radius=(v); @radius = v; end
+  def color; @color; end
+  def color=(v); @color = v; end
+  def border_color; @border_color; end
+  def border_color=(v); @border_color = v; end
+  def shape; @shape; end
+  def shape=(v); @shape = v; end
 
   def initialize(x, y, w, h, angle: 0.0, radius: 0.0, color: [35, 55, 48, 255], border_color: [80, 160, 120, 255])
     @x = x.to_f
@@ -205,7 +237,28 @@ GLSL
 # 4. ボール (Ball)
 # ------------------------------------------------------------------------------
 class Ball
-  attr_accessor :x, :y, :vx, :vy, :radius, :color, :number, :is_cue, :shape, :highlight, :quat
+  def x; @x; end
+  def x=(v); @x = v; end
+  def y; @y; end
+  def y=(v); @y = v; end
+  def vx; @vx; end
+  def vx=(v); @vx = v; end
+  def vy; @vy; end
+  def vy=(v); @vy = v; end
+  def radius; @radius; end
+  def radius=(v); @radius = v; end
+  def color; @color; end
+  def color=(v); @color = v; end
+  def number; @number; end
+  def number=(v); @number = v; end
+  def is_cue; @is_cue; end
+  def is_cue=(v); @is_cue = v; end
+  def shape; @shape; end
+  def shape=(v); @shape = v; end
+  def highlight; @highlight; end
+  def highlight=(v); @highlight = v; end
+  def quat; @quat; end
+  def quat=(v); @quat = v; end
 
   BALL_COLORS = [
     [255, 215, 0, 255],   # 1: 黄
@@ -375,8 +428,24 @@ end
 # 4. ビリヤード・シミュレーター (BilliardsPlayground)
 # ------------------------------------------------------------------------------
 class BilliardsPlayground
-  attr_accessor :balls, :walls, :sparks, :selected_ball, :dragging
-  attr_accessor :drag_start_x, :drag_start_y, :current_mouse_x, :current_mouse_y
+  def balls; @balls; end
+  def balls=(v); @balls = v; end
+  def walls; @walls; end
+  def walls=(v); @walls = v; end
+  def sparks; @sparks; end
+  def sparks=(v); @sparks = v; end
+  def selected_ball; @selected_ball; end
+  def selected_ball=(v); @selected_ball = v; end
+  def dragging; @dragging; end
+  def dragging=(v); @dragging = v; end
+  def drag_start_x; @drag_start_x; end
+  def drag_start_x=(v); @drag_start_x = v; end
+  def drag_start_y; @drag_start_y; end
+  def drag_start_y=(v); @drag_start_y = v; end
+  def current_mouse_x; @current_mouse_x; end
+  def current_mouse_x=(v); @current_mouse_x = v; end
+  def current_mouse_y; @current_mouse_y; end
+  def current_mouse_y=(v); @current_mouse_y = v; end
 
   SUBSTEPS = 4 # 高速ショットでのめり込み・すり抜けを完全防止するサブステップ数
 

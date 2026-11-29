@@ -156,12 +156,17 @@ module Zenoo
 
   # サウンド再生クラス (WAV, MP3, OGG, PCM動的生成 共通)
   class Sound
-    attr_reader :path
-    attr_accessor :bus
-    attr_accessor :max_polyphony
-    attr_accessor :polyphony_behavior
-    attr_accessor :min_interval
-    attr_accessor :dedup_frame
+    def path; @path; end                                   # 音声ファイルのパス
+    def bus; @bus; end                                     # 出力先オーディオバス (`:se`, `:bgm`, `:voice` 等)
+    def bus=(v); @bus = v; end                             # 出力先オーディオバスを設定します
+    def max_polyphony; @max_polyphony; end                 # 同時発音数上限 (`nil` の場合は 1)
+    def max_polyphony=(v); @max_polyphony = v; end         # 同時発音数上限を設定します
+    def polyphony_behavior; @polyphony_behavior; end       # 上限到達時の挙動 (`:stop_oldest` または `:drop`)
+    def polyphony_behavior=(v); @polyphony_behavior = v; end # 上限到達時の挙動を設定します
+    def min_interval; @min_interval; end                   # 最小連続発音間隔（秒）
+    def min_interval=(v); @min_interval = v; end           # 最小連続発音間隔（秒）を設定します
+    def dedup_frame; @dedup_frame; end                     # 同一フレーム内の重複再生を抑制するかどうか (`Boolean`)
+    def dedup_frame=(v); @dedup_frame = v; end             # 同一フレーム内の重複再生を抑制するかどうかを設定します
 
     # ストリーミング再生モードかどうかを返す
     #

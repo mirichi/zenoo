@@ -3,7 +3,8 @@
 # オフスクリーン描画 (`Image.render_to`)、シェーダーフィルター (`apply_filter`) などを提供します。
 class Zenoo::Image
   # 内部描画キュー（Backend が使用）
-  attr_accessor :__draw_queue
+  def __draw_queue; @__draw_queue; end
+  def __draw_queue=(v); @__draw_queue = v; end
 
   # 指定したピクセルサイズまたは分割数で画像を格子状に分割した Image の配列を返す
   # - 分割数指定 (DXRuby互換): slice_tiles(xcount = 1, ycount = 1)

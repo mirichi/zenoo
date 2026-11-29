@@ -114,9 +114,28 @@ module Zenoo
       @shader ||= Shader.new(SKINNED_VERTEX_SHADER, Shaders::DEFAULT_SPRITE_FRAGMENT)
     end
 
-    attr_reader :image, :bones, :weight_map, :div_x, :div_y, :mesh, :x, :y, :anchor
-    attr_accessor :z, :blend, :alpha, :color, :visible, :camera
-    attr_reader :weight_mode
+    def image; @image; end             # 描画するテクスチャ画像 (`Image`)
+    def bones; @bones; end             # 影響を与えるボーン配列 (`Array<Bone, Sprite>`)
+    def weight_map; @weight_map; end   # 重み付け用ウェイトマップ画像 (`Image | nil`)
+    def div_x; @div_x; end             # メッシュの横分割数
+    def div_y; @div_y; end             # メッシュの縦分割数
+    def mesh; @mesh; end               # 内部の頂点メッシュ (`Zenoo::Mesh`)
+    def x; @x; end                     # バインド時の配置基準 X 座標
+    def y; @y; end                     # バインド時の配置基準 Y 座標
+    def anchor; @anchor; end           # 画像の配置アンカー (`:top_left`, `:center` 等)
+    def z; @z; end                     # 描画深度 Z
+    def z=(v); @z = v; end             # 描画深度 Z を設定します
+    def blend; @blend; end             # 描画ブレンドモード (`:alpha`, `:add` 等)
+    def blend=(v); @blend = v; end     # 描画ブレンドモードを設定します
+    def alpha; @alpha; end             # 不透明度 (`0..255`)
+    def alpha=(v); @alpha = v; end     # 不透明度 (`0..255`) を設定します
+    def color; @color; end             # 乗算カラー
+    def color=(v); @color = v; end     # 乗算カラーを設定します
+    def visible; @visible; end         # 描画の有効・無効 (`Boolean`)
+    def visible=(v); @visible = v; end # 描画の有効・無効を設定します
+    def camera; @camera; end           # カメラ変換の追従有無 (`Boolean`)
+    def camera=(v); @camera = v; end   # カメラ変換の追従有無を設定します
+    def weight_mode; @weight_mode; end # ウェイト解釈モード (`:auto`, `:gradient`, `:rgba`, `:chain`)
 
     # スキニングメッシュを初期化する
     #

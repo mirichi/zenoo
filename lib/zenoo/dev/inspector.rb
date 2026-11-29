@@ -14,7 +14,14 @@ module Zenoo
       COL_COL_NORM_BG = [80, 240, 140, 30].freeze
 
       class << self
-        attr_accessor :visible, :show_colliders, :pause_game, :selected_object
+        def visible; @visible; end                   # インスペクタの表示・非表示 (`Boolean`)
+        def visible=(v); @visible = v; end           # インスペクタの表示・非表示を設定します
+        def show_colliders; @show_colliders; end     # コライダー可視化表示の有効・無効 (`Boolean`)
+        def show_colliders=(v); @show_colliders = v; end # コライダー可視化表示を設定します
+        def pause_game; @pause_game; end             # ゲーム一時停止中かどうか (`Boolean`)
+        def pause_game=(v); @pause_game = v; end     # ゲーム一時停止状態を設定します
+        def selected_object; @selected_object; end   # 現在選択中の検査対象オブジェクト (`Object | nil`)
+        def selected_object=(v); @selected_object = v; end # 選択中の検査対象オブジェクトを設定します
 
         def init
           @visible = false

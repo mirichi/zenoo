@@ -14,7 +14,20 @@ module Zenoo
     # ====================================================
     # 2形状間のめり込み量・法線ベクトル・押し戻し移動量・接触点を保持する結果オブジェクト
     class Hit
-      attr_accessor :depth, :normal_x, :normal_y, :push_x, :push_y, :contact_x, :contact_y
+      def depth; @depth; end                 # めり込み深さ（ピクセル）
+      def depth=(v); @depth = v; end         # めり込み深さを設定します
+      def normal_x; @normal_x; end           # 物体 A を押し戻す単位法線の X 成分
+      def normal_x=(v); @normal_x = v; end   # 物体 A を押し戻す単位法線の X 成分を設定します
+      def normal_y; @normal_y; end           # 物体 A を押し戻す単位法線の Y 成分
+      def normal_y=(v); @normal_y = v; end   # 物体 A を押し戻す単位法線の Y 成分を設定します
+      def push_x; @push_x; end               # 物体 A を押し戻す X 移動量 (`normal_x * depth`)
+      def push_x=(v); @push_x = v; end       # 物体 A を押し戻す X 移動量を設定します
+      def push_y; @push_y; end               # 物体 A を押し戻す Y 移動量 (`normal_y * depth`)
+      def push_y=(v); @push_y = v; end       # 物体 A を押し戻す Y 移動量を設定します
+      def contact_x; @contact_x; end         # 推定接触点のワールド X 座標
+      def contact_x=(v); @contact_x = v; end # 推定接触点のワールド X 座標を設定します
+      def contact_y; @contact_y; end         # 推定接触点のワールド Y 座標
+      def contact_y=(v); @contact_y = v; end # 推定接触点のワールド Y 座標を設定します
 
       # 衝突めり込み結果（Hit）を生成
       #
@@ -107,9 +120,15 @@ module Zenoo
 
     # 幾何形状の基底クラス (ポリモーフィック静的型解決用共通インターフェース)
     class Shape
-      attr_reader :anchor_x, :anchor_y, :pivot_x, :pivot_y, :offset_x, :offset_y
-      attr_reader :at_x, :at_y
-      attr_reader :parent
+      def anchor_x; @anchor_x; end # 単体配置時の正規化 X 基準 (`0.0..1.0`)
+      def anchor_y; @anchor_y; end # 単体配置時の正規化 Y 基準 (`0.0..1.0`)
+      def pivot_x; @pivot_x; end   # 回転・拡大縮小の正規化 X 支点 (`0.0..1.0`)
+      def pivot_y; @pivot_y; end   # 回転・拡大縮小の正規化 Y 支点 (`0.0..1.0`)
+      def offset_x; @offset_x; end # ローカル X オフセット（ピクセル）
+      def offset_y; @offset_y; end # ローカル Y オフセット（ピクセル）
+      def at_x; @at_x; end         # 親 `Sprite` 上の配置先正規化 X 座標 (`0.0..1.0`)
+      def at_y; @at_y; end         # 親 `Sprite` 上の配置先正規化 Y 座標 (`0.0..1.0`)
+      def parent; @parent; end     # 追従先の親オブジェクト (`Sprite | nil`)
 
       # 親オブジェクト（主に `Sprite`）を設定する
       #
@@ -494,7 +513,9 @@ module Zenoo
 
     # 円 / 楕円 (楕円は不等半径・不等スケールの Circle として包含)
     class Circle < Shape
-      attr_reader :bounding_radius, :is_true_circle, :effective_radius
+      def bounding_radius; @bounding_radius; end   # 広域判定用の外接円半径（ピクセル）
+      def is_true_circle; @is_true_circle; end     # スケール適用後に真円とみなせるかどうか (`Boolean`)
+      def effective_radius; @effective_radius; end # 真円時の有効半径（`is_true_circle` 時のみ有効）
 
       # 円または楕円形状を生成する
       #
@@ -818,10 +839,21 @@ module Zenoo
 
     # 矩形 / OBB / 角丸矩形 (カプセルを包含)
     class Rect < Shape
-      attr_reader :radius
-      attr_reader :half_w, :half_h, :core_half_w, :core_half_h
-      attr_reader :is_aabb, :is_rounded, :is_uniform, :bounding_radius, :cos, :sin
-      attr_reader :m00, :m01, :m10, :m11
+      def radius; @radius; end                   # 角丸の半径（ピクセル）
+      def half_w; @half_w; end                   # スケール適用前の半幅 (`width * 0.5`)
+      def half_h; @half_h; end                   # スケール適用前の半高さ (`height * 0.5`)
+      def core_half_w; @core_half_w; end         # 角丸内側矩形の半幅 (`half_w - radius`)
+      def core_half_h; @core_half_h; end         # 角丸内側矩形の半高さ (`half_h - radius`)
+      def is_aabb; @is_aabb; end                 # 非回転かつ等倍の軸平行矩形 (AABB) かどうか (`Boolean`)
+      def is_rounded; @is_rounded; end           # 角丸矩形（カプセル含む）かどうか (`Boolean`)
+      def is_uniform; @is_uniform; end           # X / Y スケールが等倍 (`1.0`) かどうか (`Boolean`)
+      def bounding_radius; @bounding_radius; end # 広域判定用の外接円半径（ピクセル）
+      def cos; @cos; end                         # 回転角の余弦値
+      def sin; @sin; end                         # 回転角の正弦値
+      def m00; @m00; end                         # 2D 回転・スケール変換行列の (0, 0) 成分
+      def m01; @m01; end                         # 2D 回転・スケール変換行列の (0, 1) 成分
+      def m10; @m10; end                         # 2D 回転・スケール変換行列の (1, 0) 成分
+      def m11; @m11; end                         # 2D 回転・スケール変換行列の (1, 1) 成分
 
       # 矩形・OBB・角丸矩形形状を生成する
       #
@@ -1058,7 +1090,9 @@ module Zenoo
 
     # 凸多角形 (Convex Polygon: 回転・不等スケーリング対応)
     class Polygon < Shape
-      attr_reader :vertices, :local_vertices, :bounding_radius
+      def vertices; @vertices; end               # ワールド変換済みの頂点座標配列 `[[wx, wy], ...]`
+      def local_vertices; @local_vertices; end   # ローカル空間の頂点座標配列 `[[lx, ly], ...]`
+      def bounding_radius; @bounding_radius; end # 広域判定用の外接円半径（ピクセル）
 
       # 凸多角形形状を生成する
       #

@@ -99,8 +99,16 @@ module Zenoo
     # Animation: アニメーションタイルの定義と状態管理クラス (純粋なタイルID管理)
     # ==========================================================================
     class Animation
-      attr_reader   :id, :frames, :weights, :total_frames
-      attr_accessor :current_frame, :timer, :changed
+      def id; @id; end                       # 代表タイル ID
+      def frames; @frames; end               # アニメーション各コマのタイル ID 配列
+      def weights; @weights; end             # 各コマの表示フレーム数配列
+      def total_frames; @total_frames; end   # アニメーションの総コマ数
+      def current_frame; @current_frame; end # 現在のコマ番号（0始まり）
+      def current_frame=(v); @current_frame = v; end # 現在のコマ番号を設定します
+      def timer; @timer; end                 # 現在コマの経過フレーム数カウンタ
+      def timer=(v); @timer = v; end         # 経過フレーム数カウンタを設定します
+      def changed; @changed; end             # 直前の `step!` でコマが切り替わったかどうか (`Boolean`)
+      def changed=(v); @changed = v; end     # コマ切り替わりフラグを設定します
 
       # アニメーションタイル定義を初期化します。
       #
@@ -157,8 +165,28 @@ module Zenoo
     # 1つのタイル層 (床、壁、装飾、屋根など) を保持・描画するクラスです。
     # 通常は Tilemap#add_layer または Tilemap.from_array 経由で生成されます。
     class Layer
-      attr_reader   :name, :tilemap, :rows, :cols
-      attr_accessor :z, :y_sort, :z_offset, :solid, :height, :visible, :alpha, :color, :blend
+      def name; @name; end                 # レイヤー名 (`Symbol`)
+      def tilemap; @tilemap; end           # 親の `Tilemap` インスタンス
+      def rows; @rows; end                 # レイヤーの行数
+      def cols; @cols; end                 # レイヤーの列数
+      def z; @z; end                       # 基準描画深度 Z
+      def z=(v); @z = v; end               # 基準描画深度 Z を設定します
+      def y_sort; @y_sort; end             # Y ソート設定 (`false` / `true`: 足元基準 / `:floor`: タイル上端基準)
+      def y_sort=(v); @y_sort = v; end     # Y ソート設定を変更します
+      def z_offset; @z_offset; end         # Y ソート時の深度微調整オフセット
+      def z_offset=(v); @z_offset = v; end # Y ソート時の深度微調整オフセットを設定します
+      def solid; @solid; end               # 全タイルを通行不可（壁）として扱うかどうか (`Boolean`)
+      def solid=(v); @solid = v; end       # 全タイルを通行不可として扱うかどうかを設定します
+      def height; @height; end             # このレイヤーの基準高さ (`Float | nil`)
+      def height=(v); @height = v; end     # このレイヤーの基準高さを設定します
+      def visible; @visible; end           # レイヤーの表示 / 非表示 (`Boolean`)
+      def visible=(v); @visible = v; end   # レイヤーの表示 / 非表示を設定します
+      def alpha; @alpha; end               # 不透明度 (`0..255`)
+      def alpha=(v); @alpha = v; end       # 不透明度 (`0..255`) を設定します
+      def color; @color; end               # 乗算カラー
+      def color=(v); @color = v; end       # 乗算カラーを設定します
+      def blend; @blend; end               # 描画ブレンドモード (`:alpha`, `:add` 等)
+      def blend=(v); @blend = v; end       # 描画ブレンドモードを設定します
 
       # レイヤーを初期化
       #
@@ -861,8 +889,31 @@ module Zenoo
       map
     end
 
-    attr_accessor :x, :y, :z, :scale_x, :scale_y, :camera, :alpha, :color
-    attr_reader   :tiles, :tile_width, :tile_height, :cols, :rows, :layers, :max_root_offset, :max_tall_tile_rows, :base_texture_image
+    def x; @x; end                                     # マップ基準のワールド X 座標
+    def x=(v); @x = v; end                             # マップ基準のワールド X 座標を設定します
+    def y; @y; end                                     # マップ基準のワールド Y 座標
+    def y=(v); @y = v; end                             # マップ基準のワールド Y 座標を設定します
+    def z; @z; end                                     # マップ基準深度 Z
+    def z=(v); @z = v; end                             # マップ基準深度 Z を設定します
+    def scale_x; @scale_x; end                         # 水平方向の拡大率
+    def scale_x=(v); @scale_x = v; end                 # 水平方向の拡大率を設定します
+    def scale_y; @scale_y; end                         # 垂直方向の拡大率
+    def scale_y=(v); @scale_y = v; end                 # 垂直方向の拡大率を設定します
+    def camera; @camera; end                           # カメラ変換の追従有無 (`Boolean`)
+    def camera=(v); @camera = v; end                   # カメラ変換の追従有無を設定します
+    def alpha; @alpha; end                             # 不透明度 (`0..255`)
+    def alpha=(v); @alpha = v; end                     # 不透明度 (`0..255`) を設定します
+    def color; @color; end                             # 乗算カラー
+    def color=(v); @color = v; end                     # 乗算カラーを設定します
+    def tiles; @tiles; end                             # 登録されたタイル画像 (`Image`) 配列
+    def tile_width; @tile_width; end                   # 1タイルの標準幅（ピクセル）
+    def tile_height; @tile_height; end                 # 1タイルの標準高さ（ピクセル）
+    def cols; @cols; end                               # マップ列数
+    def rows; @rows; end                               # マップ行数
+    def layers; @layers; end                           # レイヤーハッシュ (`{ name => Layer }`)
+    def max_root_offset; @max_root_offset; end         # 背高タイルの最大根元オフセット行数
+    def max_tall_tile_rows; @max_tall_tile_rows; end   # マップ内の最大背高タイル行数
+    def base_texture_image; @base_texture_image; end   # タイルセットの基準テクスチャ画像 (`Image`)
 
     # タイルマップを初期化
     #

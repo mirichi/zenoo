@@ -247,7 +247,10 @@ end
 # ==========================================
 # InstanceBuffer + GPU ステートレス・シェーダーによる超大量・上限フリーの演出プール
 class GameParticleVfx
-  attr_reader :poly_emitter, :spark_emitter, :ring_emitter, :star_emitter
+  def poly_emitter; @poly_emitter; end
+  def spark_emitter; @spark_emitter; end
+  def ring_emitter; @ring_emitter; end
+  def star_emitter; @star_emitter; end
 
   def initialize
     # 1. ポリゴン破片プール (最大 16,000 個: 敵撃破・ミサイル爆煙・ジェット軌跡など、高速スピンする幾何学四角形)
@@ -418,7 +421,8 @@ end
 
 # 敵頭上に飛び出すダメージ数値ポップアップ
 class DamageText
-  attr_reader :x, :y
+  def x; @x; end
+  def y; @y; end
 
   def initialize(x, y, text, color = Color::WHITE, size = 18)
     @x = x.to_f + (rand(16) - 8).to_f
@@ -453,7 +457,12 @@ end
 # 2. 弾 & 近接武器 (Bullet, Missile, Orbiter)
 # ==========================================
 class Bullet < Sprite
-  attr_accessor :vx, :vy, :damage
+  def vx; @vx; end
+  def vx=(v); @vx = v; end
+  def vy; @vy; end
+  def vy=(v); @vy = v; end
+  def damage; @damage; end
+  def damage=(v); @damage = v; end
 
   def initialize(x, y, angle, speed = 16.0, damage = 1)
     super(x, y, anchor: :center, pivot: :center)
@@ -478,7 +487,14 @@ end
 
 # 追尾＆着弾範囲爆発ミサイル
 class Missile < Sprite
-  attr_accessor :vx, :vy, :damage, :exploded
+  def vx; @vx; end
+  def vx=(v); @vx = v; end
+  def vy; @vy; end
+  def vy=(v); @vy = v; end
+  def damage; @damage; end
+  def damage=(v); @damage = v; end
+  def exploded; @exploded; end
+  def exploded=(v); @exploded = v; end
 
   def initialize(x, y, target_x, target_y)
     super(x, y, anchor: :center, pivot: :center)
@@ -543,7 +559,8 @@ end
 
 # 自機周囲を旋回する近接シールド刃
 class Orbiter < Sprite
-  attr_accessor :damage
+  def damage; @damage; end
+  def damage=(v); @damage = v; end
 
   def initialize(index, total)
     super(0.0, 0.0, anchor: :center, pivot: :center)
@@ -572,7 +589,10 @@ end
 # 3. ドロップアイテム (EXPジェム / 回復ハート)
 # ==========================================
 class Item < Sprite
-  attr_accessor :value, :kind
+  def value; @value; end
+  def value=(v); @value = v; end
+  def kind; @kind; end
+  def kind=(v); @kind = v; end
 
   # kind: 0 = EXPジェム, 1 = 回復ハート
   def initialize(x, y, value = 10, kind = 0)
@@ -621,7 +641,27 @@ end
 # 4. 敵キャラクター (Enemy)
 # ==========================================
 class Enemy < Sprite
-  attr_accessor :radius, :hp, :max_hp, :speed, :sides, :color, :score_value, :is_boss, :flash, :type, :hit_radius
+  def radius; @radius; end
+  def radius=(v); @radius = v; end
+  def hp; @hp; end
+  def hp=(v); @hp = v; end
+  def max_hp; @max_hp; end
+  def max_hp=(v); @max_hp = v; end
+  def speed; @speed; end
+  def speed=(v); @speed = v; end
+  def sides; @sides; end
+  def sides=(v); @sides = v; end
+  def color; @color; end
+  def color=(v); @color = v; end
+  def score_value; @score_value; end
+  def score_value=(v); @score_value = v; end
+  def is_boss; @is_boss; end
+  def is_boss=(v); @is_boss = v; end
+  def flash; @flash; end
+  def type; @type; end
+  def type=(v); @type = v; end
+  def hit_radius; @hit_radius; end
+  def hit_radius=(v); @hit_radius = v; end
 
   @atlas = nil
   @sprites = nil
@@ -815,10 +855,46 @@ end
 # 5. プレイヤー (Player)
 # ==========================================
 class Player < Sprite
-  attr_accessor :radius, :sides, :rotation, :speed, :fire_timer, :fire_rate,
-                :score, :magnet_radius, :shot_level, :orbiter_count, :missile_level,
-                :missile_timer, :orbiters,
-                :hp, :max_hp, :invincible, :exp, :level, :fired, :hit_radius
+  def radius; @radius; end
+  def radius=(v); @radius = v; end
+  def sides; @sides; end
+  def sides=(v); @sides = v; end
+  def rotation; @rotation; end
+  def rotation=(v); @rotation = v; end
+  def speed; @speed; end
+  def speed=(v); @speed = v; end
+  def fire_timer; @fire_timer; end
+  def fire_timer=(v); @fire_timer = v; end
+  def fire_rate; @fire_rate; end
+  def fire_rate=(v); @fire_rate = v; end
+  def score; @score; end
+  def score=(v); @score = v; end
+  def magnet_radius; @magnet_radius; end
+  def magnet_radius=(v); @magnet_radius = v; end
+  def shot_level; @shot_level; end
+  def shot_level=(v); @shot_level = v; end
+  def orbiter_count; @orbiter_count; end
+  def orbiter_count=(v); @orbiter_count = v; end
+  def missile_level; @missile_level; end
+  def missile_level=(v); @missile_level = v; end
+  def missile_timer; @missile_timer; end
+  def missile_timer=(v); @missile_timer = v; end
+  def orbiters; @orbiters; end
+  def orbiters=(v); @orbiters = v; end
+  def hp; @hp; end
+  def hp=(v); @hp = v; end
+  def max_hp; @max_hp; end
+  def max_hp=(v); @max_hp = v; end
+  def invincible; @invincible; end
+  def invincible=(v); @invincible = v; end
+  def exp; @exp; end
+  def exp=(v); @exp = v; end
+  def level; @level; end
+  def level=(v); @level = v; end
+  def fired; @fired; end
+  def fired=(v); @fired = v; end
+  def hit_radius; @hit_radius; end
+  def hit_radius=(v); @hit_radius = v; end
 
   def rebuild_shape
     # 正三角形 (外接半径 42.0) の内接円 (21.0) 程度のコンパクトな当たり判定
@@ -1111,8 +1187,32 @@ end
 #    どの画面 (シーン) からも同じ Game インスタンスを参照して使う。
 # ==========================================
 class Game
-  attr_accessor :player, :camera, :bullets, :missiles, :enemies, :items, :vfx, :damage_texts, :crt_enabled, :collision_mode
-  attr_reader :sfx, :best_score, :new_record, :kills, :max_combo, :frames_alive
+  def player; @player; end
+  def player=(v); @player = v; end
+  def camera; @camera; end
+  def camera=(v); @camera = v; end
+  def bullets; @bullets; end
+  def bullets=(v); @bullets = v; end
+  def missiles; @missiles; end
+  def missiles=(v); @missiles = v; end
+  def enemies; @enemies; end
+  def enemies=(v); @enemies = v; end
+  def items; @items; end
+  def items=(v); @items = v; end
+  def vfx; @vfx; end
+  def vfx=(v); @vfx = v; end
+  def damage_texts; @damage_texts; end
+  def damage_texts=(v); @damage_texts = v; end
+  def crt_enabled; @crt_enabled; end
+  def crt_enabled=(v); @crt_enabled = v; end
+  def collision_mode; @collision_mode; end
+  def collision_mode=(v); @collision_mode = v; end
+  def sfx; @sfx; end
+  def best_score; @best_score; end
+  def new_record; @new_record; end
+  def kills; @kills; end
+  def max_combo; @max_combo; end
+  def frames_alive; @frames_alive; end
 
   def spawn_damage_text(t)
     @damage_texts.shift if @damage_texts.size >= MAX_DAMAGE_TEXTS

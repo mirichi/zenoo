@@ -8,13 +8,37 @@ module Zenoo
   class Canvas
     DEG_TO_RAD = Math::PI / 180.0
 
-    attr_accessor :fill_style, :stroke_style, :line_width, :line_cap, :line_join, :miter_limit, :global_alpha
+    def fill_style; @fill_style; end             # 塗りつぶし色・グラデーション (`Color`, `Symbol`, `Array`, `LinearGradient`, `RadialGradient`)
+    def fill_style=(v); @fill_style = v; end     # 塗りつぶしスタイルを設定します
+    def stroke_style; @stroke_style; end         # 輪郭線の色・グラデーション
+    def stroke_style=(v); @stroke_style = v; end # 輪郭線スタイルを設定します
+    def line_width; @line_width; end             # 線幅（ピクセル）
+    def line_width=(v); @line_width = v; end     # 線幅を設定します
+    def line_cap; @line_cap; end                 # 端点の形状 (`:butt`, `:round`, `:square`)
+    def line_cap=(v); @line_cap = v; end         # 端点の形状を設定します
+    def line_join; @line_join; end               # 線の接続部の形状 (`:miter`, `:bevel`, `:round`)
+    def line_join=(v); @line_join = v; end       # 線の接続部の形状を設定します
+    def miter_limit; @miter_limit; end           # マイター結合の突き出し上限倍率
+    def miter_limit=(v); @miter_limit = v; end   # マイター結合の突き出し上限倍率を設定します
+    def global_alpha; @global_alpha; end         # 全体の不透明度 (`0..255`)
+    def global_alpha=(v); @global_alpha = v; end # 全体の不透明度 (`0..255`) を設定します
 
     # 2D 変換行列 [a, c, e; b, d, f; 0, 0, 1]
     # x' = a*x + c*y + e
     # y' = b*x + d*y + f
     class Transform
-      attr_accessor :a, :b, :c, :d, :e, :f
+      def a; @a; end         # 2x3 アフィン変換行列の (0, 0) 成分（X スケール/回転）
+      def a=(v); @a = v; end # 変換行列の a 成分を設定します
+      def b; @b; end         # 2x3 アフィン変換行列の (1, 0) 成分（Y スキュー/回転）
+      def b=(v); @b = v; end # 変換行列の b 成分を設定します
+      def c; @c; end         # 2x3 アフィン変換行列の (0, 1) 成分（X スキュー/回転）
+      def c=(v); @c = v; end # 変換行列の c 成分を設定します
+      def d; @d; end         # 2x3 アフィン変換行列の (1, 1) 成分（Y スケール/回転）
+      def d=(v); @d = v; end # 変換行列の d 成分を設定します
+      def e; @e; end         # 2x3 アフィン変換行列の (0, 2) 成分（X 平行移動）
+      def e=(v); @e = v; end # 変換行列の e 成分を設定します
+      def f; @f; end         # 2x3 アフィン変換行列の (1, 2) 成分（Y 平行移動）
+      def f=(v); @f = v; end # 変換行列の f 成分を設定します
 
       def initialize(a = 1.0, b = 0.0, c = 0.0, d = 1.0, e = 0.0, f = 0.0)
         @a = a.to_f
@@ -75,7 +99,10 @@ module Zenoo
     end
 
     class SubPath
-      attr_accessor :points, :closed
+      def points; @points; end         # サブパスを構成する頂点座標 `[x, y]` の配列
+      def points=(v); @points = v; end # サブパスの頂点配列を設定します
+      def closed; @closed; end         # サブパスが閉じられているかどうか (`Boolean`)
+      def closed=(v); @closed = v; end # サブパスが閉じられているかどうかを設定します
 
       def initialize
         @points = []
@@ -93,7 +120,11 @@ module Zenoo
 
     # 線形グラデーション定義クラス
     class LinearGradient
-      attr_reader :x0, :y0, :x1, :y1, :stops
+      def x0; @x0; end       # グラデーション始点の X 座標
+      def y0; @y0; end       # グラデーション始点の Y 座標
+      def x1; @x1; end       # グラデーション終点の X 座標
+      def y1; @y1; end       # グラデーション終点の Y 座標
+      def stops; @stops; end # カラーストップ配列 `[[offset, color], ...]`
 
       # 線形グラデーションを生成する
       #
@@ -123,7 +154,13 @@ module Zenoo
 
     # 円形（放射）グラデーション定義クラス
     class RadialGradient
-      attr_reader :x0, :y0, :r0, :x1, :y1, :r1, :stops
+      def x0; @x0; end       # 開始円の中心 X 座標
+      def y0; @y0; end       # 開始円の中心 Y 座標
+      def r0; @r0; end       # 開始円の半径
+      def x1; @x1; end       # 終了円の中心 X 座標
+      def y1; @y1; end       # 終了円の中心 Y 座標
+      def r1; @r1; end       # 終了円の半径
+      def stops; @stops; end # カラーストップ配列 `[[offset, color], ...]`
 
       # 円形（放射）グラデーションを生成する
       #

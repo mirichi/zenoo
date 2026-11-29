@@ -25,7 +25,20 @@ SCREEN_HEIGHT = 640
 # FABRIK 触手クラス (Zenoo::Bone.chain & Bone.solve_fabrik を活用)
 # ----------------------------------------------------
 class FabrikTentacle
-  attr_accessor :root_x, :root_y, :segments, :segment_len, :color_skin, :color_glow, :bones
+  def root_x; @root_x; end
+  def root_x=(v); @root_x = v; end
+  def root_y; @root_y; end
+  def root_y=(v); @root_y = v; end
+  def segments; @segments; end
+  def segments=(v); @segments = v; end
+  def segment_len; @segment_len; end
+  def segment_len=(v); @segment_len = v; end
+  def color_skin; @color_skin; end
+  def color_skin=(v); @color_skin = v; end
+  def color_glow; @color_glow; end
+  def color_glow=(v); @color_glow = v; end
+  def bones; @bones; end
+  def bones=(v); @bones = v; end
 
   def initialize(root_x, root_y, count = 14, len = 24.0, skin: [40, 160, 200], glow: [0, 240, 255])
     @root_x = root_x.to_f

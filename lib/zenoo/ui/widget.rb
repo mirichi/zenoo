@@ -4,8 +4,13 @@ module Zenoo
   module UI
     # Sprite ベースの軽量 UI 基底クラス
     class Widget < Sprite
-      attr_reader :interactive
-      attr_accessor :enabled, :clip_children, :flex
+      def interactive; @interactive; end         # ポインタ当たり判定の有効・無効 (`Boolean`)
+      def enabled; @enabled; end                 # 操作の有効・無効 (`Boolean`)
+      def enabled=(v); @enabled = v; end         # 操作の有効・無効を設定します
+      def clip_children; @clip_children; end     # 子要素を描画領域でクリッピングするか (`Boolean`)
+      def clip_children=(v); @clip_children = v; end # 子要素のクリッピング有無を設定します
+      def flex; @flex; end                       # `Box` レイアウト時の伸縮ウェイト (`Float | nil`)
+      def flex=(v); @flex = v; end               # `Box` レイアウト時の伸縮ウェイトを設定します
 
       # ウィジェットを初期化する
       def initialize(x = 0.0, y = 0.0, width: 100.0, height: nil,
@@ -365,7 +370,7 @@ module Zenoo
 
     # 縦スクロール操作を提供するミックスイン
     module Scrollable
-      attr_reader :scroll_y
+      def scroll_y; @scroll_y; end # 現在の縦スクロール量（ピクセル）
 
       def init_scrollable
         @scroll_y = 0.0

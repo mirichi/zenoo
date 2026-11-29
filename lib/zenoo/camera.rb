@@ -9,13 +9,23 @@ module Zenoo
   # 画面サイズ変化時のみ再計算され、それ以外はキャッシュを返します。
   # Window 側はこの #view を描画時に参照するだけで、Camera から Window への依存はありません。
   class Camera
-    attr_reader :x, :y, :zoom
-    attr_reader :offset_x, :offset_y
-    attr_reader :width, :height
-    attr_accessor :smooth_speed
-    attr_reader :shake_x, :shake_y, :shake_intensity
-    attr_reader :bounds
-    attr_accessor :target_offset_x, :target_offset_y
+    def x; @x; end                                   # カメラ中心のワールドX座標
+    def y; @y; end                                   # カメラ中心のワールドY座標
+    def zoom; @zoom; end                             # 拡大率 (`1.0` で等倍)
+    def offset_x; @offset_x; end                     # スクリーン基準点のX座標 (`nil` の場合は画面中央)
+    def offset_y; @offset_y; end                     # スクリーン基準点のY座標 (`nil` の場合は画面中央)
+    def width; @width; end                           # ビューポート幅 (`nil` の場合は現在の描画先幅)
+    def height; @height; end                         # ビューポート高さ (`nil` の場合は現在の描画先高さ)
+    def smooth_speed; @smooth_speed; end             # 自動追従の滑らかさ (`0.0` で即時追従、`> 0` で補間追従)
+    def smooth_speed=(v); @smooth_speed = v; end     # 自動追従の滑らかさを設定します
+    def shake_x; @shake_x; end                       # 現在の画面シェイクによるXオフセット（ピクセル）
+    def shake_y; @shake_y; end                       # 現在の画面シェイクによるYオフセット（ピクセル）
+    def shake_intensity; @shake_intensity; end       # 現在の画面シェイク強度（ピクセル）
+    def bounds; @bounds; end                         # カメラ移動範囲の制限 `[min_x, min_y, max_x, max_y]` (`nil` で無制限)
+    def target_offset_x; @target_offset_x; end       # 追従対象からのX方向オフセット
+    def target_offset_x=(v); @target_offset_x = v; end # 追従対象からのX方向オフセットを設定します
+    def target_offset_y; @target_offset_y; end       # 追従対象からのY方向オフセット
+    def target_offset_y=(v); @target_offset_y = v; end # 追従対象からのY方向オフセットを設定します
 
     # カメラを生成します。
     #

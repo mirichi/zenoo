@@ -18,7 +18,26 @@ module Zenoo
     # ====================================================
     # 1体の物理応答計算結果を保持するオブジェクト
     class Response
-      attr_accessor :push_x, :push_y, :vx, :vy, :omega, :d_angle, :impact, :normal_impulse, :tangent_impulse, :hit
+      def push_x; @push_x; end                     # めり込み解消の X 押し出し量（ピクセル）
+      def push_x=(v); @push_x = v; end             # めり込み解消の X 押し出し量を設定します
+      def push_y; @push_y; end                     # めり込み解消の Y 押し出し量（ピクセル）
+      def push_y=(v); @push_y = v; end             # めり込み解消の Y 押し出し量を設定します
+      def vx; @vx; end                             # 応答後の X 速度（ピクセル/フレーム）
+      def vx=(v); @vx = v; end                     # 応答後の X 速度を設定します
+      def vy; @vy; end                             # 応答後の Y 速度（ピクセル/フレーム）
+      def vy=(v); @vy = v; end                     # 応答後の Y 速度を設定します
+      def omega; @omega; end                       # 応答後の角速度（度/フレーム）
+      def omega=(v); @omega = v; end               # 応答後の角速度を設定します
+      def d_angle; @d_angle; end                   # 位置補正に伴う角度変化量（度）
+      def d_angle=(v); @d_angle = v; end           # 位置補正に伴う角度変化量を設定します
+      def impact; @impact; end                     # 衝突の強さ指標
+      def impact=(v); @impact = v; end             # 衝突の強さ指標を設定します
+      def normal_impulse; @normal_impulse; end     # 法線方向インパルス
+      def normal_impulse=(v); @normal_impulse = v; end # 法線方向インパルスを設定します
+      def tangent_impulse; @tangent_impulse; end   # 接線（摩擦）方向インパルス
+      def tangent_impulse=(v); @tangent_impulse = v; end # 接線（摩擦）方向インパルスを設定します
+      def hit; @hit; end                           # 元となった衝突結果 (`Zenoo::Collision::Hit | nil`)
+      def hit=(v); @hit = v; end                   # 元となった衝突結果を設定します
 
       # 物理応答結果オブジェクトを生成する
       #
@@ -69,7 +88,14 @@ module Zenoo
     # ====================================================
     # 2体間の物理応答計算結果（物体 A / B それぞれの `Response`）を保持するオブジェクト
     class PairResponse
-      attr_accessor :a, :b, :impact, :hit
+      def a; @a; end           # 物体 A の物理応答結果 (`Zenoo::Physics::Response`)
+      def a=(v); @a = v; end   # 物体 A の物理応答結果を設定します
+      def b; @b; end           # 物体 B の物理応答結果 (`Zenoo::Physics::Response`)
+      def b=(v); @b = v; end   # 物体 B の物理応答結果を設定します
+      def impact; @impact; end # 衝突の強さ指標
+      def impact=(v); @impact = v; end # 衝突の強さ指標を設定します
+      def hit; @hit; end       # 元となった衝突結果 (`Zenoo::Collision::Hit | nil`)
+      def hit=(v); @hit = v; end # 元となった衝突結果を設定します
 
       # 2体衝突の物理応答結果オブジェクトを生成する
       #
@@ -1174,7 +1200,20 @@ module Zenoo
   # 剛体物理パラメータと応答メソッドを備えたスプライト基底クラス
   # ====================================================
   class PhysicsSprite < Sprite
-    attr_accessor :vx, :vy, :omega, :mass, :inertia, :restitution, :friction
+    def vx; @vx; end                       # X 速度（ピクセル/フレーム）
+    def vx=(v); @vx = v; end               # X 速度を設定します
+    def vy; @vy; end                       # Y 速度（ピクセル/フレーム）
+    def vy=(v); @vy = v; end               # Y 速度を設定します
+    def omega; @omega; end                 # 角速度（度/フレーム）
+    def omega=(v); @omega = v; end         # 角速度を設定します
+    def mass; @mass; end                   # 質量（`0` 以下で無限質量・静的扱い）
+    def mass=(v); @mass = v; end           # 質量を設定します
+    def inertia; @inertia; end             # 慣性モーメント（`nil` で自動推定）
+    def inertia=(v); @inertia = v; end     # 慣性モーメントを設定します
+    def restitution; @restitution; end     # 反発係数 (`0.0..1.0`)
+    def restitution=(v); @restitution = v; end # 反発係数を設定します
+    def friction; @friction; end           # 摩擦係数 (`0.0..1.0`)
+    def friction=(v); @friction = v; end   # 摩擦係数を設定します
 
     # 剛体物理パラメータを備えたスプライトを生成する
     #

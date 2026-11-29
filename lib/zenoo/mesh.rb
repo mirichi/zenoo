@@ -18,9 +18,44 @@ module Zenoo
     # 色・アルファはすべて 0〜255 で表現されます (内部で GPU 用の 0.0..1.0 と自動相互変換)
     # ------------------------------------------------------------------
     class VertexCursor
-      attr_accessor :index, :col, :row
-      attr_accessor :base_x, :base_y, :base_u, :base_v, :base_r, :base_g, :base_b, :base_alpha
-      attr_accessor :x, :y, :u, :v, :r, :g, :b, :alpha
+      def index; @index; end           # 頂点インデックス（0始まり）
+      def index=(v); @index = v; end   # 頂点インデックスを設定します
+      def col; @col; end               # 格子メッシュ上の列インデックス（非格子時は `0`）
+      def col=(v); @col = v; end       # 列インデックスを設定します
+      def row; @row; end               # 格子メッシュ上の行インデックス（非格子時は `0`）
+      def row=(v); @row = v; end       # 行インデックスを設定します
+      def base_x; @base_x; end         # 変形前の基準ローカル X 座標
+      def base_x=(v); @base_x = v; end # 基準ローカル X 座標を設定します
+      def base_y; @base_y; end         # 変形前の基準ローカル Y 座標
+      def base_y=(v); @base_y = v; end # 基準ローカル Y 座標を設定します
+      def base_u; @base_u; end         # 変形前の基準テクスチャ U 座標 (`0.0..1.0`)
+      def base_u=(v); @base_u = v; end # 基準テクスチャ U 座標を設定します
+      def base_v; @base_v; end         # 変形前の基準テクスチャ V 座標 (`0.0..1.0`)
+      def base_v=(v); @base_v = v; end # 基準テクスチャ V 座標を設定します
+      def base_r; @base_r; end         # 変形前の基準赤成分 (`0.0..255.0`)
+      def base_r=(v); @base_r = v; end # 基準赤成分を設定します
+      def base_g; @base_g; end         # 変形前の基準緑成分 (`0.0..255.0`)
+      def base_g=(v); @base_g = v; end # 基準緑成分を設定します
+      def base_b; @base_b; end         # 変形前の基準青成分 (`0.0..255.0`)
+      def base_b=(v); @base_b = v; end # 基準青成分を設定します
+      def base_alpha; @base_alpha; end         # 変形前の基準アルファ値 (`0.0..255.0`)
+      def base_alpha=(v); @base_alpha = v; end # 基準アルファ値を設定します
+      def x; @x; end                   # 現在のローカル X 座標
+      def x=(v); @x = v; end           # ローカル X 座標を設定します
+      def y; @y; end                   # 現在のローカル Y 座標
+      def y=(v); @y = v; end           # ローカル Y 座標を設定します
+      def u; @u; end                   # 現在のテクスチャ U 座標 (`0.0..1.0`)
+      def u=(v); @u = v; end           # テクスチャ U 座標を設定します
+      def v; @v; end                   # 現在のテクスチャ V 座標 (`0.0..1.0`)
+      def v=(v); @v = v; end           # テクスチャ V 座標を設定します
+      def r; @r; end                   # 現在の赤成分 (`0.0..255.0`)
+      def r=(v); @r = v; end           # 赤成分を設定します
+      def g; @g; end                   # 現在の緑成分 (`0.0..255.0`)
+      def g=(v); @g = v; end           # 緑成分を設定します
+      def b; @b; end                   # 現在の青成分 (`0.0..255.0`)
+      def b=(v); @b = v; end           # 青成分を設定します
+      def alpha; @alpha; end           # 現在のアルファ値 (`0.0..255.0`)
+      def alpha=(v); @alpha = v; end   # アルファ値を設定します
 
       # 頂点カラー（RGBA `0〜255`）を一括設定する
       #
@@ -41,9 +76,29 @@ module Zenoo
       end
     end
 
-    attr_accessor :image, :shader, :uniforms, :blend, :width, :height
-    attr_reader   :cols, :rows, :vertex_count, :index_count, :pipeline, :native_mesh
-    attr_reader   :vertices, :base_vertices, :indices, :data, :count
+    def image; @image; end                 # 貼り付けるテクスチャ画像 (`Image | nil`)
+    def image=(v); @image = v; end         # テクスチャ画像を設定します
+    def shader; @shader; end               # カスタムシェーダー (`Shader | nil`)
+    def shader=(v); @shader = v; end       # カスタムシェーダーを設定します
+    def uniforms; @uniforms; end           # シェーダーユニフォーム変数ハッシュ (`Hash | nil`)
+    def uniforms=(v); @uniforms = v; end   # シェーダーユニフォーム変数ハッシュを設定します
+    def blend; @blend; end                 # 描画ブレンドモード (`:alpha`, `:add` 等)
+    def blend=(v); @blend = v; end         # 描画ブレンドモードを設定します
+    def width; @width; end                 # メッシュ幅（ピクセル）
+    def width=(v); @width = v; end         # メッシュ幅を設定します
+    def height; @height; end               # メッシュ高さ（ピクセル）
+    def height=(v); @height = v; end       # メッシュ高さを設定します
+    def cols; @cols; end                   # 格子メッシュの横分割数
+    def rows; @rows; end                   # 格子メッシュの縦分割数
+    def vertex_count; @vertex_count; end   # 頂点バッファ内の総頂点数
+    def index_count; @index_count; end     # インデックス配列の要素数
+    def pipeline; @pipeline; end           # 使用する描画パイプライン (`Backend::Pipeline`)
+    def native_mesh; @native_mesh; end     # ネイティブ GPU メッシュハンドル (`Native::Mesh`)
+    def vertices; @vertices; end           # 現在の頂点配列（各要素 8 floats）
+    def base_vertices; @base_vertices; end # 初期状態の基準頂点配列（`reset!` 用）
+    def indices; @indices; end             # インデックス配列 (`Array<Integer>`)
+    def data; @data; end                   # GPU 転送用のパック済みバイナリ文字列 (`String`)
+    def count; @count; end                 # 描画対象の有効頂点数
 
     # ------------------------------------------------------------------
     # 1. 自動分割ファクトリメソッド
@@ -1285,8 +1340,20 @@ module Zenoo
   # - Stream 0 (形状) には 4頂点ビルボード (mesh: nil) または任意の Mesh を指定可能。
   # ====================================================================
   class InstanceBuffer
-    attr_accessor :image, :mesh, :shader, :uniforms, :blend
-    attr_reader   :layout, :count, :data, :native_buffer
+    def image; @image; end                 # テクスチャ画像 (`Image | nil`)
+    def image=(v); @image = v; end         # テクスチャ画像を設定します
+    def mesh; @mesh; end                   # ベース形状メッシュ (`Mesh | nil`、省略時は4頂点ビルボード)
+    def mesh=(v); @mesh = v; end           # ベース形状メッシュを設定します
+    def shader; @shader; end               # インスタンス描画用シェーダー (`Shader | nil`)
+    def shader=(v); @shader = v; end       # インスタンス描画用シェーダーを設定します
+    def uniforms; @uniforms; end           # シェーダーユニフォーム変数ハッシュ (`Hash | nil`)
+    def uniforms=(v); @uniforms = v; end   # シェーダーユニフォーム変数ハッシュを設定します
+    def blend; @blend; end                 # 描画ブレンドモード (`:alpha`, `:add` 等)
+    def blend=(v); @blend = v; end         # 描画ブレンドモードを設定します
+    def layout; @layout; end               # インスタンス属性の頂点レイアウト (`Array<Integer>`)
+    def count; @count; end                 # 描画対象のインスタンス数
+    def data; @data; end                   # CPU 側に保持されたバイナリデータ (`retain_data: false` 時は `nil`)
+    def native_buffer; @native_buffer; end # ネイティブ GPU インスタンスバッファハンドル
 
     # インスタンスバッファを生成する
     #

@@ -1420,8 +1420,26 @@ module Zenoo
     # ブロック内で `c.x`, `c.y`, `c.color`, `c.scale`, `c.visible`, `c.outline_width`, `c.outline_color`, `c.weight` を書き換えることで、
     # 波打ち・タイプライター・文字ごとの色分けなどの演出を実現できます（`color` / `outline_color` の初期値は `0..255` の `[r, g, b, a]`）。
     class CharContext
-      attr_accessor :char, :index, :line_index, :x, :y, :w, :h, :visible
-      attr_accessor :outline_width, :weight
+      def char; @char; end                             # 描画対象の 1 文字 (`String`)
+      def char=(v); @char = v; end                     # 描画対象の文字を設定します
+      def index; @index; end                           # 文字列全体の文字インデックス（0始まり）
+      def index=(v); @index = v; end                   # 文字インデックスを設定します
+      def line_index; @line_index; end                 # 行番号インデックス（0始まり）
+      def line_index=(v); @line_index = v; end         # 行番号インデックスを設定します
+      def x; @x; end                                   # 文字の描画 X 座標（ピクセル）
+      def x=(v); @x = v; end                           # 文字の描画 X 座標を設定します
+      def y; @y; end                                   # 文字の描画 Y 座標（ピクセル）
+      def y=(v); @y = v; end                           # 文字の描画 Y 座標を設定します
+      def w; @w; end                                   # 文字の幅（ピクセル）
+      def w=(v); @w = v; end                           # 文字の幅を設定します
+      def h; @h; end                                   # 文字の高さ（ピクセル）
+      def h=(v); @h = v; end                           # 文字の高さを設定します
+      def visible; @visible; end                       # この文字を描画するかどうか (`Boolean`)
+      def visible=(v); @visible = v; end               # この文字を描画するかどうかを設定します
+      def outline_width; @outline_width; end           # 縁取り幅（ピクセル）
+      def outline_width=(v); @outline_width = v; end   # 縁取り幅を設定します
+      def weight; @weight; end                         # フォントの太さ補正値 (`-1.0..1.0` 程度、デフォルト: `0.0`)
+      def weight=(v); @weight = v; end                 # フォントの太さ補正値を設定します
 
       # この文字の描画色を取得します（初期値は `0..255` の `[r, g, b, a]`）。
       #

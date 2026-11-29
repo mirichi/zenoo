@@ -8,7 +8,10 @@ module Zenoo
   # (x, y) がそのまま親ボーンからの相対オフセットおよび自身の回転中心（関節点）になります。
   # ====================================================================
   class Bone < Sprite
-    attr_accessor :name, :length
+    def name; @name; end         # ボーンの識別名 (`Symbol | String | nil`)
+    def name=(v); @name = v; end # ボーンの識別名を設定します
+    def length; @length; end     # ボーンの長さ（ピクセル）
+    def length=(v); @length = v; end # ボーンの長さを設定します
 
     # 2D ボーン（関節ノード）を生成する
     #

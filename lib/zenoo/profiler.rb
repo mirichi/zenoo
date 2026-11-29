@@ -42,7 +42,10 @@ module Zenoo
     @frame_count = 0
 
     class << self
-      attr_accessor :enabled, :capacity
+      def enabled; @enabled; end     # プロファイラ計測の有効・無効 (`Boolean`)
+      def enabled=(v); @enabled = v; end # プロファイラ計測の有効・無効を設定します
+      def capacity; @capacity; end   # 履歴保持フレーム数
+      def capacity=(v); @capacity = v; end # 履歴保持フレーム数を設定します
 
       # カテゴリごとの実行時間をブロックで計測 (ネスト対応: 子セクションの時間は自動で除外され排他自己消費時間を記録)
       #

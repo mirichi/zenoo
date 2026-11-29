@@ -373,37 +373,116 @@ module Zenoo
     end
 
     # --- 座標・空間設定 ---
-    attr_accessor :x, :y, :z, :local_space, :camera
-    attr_reader   :max_particles, :write_cursor, :used_count, :time
+    def x; @x; end                           # エミッター基準の X 座標
+    def x=(v); @x = v; end                   # エミッター基準の X 座標を設定します
+    def y; @y; end                           # エミッター基準の Y 座標
+    def y=(v); @y = v; end                   # エミッター基準の Y 座標を設定します
+    def z; @z; end                           # 描画深度 Z
+    def z=(v); @z = v; end                   # 描画深度 Z を設定します
+    def local_space; @local_space; end       # エミッター座標に追従させるかどうか (`Boolean`)
+    def local_space=(v); @local_space = v; end # ローカル空間追従の有無を設定します
+    def camera; @camera; end                 # カメラ変換を適用するかどうか (`Boolean`)
+    def camera=(v); @camera = v; end         # カメラ変換を適用するかどうかを設定します
+    def max_particles; @max_particles; end   # リングバッファの最大同時パーティクル数
+    def write_cursor; @write_cursor; end     # リングバッファ内の現在の書き込み位置インデックス
+    def used_count; @used_count; end         # リングバッファ内の使用済みスロット数
+    def time; @time; end                     # エミッターの経過フレーム数
 
     # --- 放出 (Emission & Spawn Shape) ---
-    attr_accessor :emitting, :loop_mode, :emission_rate, :burst_count
-    attr_accessor :spawn_shape, :spawn_radius, :spawn_inner_radius, :spawn_width, :spawn_height
-    attr_accessor :radial_direction # true の場合、放出位置から外側(または内側)へ向かって飛ぶ
+    def emitting; @emitting; end                     # 連続放出中かどうか (`Boolean`)
+    def emitting=(v); @emitting = v; end             # 連続放出の有効・無効を設定します
+    def loop_mode; @loop_mode; end                   # 寿命切れ後にパーティクルをループ再生するか (`Boolean`)
+    def loop_mode=(v); @loop_mode = v; end           # ループ再生モードを設定します
+    def emission_rate; @emission_rate; end           # 1フレームあたりの平均放出数
+    def emission_rate=(v); @emission_rate = v; end   # 1フレームあたりの平均放出数を設定します
+    def burst_count; @burst_count; end               # `burst` 呼び出し時のデフォルト放出数
+    def burst_count=(v); @burst_count = v; end       # `burst` のデフォルト放出数を設定します
+    def spawn_shape; @spawn_shape; end               # 発生形状 (`:point`, `:circle`, `:ring`, `:rect`, `:line`)
+    def spawn_shape=(v); @spawn_shape = v; end       # 発生形状を設定します
+    def spawn_radius; @spawn_radius; end             # 円・リング放出時の外半径（ピクセル）
+    def spawn_radius=(v); @spawn_radius = v; end     # 円・リング放出時の外半径を設定します
+    def spawn_inner_radius; @spawn_inner_radius; end # リング放出時の内半径（ピクセル）
+    def spawn_inner_radius=(v); @spawn_inner_radius = v; end # リング放出時の内半径を設定します
+    def spawn_width; @spawn_width; end               # 矩形・線分放出時の幅（ピクセル）
+    def spawn_width=(v); @spawn_width = v; end       # 矩形・線分放出時の幅を設定します
+    def spawn_height; @spawn_height; end             # 矩形放出時の高さ（ピクセル）
+    def spawn_height=(v); @spawn_height = v; end     # 矩形放出時の高さを設定します
+    def radial_direction; @radial_direction; end     # `true` の場合、放出位置から外側(または内側)へ向かって飛ぶ
+    def radial_direction=(v); @radial_direction = v; end # 放射方向放出フラグを設定します
 
     # --- 寿命・運動 (Lifetime & Motion) ---
-    attr_accessor :lifetime, :lifetime_var
-    attr_accessor :speed, :speed_var
-    attr_accessor :angle, :spread
-    attr_accessor :gravity_x, :gravity_y
-    attr_accessor :drag
-    attr_accessor :radial_accel, :tangential_accel
-    attr_accessor :wobble_amp, :wobble_freq
-    attr_accessor :spin, :spin_var
-    attr_accessor :align_to_velocity, :stretch
+    def lifetime; @lifetime; end                     # 基準寿命（フレーム数）
+    def lifetime=(v); @lifetime = v; end             # 基準寿命（フレーム数）を設定します
+    def lifetime_var; @lifetime_var; end             # 寿命のランダム振れ幅（フレーム数）
+    def lifetime_var=(v); @lifetime_var = v; end     # 寿命のランダム振れ幅を設定します
+    def speed; @speed; end                           # 基準初速（ピクセル/フレーム）
+    def speed=(v); @speed = v; end                   # 基準初速を設定します
+    def speed_var; @speed_var; end                   # 初速のランダム振れ幅（ピクセル/フレーム）
+    def speed_var=(v); @speed_var = v; end           # 初速のランダム振れ幅を設定します
+    def angle; @angle; end                           # 基準放出角度（度数法）
+    def angle=(v); @angle = v; end                   # 基準放出角度（度数法）を設定します
+    def spread; @spread; end                         # 放出角度の拡散範囲（度数法）
+    def spread=(v); @spread = v; end                 # 放出角度の拡散範囲（度数法）を設定します
+    def gravity_x; @gravity_x; end                   # X 方向加速度（ピクセル/フレーム^2）
+    def gravity_x=(v); @gravity_x = v; end           # X 方向加速度を設定します
+    def gravity_y; @gravity_y; end                   # Y 方向加速度（ピクセル/フレーム^2）
+    def gravity_y=(v); @gravity_y = v; end           # Y 方向加速度を設定します
+    def drag; @drag; end                             # 速度減衰係数（空気抵抗）
+    def drag=(v); @drag = v; end                     # 速度減衰係数を設定します
+    def radial_accel; @radial_accel; end             # 発生点からの放射方向加速度
+    def radial_accel=(v); @radial_accel = v; end     # 放射方向加速度を設定します
+    def tangential_accel; @tangential_accel; end     # 発生点まわりの接線（渦）方向加速度
+    def tangential_accel=(v); @tangential_accel = v; end # 接線方向加速度を設定します
+    def wobble_amp; @wobble_amp; end                 # 揺らぎ（ウォブル）振幅（ピクセル）
+    def wobble_amp=(v); @wobble_amp = v; end         # 揺らぎ振幅を設定します
+    def wobble_freq; @wobble_freq; end               # 揺らぎ周波数
+    def wobble_freq=(v); @wobble_freq = v; end       # 揺らぎ周波数を設定します
+    def spin; @spin; end                             # 基準スピン角速度（度/フレーム）
+    def spin=(v); @spin = v; end                     # 基準スピン角速度を設定します
+    def spin_var; @spin_var; end                     # スピン角速度のランダム振れ幅（度/フレーム）
+    def spin_var=(v); @spin_var = v; end             # スピン角速度のランダム振れ幅を設定します
+    def align_to_velocity; @align_to_velocity; end   # 進行方向に合わせて回転させるかどうか (`Boolean`)
+    def align_to_velocity=(v); @align_to_velocity = v; end # 進行方向合わせフラグを設定します
+    def stretch; @stretch; end                       # 進行方向への引き伸ばし倍率
+    def stretch=(v); @stretch = v; end               # 進行方向への引き伸ばし倍率を設定します
 
     # --- サイズ遷移 (Size) ---
-    attr_accessor :start_size, :end_size, :size_var, :size_curve
+    def start_size; @start_size; end                 # 発生時のサイズ（ピクセル）
+    def start_size=(v); @start_size = v; end         # 発生時のサイズを設定します
+    def end_size; @end_size; end                     # 消滅時のサイズ（ピクセル）
+    def end_size=(v); @end_size = v; end             # 消滅時のサイズを設定します
+    def size_var; @size_var; end                     # サイズ倍率のランダム振れ幅（比率）
+    def size_var=(v); @size_var = v; end             # サイズ倍率のランダム振れ幅を設定します
+    def size_curve; @size_curve; end                 # サイズ補間カーブ (`:linear`, `:ease_out`, `:pulse`, `:pop` 等)
+    def size_curve=(v); @size_curve = v; end         # サイズ補間カーブを設定します
 
     # --- カラー3点補間 & フェード (Color & Alpha Fade) ---
-    attr_accessor :start_color, :mid_color, :end_color
-    attr_accessor :color_mid_pos, :color_var # color_var: RGB明度ばらつき (0〜255基準)
-    attr_accessor :fade_in, :fade_out
+    def start_color; @start_color; end               # 発生時の色 (`0..255` `[r, g, b, a]` 等)
+    def start_color=(v); @start_color = v; end       # 発生時の色を設定します
+    def mid_color; @mid_color; end                   # 中間点の色 (`0..255` `[r, g, b, a]` 等)
+    def mid_color=(v); @mid_color = v; end           # 中間点の色を設定します
+    def end_color; @end_color; end                   # 消滅時の色 (`0..255` `[r, g, b, a]` 等)
+    def end_color=(v); @end_color = v; end           # 消滅時の色を設定します
+    def color_mid_pos; @color_mid_pos; end           # 中間色の寿命比率位置 (`0.0..1.0`)
+    def color_mid_pos=(v); @color_mid_pos = v; end   # 中間色の寿命比率位置を設定します
+    def color_var; @color_var; end                   # RGB明度ばらつき (0〜255基準)
+    def color_var=(v); @color_var = v; end           # RGB明度ばらつき (0〜255基準) を設定します
+    def fade_in; @fade_in; end                       # フェードイン区間の寿命比率 (`0.0..1.0`)
+    def fade_in=(v); @fade_in = v; end               # フェードイン区間の寿命比率を設定します
+    def fade_out; @fade_out; end                     # フェードアウト区間の寿命比率 (`0.0..1.0`)
+    def fade_out=(v); @fade_out = v; end             # フェードアウト区間の寿命比率を設定します
 
     # --- 見た目・ブレンド・テクスチャ (Visuals) ---
-    attr_accessor :shape, :ring_thickness
-    attr_accessor :blend
-    attr_accessor :image, :anim_frames
+    def shape; @shape; end                           # パーティクル描画形状 (`:circle`, `:soft_glow`, `:ring`, `:star`, `:spark` 等)
+    def shape=(v); @shape = v; end                   # パーティクル描画形状を設定します
+    def ring_thickness; @ring_thickness; end         # リング描画時の太さ比率 (`0.0..1.0`)
+    def ring_thickness=(v); @ring_thickness = v; end # リング描画時の太さ比率を設定します
+    def blend; @blend; end                           # 描画ブレンドモード (`:add`, `:alpha` 等)
+    def blend=(v); @blend = v; end                   # 描画ブレンドモードを設定します
+    def image; @image; end                           # テクスチャ画像 (`Image | nil`)
+    def image=(v); @image = v; end                   # テクスチャ画像を設定します
+    def anim_frames; @anim_frames; end               # スプライトシートアニメーションのコマ数
+    def anim_frames=(v); @anim_frames = v; end       # アニメーションのコマ数を設定します
 
     # GPU パーティクルエミッターを生成する
     #
@@ -973,8 +1052,15 @@ module Zenoo
   # - 組み込みプリセット (ParticleSystem.preset(:explosion) 等) も標準搭載しています。
   # ====================================================================
   class ParticleSystem
-    attr_reader :emitters
-    attr_accessor :x, :y, :z, :camera
+    def emitters; @emitters; end     # 管理中の `ParticleEmitter` 配列
+    def x; @x; end                   # システム基準の X 座標
+    def x=(v); @x = v; end           # システム基準の X 座標を設定します
+    def y; @y; end                   # システム基準の Y 座標
+    def y=(v); @y = v; end           # システム基準の Y 座標を設定します
+    def z; @z; end                   # 描画深度 Z
+    def z=(v); @z = v; end           # 描画深度 Z を設定します
+    def camera; @camera; end         # カメラ変換の適用有無 (`Boolean`)
+    def camera=(v); @camera = v; end # カメラ変換の適用有無を設定します
 
     # 複数エミッターを束ねるパーティクルシステムを生成する
     #

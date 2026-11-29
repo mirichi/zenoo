@@ -4,7 +4,10 @@ module Zenoo
   module UI
     # UI ツリーのルートとなる管理ステージ（入力・ホバー・フォーカス・ポップアップを統括）
     class Stage < Widget
-      attr_reader :hovered_widget, :active_widget, :focused_widget, :popup_widget
+      def hovered_widget; @hovered_widget; end # 現在ホバー中のウィジェット (`Widget | nil`)
+      def active_widget; @active_widget; end   # 現在押下・ドラッグ中のウィジェット (`Widget | nil`)
+      def focused_widget; @focused_widget; end # 現在キーボードフォーカスを持つウィジェット (`Widget | nil`)
+      def popup_widget; @popup_widget; end     # 現在展開中のポップアップウィジェット (`Widget | nil`)
 
       def initialize(width: nil, height: nil, theme: nil)
         @auto_w = width.nil?
@@ -208,7 +211,8 @@ module Zenoo
 
     # 縦/横の自動レイアウトコンテナ
     class Box < Widget
-      attr_reader :direction, :align
+      def direction; @direction; end # 配置方向 (`:column` または `:row`)
+      def align; @align; end         # 交差軸方向のアライメント (`:stretch`, `:start`, `:center`, `:end`)
 
       def initialize(x = 0.0, y = 0.0, width: 200.0, height: nil,
                      direction: :column, padding: nil, gap: nil, align: :stretch,
@@ -491,7 +495,16 @@ module Zenoo
 
     # 背景色・枠線・任意タイトル付きの固定コンテナ（ドラッグ移動なし）
     class Panel < VBox
-      attr_accessor :title, :bg_color, :border_color, :border_width, :radius
+      def title; @title; end                 # パネル上部に表示するタイトル文字列（空文字でヘッダ非表示）
+      def title=(v); @title = v; end         # パネルのタイトル文字列を設定します
+      def bg_color; @bg_color; end           # 背景色 (`nil` の場合は `theme.win_bg`)
+      def bg_color=(v); @bg_color = v; end   # 背景色を設定します
+      def border_color; @border_color; end   # 枠線色 (`nil` の場合は `theme.win_border`)
+      def border_color=(v); @border_color = v; end # 枠線色を設定します
+      def border_width; @border_width; end   # 枠線の太さ（ピクセル）
+      def border_width=(v); @border_width = v; end # 枠線の太さを設定します
+      def radius; @radius; end               # 角丸半径（`nil` の場合は `theme.radius + 2.0`）
+      def radius=(v); @radius = v; end       # 角丸半径を設定します
 
       def initialize(x = 0.0, y = 0.0, width: 200.0, height: 200.0, title: "",
                      bg_color: nil, border_color: nil, border_width: 1.0, radius: nil, interactive: true, **opts)
@@ -558,8 +571,9 @@ module Zenoo
         end
       end
 
-      attr_accessor :title
-      attr_reader :body
+      def title; @title; end         # ウィンドウタイトルバーの文字列
+      def title=(v); @title = v; end # ウィンドウタイトルを設定します
+      def body; @body; end           # コンテンツ格納用の内部 `VBox` コンテナ
 
       def initialize(title = "Window", x = 60.0, y = 60.0, width: 320.0, height: 260.0,
                      resizable: false, padding: nil, gap: nil, min_width: 180.0, min_height: 120.0, **opts)

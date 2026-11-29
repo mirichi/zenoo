@@ -663,7 +663,7 @@ THEMES = [
 # 3. プロシージャル・オーディオ (Pure Ruby PCM シンセサイザー)
 # ==============================================================================
 class SoundBank
-  attr_reader :muted
+  def muted; @muted; end
 
   def initialize(silent_boot: false)
     @muted = silent_boot
@@ -836,7 +836,12 @@ end
 # 4. 古代モノリス柱 (2D GI オクルーダー兼ビジュアル描画)
 # ==============================================================================
 class Pillar
-  attr_reader :x, :y, :w, :h, :angle, :user_placed
+  def x; @x; end
+  def y; @y; end
+  def w; @w; end
+  def h; @h; end
+  def angle; @angle; end
+  def user_placed; @user_placed; end
 
   def initialize(x, y, w, h, angle: 0.0, rune_seed: 0, user_placed: false)
     @x = x.to_f
@@ -924,8 +929,19 @@ end
 # 5. 共鳴クリスタル & プラズマアーク
 # ==============================================================================
 class ResonanceCrystal
-  attr_accessor :x, :y, :charge, :is_target, :cooldown
-  attr_reader :note_index, :base_x, :base_y
+  def x; @x; end
+  def x=(v); @x = v; end
+  def y; @y; end
+  def y=(v); @y = v; end
+  def charge; @charge; end
+  def charge=(v); @charge = v; end
+  def is_target; @is_target; end
+  def is_target=(v); @is_target = v; end
+  def cooldown; @cooldown; end
+  def cooldown=(v); @cooldown = v; end
+  def note_index; @note_index; end
+  def base_x; @base_x; end
+  def base_y; @base_y; end
 
   def initialize(x, y, note_index)
     @base_x = x.to_f
@@ -1023,7 +1039,18 @@ end
 # 6. ショックウェーブ管理 (最大 4 同時)
 # ==============================================================================
 class Shockwave
-  attr_accessor :x, :y, :radius, :max_radius, :strength, :active
+  def x; @x; end
+  def x=(v); @x = v; end
+  def y; @y; end
+  def y=(v); @y = v; end
+  def radius; @radius; end
+  def radius=(v); @radius = v; end
+  def max_radius; @max_radius; end
+  def max_radius=(v); @max_radius = v; end
+  def strength; @strength; end
+  def strength=(v); @strength = v; end
+  def active; @active; end
+  def active=(v); @active = v; end
 
   def initialize
     @x = 0.0
@@ -1086,7 +1113,12 @@ class NeonLeviathan
   SEG_COUNT = 26
   SEG_LEN   = 20.0
 
-  attr_reader :head_x, :head_y, :vx, :vy, :points, :surge
+  def head_x; @head_x; end
+  def head_y; @head_y; end
+  def vx; @vx; end
+  def vy; @vy; end
+  def points; @points; end
+  def surge; @surge; end
 
   def initialize(skin_tex, fin_tex)
     @head_x = 380.0
@@ -1456,7 +1488,20 @@ end
 class PlayerOrb
   TRAIL_LEN = 21
 
-  attr_accessor :x, :y, :vx, :vy, :charge, :charging, :pulse
+  def x; @x; end
+  def x=(v); @x = v; end
+  def y; @y; end
+  def y=(v); @y = v; end
+  def vx; @vx; end
+  def vx=(v); @vx = v; end
+  def vy; @vy; end
+  def vy=(v); @vy = v; end
+  def charge; @charge; end
+  def charge=(v); @charge = v; end
+  def charging; @charging; end
+  def charging=(v); @charging = v; end
+  def pulse; @pulse; end
+  def pulse=(v); @pulse = v; end
 
   def initialize(ribbon_tex)
     @x = 640.0

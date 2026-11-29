@@ -175,18 +175,49 @@ def draw_boxed_line(x1, y1, x2, y2, color, width, z = 50.0)
   Window.draw_line(x1, y1, x2, y2, color: color, width: width, z: z)
 end
 class DanmakuGroup
-  attr_accessor :origin_x, :origin_y
-  attr_accessor :base_angle, :ang_vel
-  attr_accessor :speed, :accel
-  attr_accessor :angle_spread
-  attr_accessor :t0, :duration, :life, :loop_period
-  attr_accessor :ways, :layers
-  attr_accessor :size, :bullet_radius, :bullet_type
-  attr_accessor :color
+  def origin_x; @origin_x; end
+  def origin_x=(v); @origin_x = v; end
+  def origin_y; @origin_y; end
+  def origin_y=(v); @origin_y = v; end
+  def base_angle; @base_angle; end
+  def base_angle=(v); @base_angle = v; end
+  def ang_vel; @ang_vel; end
+  def ang_vel=(v); @ang_vel = v; end
+  def speed; @speed; end
+  def speed=(v); @speed = v; end
+  def accel; @accel; end
+  def accel=(v); @accel = v; end
+  def angle_spread; @angle_spread; end
+  def angle_spread=(v); @angle_spread = v; end
+  def t0; @t0; end
+  def t0=(v); @t0 = v; end
+  def duration; @duration; end
+  def duration=(v); @duration = v; end
+  def life; @life; end
+  def life=(v); @life = v; end
+  def loop_period; @loop_period; end
+  def loop_period=(v); @loop_period = v; end
+  def ways; @ways; end
+  def ways=(v); @ways = v; end
+  def layers; @layers; end
+  def layers=(v); @layers = v; end
+  def size; @size; end
+  def size=(v); @size = v; end
+  def bullet_radius; @bullet_radius; end
+  def bullet_radius=(v); @bullet_radius = v; end
+  def bullet_type; @bullet_type; end
+  def bullet_type=(v); @bullet_type = v; end
+  def color; @color; end
+  def color=(v); @color = v; end
 
   # デバッグ用状態
-  attr_accessor :in_distance_range, :in_sector_range, :hit_detected
-  attr_reader :tested_bullet_positions
+  def in_distance_range; @in_distance_range; end
+  def in_distance_range=(v); @in_distance_range = v; end
+  def in_sector_range; @in_sector_range; end
+  def in_sector_range=(v); @in_sector_range = v; end
+  def hit_detected; @hit_detected; end
+  def hit_detected=(v); @hit_detected = v; end
+  def tested_bullet_positions; @tested_bullet_positions; end
 
   def initialize(opts = {})
     @origin_x     = opts.fetch(:x, WIDTH * 0.5)

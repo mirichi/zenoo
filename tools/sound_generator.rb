@@ -18,24 +18,42 @@ class RetroSynth
   SAMPLE_RATE = 44100
   WAVE_SYMS = [:square, :sawtooth, :sine, :triangle, :noise].freeze
 
-  attr_accessor :wave_type      # 0: Square, 1: Sawtooth, 2: Sine, 3: Triangle, 4: Noise
-  attr_accessor :base_freq      # 基本周波数 (Hz)
-  attr_accessor :min_freq       # 最小周波数 (Hz)
-  attr_accessor :slide          # 周波数スライド (Hz/s)
-  attr_accessor :slide_accel    # スライド加速度 (Hz/s^2)
-  attr_accessor :duty           # デューティ比 (0.05 .. 0.95)
-  attr_accessor :duty_sweep     # デューティ比変化率
-  attr_accessor :vib_depth      # ビブラートの深さ (Hz)
-  attr_accessor :vib_speed      # ビブラートの速さ (Hz)
-  attr_accessor :env_attack     # アタック時間 (秒)
-  attr_accessor :env_sustain    # サスティン時間 (秒)
-  attr_accessor :env_punch      # サスティンパンチ (開始アクセント 0.0 .. 1.0)
-  attr_accessor :env_decay      # ディケイ時間 (秒)
-  attr_accessor :arp_mod        # アルペジオ周波数倍率 (例: 1.5)
-  attr_accessor :arp_time       # アルペジオ切り替え時間 (秒)
-  attr_accessor :lpf_cutoff     # ローパスフィルタ (Hz)
-  attr_accessor :volume         # マスター音量 (0.0 .. 1.0)
-  attr_accessor :sample_rate    # サンプリングレート (Hz, デフォルト: 44100)
+  def wave_type; @wave_type; end # 0: Square, 1: Sawtooth, 2: Sine, 3: Triangle, 4: Noise
+  def wave_type=(v); @wave_type = v; end
+  def base_freq; @base_freq; end # 基本周波数 (Hz)
+  def base_freq=(v); @base_freq = v; end
+  def min_freq; @min_freq; end # 最小周波数 (Hz)
+  def min_freq=(v); @min_freq = v; end
+  def slide; @slide; end # 周波数スライド (Hz/s)
+  def slide=(v); @slide = v; end
+  def slide_accel; @slide_accel; end # スライド加速度 (Hz/s^2)
+  def slide_accel=(v); @slide_accel = v; end
+  def duty; @duty; end # デューティ比 (0.05 .. 0.95)
+  def duty=(v); @duty = v; end
+  def duty_sweep; @duty_sweep; end # デューティ比変化率
+  def duty_sweep=(v); @duty_sweep = v; end
+  def vib_depth; @vib_depth; end # ビブラートの深さ (Hz)
+  def vib_depth=(v); @vib_depth = v; end
+  def vib_speed; @vib_speed; end # ビブラートの速さ (Hz)
+  def vib_speed=(v); @vib_speed = v; end
+  def env_attack; @env_attack; end # アタック時間 (秒)
+  def env_attack=(v); @env_attack = v; end
+  def env_sustain; @env_sustain; end # サスティン時間 (秒)
+  def env_sustain=(v); @env_sustain = v; end
+  def env_punch; @env_punch; end # サスティンパンチ (開始アクセント 0.0 .. 1.0)
+  def env_punch=(v); @env_punch = v; end
+  def env_decay; @env_decay; end # ディケイ時間 (秒)
+  def env_decay=(v); @env_decay = v; end
+  def arp_mod; @arp_mod; end # アルペジオ周波数倍率 (例: 1.5)
+  def arp_mod=(v); @arp_mod = v; end
+  def arp_time; @arp_time; end # アルペジオ切り替え時間 (秒)
+  def arp_time=(v); @arp_time = v; end
+  def lpf_cutoff; @lpf_cutoff; end # ローパスフィルタ (Hz)
+  def lpf_cutoff=(v); @lpf_cutoff = v; end
+  def volume; @volume; end # マスター音量 (0.0 .. 1.0)
+  def volume=(v); @volume = v; end
+  def sample_rate; @sample_rate; end # サンプリングレート (Hz, デフォルト: 44100)
+  def sample_rate=(v); @sample_rate = v; end
 
   def initialize
     reset_defaults

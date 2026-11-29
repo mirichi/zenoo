@@ -22,7 +22,7 @@ module Zenoo
     @custom_accessors = {} # { prop_sym => [getter_proc, setter_proc] }
 
     class << self
-      attr_reader :custom_accessors
+      def custom_accessors; @custom_accessors; end # 登録済みカスタムプロパティの `[getter, setter]` マップ
 
       # カスタムプロパティ用の Getter / Setter を Proc で登録
       #
@@ -79,7 +79,7 @@ module Zenoo
     # ------------------------------------------------------------------
     # インスタンス実装
     # ------------------------------------------------------------------
-    attr_reader :target
+    def target; @target; end # プロパティを補間する対象オブジェクト
 
     # Tween インスタンスを初期化します（通常は `sprite.tween` または `Tween.new(target)` から生成します）。
     #

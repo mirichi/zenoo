@@ -552,7 +552,8 @@ class SlimeEnemy < Zenoo::Sprite
   HP_ON_COLOR  = [80, 240, 140, 230].freeze
   HP_OFF_COLOR = [70, 80, 95, 180].freeze
 
-  attr_reader :hp, :jump_z
+  def hp; @hp; end
+  def jump_z; @jump_z; end
 
   def initialize(x, y, mesh)
     super(x, y, mesh, anchor: :bottom_center, pivot: :bottom_center)
@@ -707,8 +708,19 @@ class IsoPlayer < Zenoo::Sprite
 
   WALK_FRAME_NAMES = ["0 (左足)", "1 (直立)", "2 (右足)", "1 (直立)"].freeze
 
-  attr_reader   :facing_x, :attacking, :altitude, :ground_h, :vz, :jumping, :jump_start_h
-  attr_accessor :effects, :enemies, :tilemap
+  def facing_x; @facing_x; end
+  def attacking; @attacking; end
+  def altitude; @altitude; end
+  def ground_h; @ground_h; end
+  def vz; @vz; end
+  def jumping; @jumping; end
+  def jump_start_h; @jump_start_h; end
+  def effects; @effects; end
+  def effects=(v); @effects = v; end
+  def enemies; @enemies; end
+  def enemies=(v); @enemies = v; end
+  def tilemap; @tilemap; end
+  def tilemap=(v); @tilemap = v; end
   alias jump_z altitude
   alias current_frame_index animation_frame_index
 
@@ -1131,7 +1143,11 @@ BTN_MENU_W = 136.0
 BTN_MENU_H = 34.0
 
 class DemoScene < Zenoo::Scene
-  attr_reader :tilemap, :player, :enemies, :camera, :effects
+  def tilemap; @tilemap; end
+  def player; @player; end
+  def enemies; @enemies; end
+  def camera; @camera; end
+  def effects; @effects; end
 
   def initialize
     @tilemap = create_world_tilemap

@@ -5,7 +5,14 @@ module Zenoo
   # 指が離された後は値がフリーズし、以後は情報が更新されません。
   # ==============================================================================
   class Touch
-    attr_reader :id, :start_x, :start_y, :x, :y, :prev_x, :prev_y, :duration
+    def id; @id; end             # OS / ブラウザが割り当てた一意のタッチ識別 ID
+    def start_x; @start_x; end   # 押下開始時の論理 X 座標
+    def start_y; @start_y; end   # 押下開始時の論理 Y 座標
+    def x; @x; end               # 現在の論理 X 座標
+    def y; @y; end               # 現在の論理 Y 座標
+    def prev_x; @prev_x; end     # 前フレームの論理 X 座標
+    def prev_y; @prev_y; end     # 前フレームの論理 Y 座標
+    def duration; @duration; end # 押下継続フレーム数
 
     # 新しいタッチセッションを初期化します（通常は `Input` 内部で自動生成されます）。
     #

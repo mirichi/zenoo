@@ -10,7 +10,20 @@ require_relative 'dev/inspector'
 module Zenoo
   module Dev
     class << self
-      attr_accessor :enabled, :watch_interval_frames, :current_error, :auto_reload, :test_frames, :watch_dirs, :game_block_active
+      def enabled; @enabled; end                               # 開発モードの有効・無効 (`Boolean`)
+      def enabled=(v); @enabled = v; end                       # 開発モードの有効・無効を設定します
+      def watch_interval_frames; @watch_interval_frames; end   # ファイル変更監視のチェック間隔フレーム数
+      def watch_interval_frames=(v); @watch_interval_frames = v; end # ファイル変更監視のチェック間隔を設定します
+      def current_error; @current_error; end                   # 現在捕捉中の例外オブジェクト (`Exception | nil`)
+      def current_error=(v); @current_error = v; end           # 捕捉中の例外オブジェクトを設定します
+      def auto_reload; @auto_reload; end                       # ホットリロード機能の有効・無効 (`Boolean`)
+      def auto_reload=(v); @auto_reload = v; end               # ホットリロード機能の有効・無効を設定します
+      def test_frames; @test_frames; end                       # 自動終了までのフレーム数 (`ZENOO_TEST_FRAMES` 指定時)
+      def test_frames=(v); @test_frames = v; end               # 自動終了までのフレーム数を設定します
+      def watch_dirs; @watch_dirs; end                         # 監視対象ディレクトリの配列
+      def watch_dirs=(v); @watch_dirs = v; end                 # 監視対象ディレクトリを設定します
+      def game_block_active; @game_block_active; end           # ゲームループブロックがアクティブかどうか (`Boolean`)
+      def game_block_active=(v); @game_block_active = v; end   # ゲームループブロックのアクティブ状態を設定します
 
       def init
         @enabled = ENV["ZENOO_DEV"] != "0"

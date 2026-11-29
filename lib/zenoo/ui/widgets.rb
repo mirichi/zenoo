@@ -23,7 +23,8 @@ module Zenoo
 
     # 水平区切り線
     class Divider < Widget
-      attr_accessor :color
+      def color; @color; end         # 区切り線の色 (`nil` の場合は `theme.border_normal`)
+      def color=(v); @color = v; end # 区切り線の色を設定します
 
       def initialize(x = 0.0, y = 0.0, width: 200.0, height: 8.0, color: nil, **opts)
         @color = color
@@ -47,7 +48,18 @@ module Zenoo
 
     # 画像表示ウィジェット
     class ImageBox < Widget
-      attr_accessor :fit, :bg_color, :border_color, :border_width, :radius, :tint
+      def fit; @fit; end                     # 画像のフィットモード (`:contain`, `:stretch`, `:center`)
+      def fit=(v); @fit = v; end             # 画像のフィットモードを設定します
+      def bg_color; @bg_color; end           # 背景色 (`nil` で背景描画なし)
+      def bg_color=(v); @bg_color = v; end   # 背景色を設定します
+      def border_color; @border_color; end   # 枠線色 (`nil` で枠線なし)
+      def border_color=(v); @border_color = v; end # 枠線色を設定します
+      def border_width; @border_width; end   # 枠線の太さ（ピクセル）
+      def border_width=(v); @border_width = v; end # 枠線の太さを設定します
+      def radius; @radius; end               # 角丸半径（ピクセル）
+      def radius=(v); @radius = v; end       # 角丸半径を設定します
+      def tint; @tint; end                   # 画像の乗算ティント色 (`nil` の場合は `:white`)
+      def tint=(v); @tint = v; end           # 画像の乗算ティント色を設定します
 
       def initialize(image = nil, x = 0.0, y = 0.0, width: nil, height: nil,
                      fit: :contain, bg_color: nil, border_color: nil, border_width: 0.0, radius: 4.0,
@@ -127,7 +139,10 @@ module Zenoo
 
     # 単一行テキストラベル
     class Label < Widget
-      attr_accessor :text, :color
+      def text; @text; end           # 表示するテキスト文字列
+      def text=(v); @text = v; end   # 表示するテキスト文字列を設定します
+      def color; @color; end         # テキスト色 (`nil` の場合は `theme.text_color`)
+      def color=(v); @color = v; end # テキスト色を設定します
 
       def initialize(text = "", x = 0.0, y = 0.0, width: nil, height: nil, size: nil, color: nil, **opts)
         @text  = text.to_s
@@ -151,7 +166,10 @@ module Zenoo
     # プッシュボタン
     class Button < Widget
       include Clickable
-      attr_accessor :label, :active
+      def label; @label; end         # ボタン中央に表示するラベル文字列
+      def label=(v); @label = v; end # ボタンのラベル文字列を設定します
+      def active; @active; end       # アクティブ（強調選択）状態かどうか (`Boolean`)
+      def active=(v); @active = v; end # アクティブ状態を設定します
 
       def initialize(label = "Button", x = 0.0, y = 0.0, width: 120.0, height: nil, active: false, **opts, &block)
         @label  = label.to_s
@@ -205,8 +223,9 @@ module Zenoo
     # トグル系ウィジェットの共通基底
     class ToggleBase < Widget
       include Clickable
-      attr_accessor :label
-      attr_reader :checked
+      def label; @label; end         # トグル横に表示するラベル文字列
+      def label=(v); @label = v; end # ラベル文字列を設定します
+      def checked; @checked; end     # 現在の ON/OFF チェック状態 (`Boolean`)
 
       def initialize(label = "", checked = false, x = 0.0, y = 0.0, width: 200.0, height: nil, **opts, &block)
         @label   = label.to_s
@@ -304,7 +323,14 @@ module Zenoo
     # 同一親内のグループ排他選択ラジオボタン
     class RadioButton < Widget
       include Clickable
-      attr_accessor :label, :checked, :group, :value
+      def label; @label; end           # ラジオボタン横に表示するラベル文字列
+      def label=(v); @label = v; end   # ラベル文字列を設定します
+      def checked; @checked; end       # 現在選択されているかどうか (`Boolean`)
+      def checked=(v); @checked = v; end # 選択状態を設定します
+      def group; @group; end           # 排他制御を行うグループ識別子 (`Symbol | Object | nil`)
+      def group=(v); @group = v; end   # グループ識別子を設定します
+      def value; @value; end           # 選択時にコールバックへ渡される値 (`Object | nil`)
+      def value=(v); @value = v; end   # 選択時の値を設定します
 
       def initialize(label = "", checked = false, x = 0.0, y = 0.0, width: nil, height: nil,
                      group: nil, value: nil, **opts, &block)
@@ -361,8 +387,19 @@ module Zenoo
 
     # 進行状況バー
     class ProgressBar < Widget
-      attr_accessor :min, :max, :label, :fill_color, :bg_color, :show_percentage
-      attr_reader :value
+      def min; @min; end                         # 最小値
+      def min=(v); @min = v; end                 # 最小値を設定します
+      def max; @max; end                         # 最大値
+      def max=(v); @max = v; end                 # 最大値を設定します
+      def label; @label; end                     # 中央に表示するカスタムラベル (`nil` の場合はパーセント表示)
+      def label=(v); @label = v; end             # カスタムラベルを設定します
+      def fill_color; @fill_color; end           # 進捗バーの塗りつぶし色 (`nil` の場合は `theme.accent_color`)
+      def fill_color=(v); @fill_color = v; end   # 進捗バーの塗りつぶし色を設定します
+      def bg_color; @bg_color; end               # トラック背景色 (`nil` の場合は `theme.track_bg`)
+      def bg_color=(v); @bg_color = v; end       # トラック背景色を設定します
+      def show_percentage; @show_percentage; end # `label` 未設定時にパーセント表示を行うか (`Boolean`)
+      def show_percentage=(v); @show_percentage = v; end # パーセント表示の有無を設定します
+      def value; @value; end                     # 現在の進捗値
 
       def initialize(value = 0.0, min = 0.0, max = 1.0, x = 0.0, y = 0.0, width: 220.0, height: nil,
                      label: nil, show_percentage: true, fill_color: nil, bg_color: nil, **opts)
@@ -421,8 +458,11 @@ module Zenoo
     # スライダー共通基底
     class SliderBase < Widget
       include Draggable
-      attr_accessor :step
-      attr_reader :value, :min, :max
+      def step; @step; end         # 値の刻み幅 (`nil` で連続値)
+      def step=(v); @step = v; end # 値の刻み幅を設定します
+      def value; @value; end       # 現在の値
+      def min; @min; end           # 最小値
+      def max; @max; end           # 最大値
 
       def initialize(label = "", value = 0.0, min = 0.0, max = 100.0, x = 0.0, y = 0.0,
                      width: 220.0, height: nil, step: nil, format: nil, unit: "", **opts, &block)
@@ -601,8 +641,17 @@ module Zenoo
 
     # [-] / [+] ボタン付き数値ステッパー
     class Spinner < Widget
-      attr_accessor :label, :min, :max, :step, :format
-      attr_reader :value
+      def label; @label; end           # ラベル文字列
+      def label=(v); @label = v; end   # ラベル文字列を設定します
+      def min; @min; end               # 最小値 (`nil` で下限なし)
+      def min=(v); @min = v; end       # 最小値を設定します
+      def max; @max; end               # 最大値 (`nil` で上限なし)
+      def max=(v); @max = v; end       # 最大値を設定します
+      def step; @step; end             # `[-]` / `[+]` クリック時の増減量
+      def step=(v); @step = v; end     # 増減量を設定します
+      def format; @format; end         # 値表示用の `sprintf` フォーマット (`nil` で自動)
+      def format=(v); @format = v; end # 表示フォーマットを設定します
+      def value; @value; end           # 現在の数値
 
       def initialize(label = "", value = 0, x = 0.0, y = 0.0, min: nil, max: nil, step: 1,
                      width: 220.0, height: nil, label_width: nil, format: nil, **opts, &block)
@@ -743,8 +792,11 @@ module Zenoo
 
     # ポップアップ選択リスト付きドロップダウン
     class Dropdown < Widget
-      attr_accessor :label
-      attr_reader :items, :selected_index, :popup_collider
+      def label; @label; end                 # ラベル文字列
+      def label=(v); @label = v; end         # ラベル文字列を設定します
+      def items; @items; end                 # 選択肢文字列の配列 (`Array<String>`)
+      def selected_index; @selected_index; end # 現在選択中のインデックス (`-1` で未選択)
+      def popup_collider; @popup_collider; end # 展開中ポップアップの当たり判定用コライダー (`Collision::Rect`)
 
       def initialize(items = [], selected_index = 0, x = 0.0, y = 0.0,
                      width: 200.0, height: nil, label: "", max_items: 8, **opts, &block)
@@ -970,8 +1022,12 @@ module Zenoo
     # キャレット操作・範囲選択・クリップボード・IME座標同期対応テキストボックス
     class TextBox < Widget
       include Focusable
-      attr_accessor :label, :placeholder
-      attr_reader :text, :cursor_pos
+      def label; @label; end               # 左側に表示するラベル文字列
+      def label=(v); @label = v; end       # ラベル文字列を設定します
+      def placeholder; @placeholder; end   # 空欄時に表示するプレースホルダ文字列
+      def placeholder=(v); @placeholder = v; end # プレースホルダ文字列を設定します
+      def text; @text; end                 # 入力中のテキスト文字列
+      def cursor_pos; @cursor_pos; end     # 現在のキャレット位置（文字インデックス）
 
       def initialize(text = "", x = 0.0, y = 0.0, width: 220.0, height: nil,
                      label: "", label_width: nil, placeholder: "", **opts, &block)
@@ -1341,7 +1397,8 @@ module Zenoo
 
     # タブ切り替えバー
     class Tabs < Widget
-      attr_reader :items, :selected_index
+      def items; @items; end                   # タブ項目の文字列配列 (`Array<String>`)
+      def selected_index; @selected_index; end # 現在選択中のタブインデックス（0始まり）
 
       def initialize(items = [], selected_index = 0, x = 0.0, y = 0.0, width: 260.0, height: nil, **opts, &block)
         @items          = items.map(&:to_s)
@@ -1441,8 +1498,14 @@ module Zenoo
       COL_VAL_SYM  = [210, 160, 255].freeze
       COL_VAL_NIL  = [130, 140, 160].freeze
 
-      attr_accessor :selectable, :label
-      attr_reader :columns, :rows, :selected_index, :scroll_y
+      def selectable; @selectable; end         # 行のクリック選択を有効にするか (`Boolean`)
+      def selectable=(v); @selectable = v; end # 行のクリック選択有無を設定します
+      def label; @label; end                   # テーブル上部に表示するラベル文字列
+      def label=(v); @label = v; end           # ラベル文字列を設定します
+      def columns; @columns; end               # カラム定義配列
+      def rows; @rows; end                     # 行データ配列
+      def selected_index; @selected_index; end # 現在選択中の行インデックス (`nil` で未選択)
+      def scroll_y; @scroll_y; end             # 現在の縦スクロール量（ピクセル）
 
       def initialize(columns = [], rows = [], selected_index = nil, x = 0.0, y = 0.0,
                      width: 320.0, height: 180.0, item_height: 20.0, selectable: true, label: "", **opts, &block)
@@ -1734,7 +1797,10 @@ module Zenoo
 
     # フレーム実行時間の積み上げヒストグラム表示ウィジェット
     class ProfileGraph < Widget
-      attr_accessor :max_ms, :show_legend
+      def max_ms; @max_ms; end               # グラフ縦軸の上限時間（ミリ秒、デフォルト: `33.33`）
+      def max_ms=(v); @max_ms = v; end       # グラフ縦軸の上限時間（ミリ秒）を設定します
+      def show_legend; @show_legend; end     # カテゴリ別凡例を表示するかどうか (`Boolean`)
+      def show_legend=(v); @show_legend = v; end # 凡例表示の有無を設定します
 
       def initialize(x = 0.0, y = 0.0, width: 290.0, height: 80.0, max_ms: 33.33, show_legend: true, **opts)
         @max_ms      = max_ms.to_f > 0.0 ? max_ms.to_f : 33.33

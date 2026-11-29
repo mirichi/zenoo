@@ -145,7 +145,8 @@ class IsoPlayer < Zenoo::Sprite
   WALK_ANIMS = [:walk_down, :walk_up].freeze
   IDLE_ANIMS = [:idle_down, :idle_up].freeze
 
-  attr_accessor :tilemap
+  def tilemap; @tilemap; end
+  def tilemap=(v); @tilemap = v; end
 
   def initialize(x, y)
     super(x, y, anchor: :bottom_center, pivot: :bottom_center)
@@ -198,7 +199,9 @@ end
 # メインシーン
 # ==============================================================================
 class DemoScene < Zenoo::Scene
-  attr_reader :tilemap, :player, :camera
+  def tilemap; @tilemap; end
+  def player; @player; end
+  def camera; @camera; end
 
   def initialize
     @tilemap = create_tilemap

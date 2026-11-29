@@ -142,7 +142,22 @@ end
 # 2. パーティクル & スプライト管理 (穏やかに浮遊)
 # ----------------------------------------------------
 class FloatingSprite
-  attr_accessor :x, :y, :vx, :vy, :slot_type, :scale, :anim_timer, :anim_frame
+  def x; @x; end
+  def x=(v); @x = v; end
+  def y; @y; end
+  def y=(v); @y = v; end
+  def vx; @vx; end
+  def vx=(v); @vx = v; end
+  def vy; @vy; end
+  def vy=(v); @vy = v; end
+  def slot_type; @slot_type; end
+  def slot_type=(v); @slot_type = v; end
+  def scale; @scale; end
+  def scale=(v); @scale = v; end
+  def anim_timer; @anim_timer; end
+  def anim_timer=(v); @anim_timer = v; end
+  def anim_frame; @anim_frame; end
+  def anim_frame=(v); @anim_frame = v; end
 
   def initialize(slot_type)
     @slot_type = slot_type # 0: コイン, 1: クリスタル, 2: アイテム, 3: プレイヤー

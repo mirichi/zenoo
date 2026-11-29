@@ -11,7 +11,18 @@ require 'zenoo/physics'
 # ==============================================================================
 
 class DroppedItem < PhysicsSprite
-  attr_accessor :width, :height, :radius, :type, :color, :sleeping
+  def width; @width; end
+  def width=(v); @width = v; end
+  def height; @height; end
+  def height=(v); @height = v; end
+  def radius; @radius; end
+  def radius=(v); @radius = v; end
+  def type; @type; end
+  def type=(v); @type = v; end
+  def color; @color; end
+  def color=(v); @color = v; end
+  def sleeping; @sleeping; end
+  def sleeping=(v); @sleeping = v; end
 
   def initialize(x, y, vx: 0.0, vy: 0.0, type: :rect)
     angle = rand(0..360).to_f
@@ -103,7 +114,10 @@ class DroppedItem < PhysicsSprite
 end
 
 class Obstacle < Sprite
-  attr_accessor :radius, :color
+  def radius; @radius; end
+  def radius=(v); @radius = v; end
+  def color; @color; end
+  def color=(v); @color = v; end
 
   def initialize(x, y, w, h, angle: 0.0, radius: 4.0, color: [45, 65, 80, 255])
     super(x, y, anchor: :center, pivot: :center)
