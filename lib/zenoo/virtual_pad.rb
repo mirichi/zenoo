@@ -429,7 +429,7 @@ module Zenoo
       @visible     = true
       @auto_draw   = true
       @mouse_input = false
-      @z           = 5000.0
+      @z           = Float::INFINITY
       @sticks      = []
       @buttons     = []
       @gestures    = []

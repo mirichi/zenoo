@@ -63,16 +63,6 @@ module Zenoo
       new(r, g, b, a)
     end
 
-    # `0.0..1.0` の浮動小数点値から Color を生成します (内部で `0..255` へ変換)。
-    #
-    # - `r` (`Numeric`): 赤成分 (`0.0..1.0`)
-    # - `g` (`Numeric`): 緑成分 (`0.0..1.0`)
-    # - `b` (`Numeric`): 青成分 (`0.0..1.0`)
-    # - `a` (`Numeric`): 不透明度 (`0.0..1.0`、デフォルト: `1.0`)
-    def self.from_floats(r, g, b, a = 1.0)
-      new((r.to_f * 255.0).round, (g.to_f * 255.0).round, (b.to_f * 255.0).round, (a.to_f * 255.0).round)
-    end
-
     # HSV (色相: 0..360, 彩度: 0.0..1.0, 明度: 0.0..1.0) から Color を生成します。
     #
     # - `h` (`Numeric`): 色相 (`0..360` 度、範囲外は周回補正)
@@ -113,23 +103,19 @@ module Zenoo
       new(((r1 + m) * 255.0).round, ((g1 + m) * 255.0).round, ((b1 + m) * 255.0).round, a)
     end
 
-    # HEXコード (`0xRRGGBBAA` または `"#RRGGBB"` / `"#RRGGBBAA"`) から Color を生成します。
+    # HEX文字列 (`"#RRGGBB"` / `"#RRGGBBAA"`) から Color を生成します。
     #
-    # - `val` (`Integer, String`): 16進数カラー値（整数は `0xRRGGBBAA`、7文字以上の文字列は `#RRGGBBAA` として末尾2桁をアルファ値に使用）
+    # - `val` (`String`): 16進数カラー文字列（7文字以上は `#RRGGBBAA` として末尾2桁をアルファ値に使用）
     # - `a` (`Integer`): 6桁文字列指定時の不透明度 (`0..255`、デフォルト: `255`)
     def self.hex(val, a = 255)
-      if val.is_a?(String)
-        str = val.to_s
-        clean = (str[0] == "#") ? str[1..-1] : str
-        v = clean.to_i(16)
-        if clean.length > 6
-          new((v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF)
-        else
-          new((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF, a)
-        end
-      else
-        v = val.to_i
+      raise ArgumentError, "Color.hex expects a String (\"#RRGGBB\" or \"#RRGGBBAA\"), got #{val.inspect}" unless val.is_a?(String)
+
+      clean = (val[0] == "#") ? val[1..-1] : val
+      v = clean.to_i(16)
+      if clean.length > 6
         new((v >> 24) & 0xFF, (v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF)
+      else
+        new((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF, a)
       end
     end
 
@@ -193,12 +179,6 @@ module Zenoo
       @f4
     end
 
-    # 0xRRGGBBAA 形式の uint32 (32bit signed環境で r >= 128 のオーバーフローを防止) を返します。
-    def to_i
-      val = ((@r & 0x7F) << 24) | (@g << 16) | (@b << 8) | @a
-      (@r >= 128) ? (val | -2147483648) : val
-    end
-
     # 別のオブジェクトと各 RGBA 成分が一致するか判定します。
     #
     # - `other` (`Object`): 比較対象のオブジェクト
@@ -224,12 +204,12 @@ module Zenoo
     # ----------------------------------------------------
     WHITE   = new(255, 255, 255, 255)
     BLACK   = new(0, 0, 0, 255)
-    RED     = new(255, 50, 50, 255)
-    GREEN   = new(50, 255, 75, 255)
-    BLUE    = new(25, 130, 255, 255)
-    CYAN    = new(0, 230, 255, 255)
-    MAGENTA = new(255, 50, 200, 255)
-    YELLOW  = new(255, 230, 25, 255)
+    RED     = new(255, 0, 0, 255)
+    GREEN   = new(0, 255, 0, 255)
+    BLUE    = new(0, 0, 255, 255)
+    CYAN    = new(0, 255, 255, 255)
+    MAGENTA = new(255, 0, 255, 255)
+    YELLOW  = new(255, 255, 0, 255)
     CLEAR   = new(0, 0, 0, 0)
   end
 end

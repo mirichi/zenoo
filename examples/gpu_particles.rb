@@ -251,7 +251,7 @@ Window.loop(WIDTH, HEIGHT, "Zenoo GPU Particle Storm", vsync: false) do
   my = Input.mouse_y
 
   # 画面クリア（深みのあるダークネイビー）
-  Window.clear(0x0a0c16ff)
+  Window.clear([10, 12, 22, 255])
 
   # パーティクルメッシュの描画 (毎フレームのpackはゼロ！)
   active_mesh.draw(

@@ -258,7 +258,7 @@ class GameParticleVfx
       wobble_amp: 10.0, wobble_freq: 0.067,
       spin: 4.33, spin_var: 6.0,
       start_size: 11.0, end_size: 0.0, size_var: 0.35, size_curve: :ease_out,
-      fade_in: 0.02, fade_out: 0.35, color_var: 0.08
+      fade_in: 0.02, fade_out: 0.35, color_var: 20.0
     )
 
     # 2. 高速指向性スパークプール (最大 12,000 個: 着弾火花・マズルフラッシュ・大爆発の閃光針)
@@ -273,7 +273,7 @@ class GameParticleVfx
       drag: 0.067,
       align_to_velocity: true, stretch: 2.8,
       start_size: 8.0, end_size: 1.0, size_var: 0.3, size_curve: :ease_out,
-      fade_in: 0.0, fade_out: 0.3, color_var: 0.1
+      fade_in: 0.0, fade_out: 0.3, color_var: 25.0
     )
 
     # 3. 衝撃波リングプール (最大 512 個: 撃破・爆発・被弾時に広がる幾何学ショックウェーブ)
@@ -302,7 +302,7 @@ class GameParticleVfx
       drag: 0.042,
       spin: 3.0, spin_var: 3.0,
       start_size: 15.0, end_size: 2.0, size_var: 0.25, size_curve: :sine,
-      fade_in: 0.05, fade_out: 0.35, color_var: 0.08
+      fade_in: 0.05, fade_out: 0.35, color_var: 20.0
     )
   end
 

@@ -135,24 +135,24 @@ module Zenoo
     # ----------------------------------------------------
     # カラーマップと色変換
     # ----------------------------------------------------
-    WHITE_F4 = [1.0, 1.0, 1.0, 1.0].freeze
-    CLEAR_F4 = [0.0, 0.0, 0.0, 0.0].freeze
+    WHITE_F4 = Color::WHITE.to_f4
+    CLEAR_F4 = Color::CLEAR.to_f4
 
     COLOR_MAP = {
       white:   WHITE_F4,
-      black:   [0.0, 0.0, 0.0, 1.0].freeze,
-      red:     [1.0, 0.2, 0.2, 1.0].freeze,
-      green:   [0.2, 1.0, 0.3, 1.0].freeze,
-      blue:    [0.1, 0.5, 1.0, 1.0].freeze,
-      cyan:    [0.0, 0.9, 1.0, 1.0].freeze,
-      magenta: [1.0, 0.2, 0.8, 1.0].freeze,
-      yellow:  [1.0, 0.9, 0.1, 1.0].freeze,
+      black:   Color::BLACK.to_f4,
+      red:     Color::RED.to_f4,
+      green:   Color::GREEN.to_f4,
+      blue:    Color::BLUE.to_f4,
+      cyan:    Color::CYAN.to_f4,
+      magenta: Color::MAGENTA.to_f4,
+      yellow:  Color::YELLOW.to_f4,
       clear:   CLEAR_F4
     }.freeze
 
-    # 各種色指定（シンボル・`Color`・`0..255` 配列・16進文字列・整数）をシェーダー送出用の正規化 Float 配列 `[r, g, b, a]`（`0.0..1.0`）へ変換する
+    # 各種色指定（シンボル・`Color`・`0..255` 配列・16進文字列）をシェーダー送出用の正規化 Float 配列 `[r, g, b, a]`（`0.0..1.0`）へ変換する
     #
-    # - `col` (`Color | Symbol | Array<Numeric> | String | Integer | nil`): ユーザー指定の色（配列の各要素は `0..255` 基準、`nil` は透明黒）
+    # - `col` (`Color | Symbol | Array<Numeric> | String | nil`): ユーザー指定の色（配列の各要素は `0..255` 基準、`nil` は透明黒）
     # - 戻り値: `Array<Float>`（`[r, g, b, a]`、各要素 `0.0..1.0`）
     def self.normalize_color(col)
       return CLEAR_F4 if col.nil?
@@ -169,40 +169,46 @@ module Zenoo
         [r / 255.0, g / 255.0, b / 255.0, a / 255.0]
       elsif col.is_a?(String)
         Color.hex(col).to_f4
-      elsif col.is_a?(Integer)
-        r = ((col >> 24) & 0xFF) / 255.0
-        g = ((col >> 16) & 0xFF) / 255.0
-        b = ((col >> 8) & 0xFF) / 255.0
-        a = (col & 0xFF) / 255.0
-        [r, g, b, a]
       else
         raise ArgumentError, "Unknown color: #{col.inspect}"
       end
     end
 
+    # 各種色指定（`Color`・シンボル・`0..255` 配列・16進文字列・`nil`）を `Color` オブジェクト（RGBA 0..255）に変換する
+    #
+    # - `col` (`Color | Symbol | Array<Numeric> | String | nil`): ユーザー指定の色
+    # - 戻り値: `Color`
+    def self.to_color(col)
+      return col if col.is_a?(Color)
+
+      f4 = normalize_color(col)
+      Color.new(
+        (f4[0].to_f * 255.0).round,
+        (f4[1].to_f * 255.0).round,
+        (f4[2].to_f * 255.0).round,
+        (f4[3].to_f * 255.0).round
+      )
+    end
+
     # 色指定を `Native::Window.clear` 等が受け取る 32bit RGBA 整数（`0xRRGGBBAA`）に変換する
     #
-    # - `col` (`Color | Symbol | Array<Numeric> | String | Integer | nil`): 色指定
+    # - `col` (`Color | Symbol | Array<Numeric> | String | nil`): 色指定
     # - 戻り値: `Integer`（符号付き 32bit 整数として表現した RGBA 値）
     def self.color_to_uint32(col)
-      return col.to_i if col.is_a?(Color)
+      if col.is_a?(Color)
+        r = col.r & 0xFF
+        g = col.g & 0xFF
+        b = col.b & 0xFF
+        a = col.a & 0xFF
+        val = ((r & 0x7F) << 24) | (g << 16) | (b << 8) | a
+        return (r >= 128) ? (val | -2147483648) : val
+      end
 
       floats = normalize_color(col)
-      rf = 0.0
-      gf = 0.0
-      bf = 0.0
-      af = 1.0
-      floats.each_with_index do |v, i|
-        vf = v.to_f
-        rf = vf if i == 0
-        gf = vf if i == 1
-        bf = vf if i == 2
-        af = vf if i == 3
-      end
-      r = (rf * 255).to_i & 0xFF
-      g = (gf * 255).to_i & 0xFF
-      b = (bf * 255).to_i & 0xFF
-      a = (af * 255).to_i & 0xFF
+      r = (floats[0].to_f * 255.0).round & 0xFF
+      g = (floats[1].to_f * 255.0).round & 0xFF
+      b = (floats[2].to_f * 255.0).round & 0xFF
+      a = (floats[3].to_f * 255.0).round & 0xFF
       val = ((r & 0x7F) << 24) | (g << 16) | (b << 8) | a
       (r >= 128) ? (val | -2147483648) : val
     end

@@ -16,7 +16,7 @@ module Zenoo
       Backend.current_target = target
     end
 
-    @bg_color = (18 << 24) | (20 << 16) | (30 << 8) | 255
+    @bg_color = Color.new(18, 20, 30, 255)
     @game_time = 0.0
     @main_loop_block = nil
     @step_proc = nil
@@ -262,18 +262,18 @@ module Zenoo
       Native::Window.time
     end
 
-    # フレーム開始時の背景クリア色を 32bit RGBA 整数値として取得します。
+    # フレーム開始時の背景クリア色を Color オブジェクトとして取得します。
     #
-    # - 戻り値: `Integer` パック済み RGBA 値
+    # - 戻り値: `Color` 現在の背景色（RGBA 0〜255）
     def self.bg_color
       @bg_color
     end
 
     # フレーム開始時の背景クリア色を設定します。
     #
-    # - `val` (`Color`, `Symbol`, `Array<Integer>`, `Integer`): 背景色（RGBA 0 〜 255、色名シンボル等）
+    # - `val` (`Color`, `Symbol`, `Array<Integer>`, `String`): 背景色（RGBA 0〜255、色名シンボル、16進文字列等）
     def self.bg_color=(val)
-      @bg_color = Backend.color_to_uint32(val)
+      @bg_color = Backend.to_color(val)
     end
 
     # 画面またはレンダーターゲットのクリア (引数省略時: 画面は背景色、Imageは透明色)
@@ -807,6 +807,7 @@ module Zenoo
 
     DEFAULT_SHADOW_COLOR = [0, 0, 0, 180].freeze
     ZERO_COLOR_PARAMS = [0.0, 0.0, 0.0, 0.0].freeze
+    ZERO_COLOR_RGBA = [0, 0, 0, 0].freeze
 
     # ----------------------------------------------------
     # 描画 API 
@@ -1244,7 +1245,7 @@ module Zenoo
         ax3 = x3.to_f + @offset_x; ay3 = y3.to_f + @offset_y
       end
 
-      if color.is_a?(Array) && color.length == 3 && (color[0].is_a?(Color) || color[0].is_a?(Symbol) || color[0].is_a?(Array))
+      if color.is_a?(Array) && color.length == 3 && (color[0].is_a?(Color) || color[0].is_a?(Symbol) || color[0].is_a?(Array) || color[0].is_a?(String))
         # 頂点ごとの色指定 [c1, c2, c3]
         c1 = Backend.normalize_color(color[0])
         c2 = Backend.normalize_color(color[1])
@@ -1390,7 +1391,7 @@ module Zenoo
 
     # `Window.draw_text` にブロックを渡した際に各文字ごとに渡される装飾コンテキスト。
     # ブロック内で `c.x`, `c.y`, `c.color`, `c.scale`, `c.visible`, `c.outline_width`, `c.outline_color`, `c.weight` を書き換えることで、
-    # 波打ち・タイプライター・文字ごとの色分けなどの演出を実現できます。
+    # 波打ち・タイプライター・文字ごとの色分けなどの演出を実現できます（`color` / `outline_color` の初期値は `0..255` の `[r, g, b, a]`）。
     class CharContext
       attr_accessor :char, :index, :line_index, :x, :y, :w, :h, :color, :visible
       attr_accessor :outline_width, :outline_color, :weight
@@ -1626,11 +1627,27 @@ module Zenoo
                                  shadow_blur, shadow_color, shadow_dx, shadow_dy, sdf)
       txt_c = Backend.normalize_color(color)
       @_txt_color = txt_c
+      @_txt_color_rgba = [
+        (txt_c[0].to_f * 255.0).round,
+        (txt_c[1].to_f * 255.0).round,
+        (txt_c[2].to_f * 255.0).round,
+        (txt_c[3].to_f * 255.0).round
+      ].freeze
 
       outline_w = outline_width.to_f
       @_txt_outline_w = outline_w
       out_c = (outline_w > 0.0) ? Backend.normalize_color(outline_color) : ZERO_COLOR_PARAMS
       @_txt_outline_c = out_c
+      @_txt_outline_c_rgba = if outline_w > 0.0
+                               [
+                                 (out_c[0].to_f * 255.0).round,
+                                 (out_c[1].to_f * 255.0).round,
+                                 (out_c[2].to_f * 255.0).round,
+                                 (out_c[3].to_f * 255.0).round
+                               ].freeze
+                             else
+                               ZERO_COLOR_RGBA
+                             end
 
       s_blur = shadow_blur.to_f
       s_dx = shadow_dx.to_f
@@ -1711,7 +1728,7 @@ module Zenoo
         @_cur_uw = (u1 - u0).to_f
         @_cur_vh = (v1 - v0).to_f
         ctx.reset(ch, char_index, gx, gy, (x1 - x0).to_f, (y1 - y0).to_f,
-                  @_txt_color, @_txt_outline_w, @_txt_outline_c, @_txt_weight, line_index)
+                  @_txt_color_rgba, @_txt_outline_w, @_txt_outline_c_rgba, @_txt_weight, line_index)
         @_cur_glyph_visible = true
       else
         @_cur_glyph_visible = false
@@ -1736,9 +1753,9 @@ module Zenoo
         cgy = cy - cgh * 0.5
       end
 
-      color_changed = !ctx.color.equal?(@_txt_color)
+      color_changed = !ctx.color.equal?(@_txt_color_rgba)
       out_w_changed = (ctx.outline_width != @_txt_outline_w)
-      out_c_changed = !ctx.outline_color.equal?(@_txt_outline_c)
+      out_c_changed = !ctx.outline_color.equal?(@_txt_outline_c_rgba)
       weight_changed = (ctx.weight != @_txt_weight)
 
       has_override = (color_changed || out_w_changed || out_c_changed || weight_changed) ? 1 : 0

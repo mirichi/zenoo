@@ -386,7 +386,7 @@ module Zenoo
 
     # --- カラー3点補間 & フェード (Color & Alpha Fade) ---
     attr_accessor :start_color, :mid_color, :end_color
-    attr_accessor :color_mid_pos, :color_var
+    attr_accessor :color_mid_pos, :color_var # color_var: RGB明度ばらつき (0〜255基準)
     attr_accessor :fade_in, :fade_out
 
     # --- 見た目・ブレンド・テクスチャ (Visuals) ---
@@ -459,7 +459,7 @@ module Zenoo
       @mid_color          = [255, 110, 30, 220]
       @end_color          = [200, 20, 10, 0]
       @color_mid_pos      = 0.45
-      @color_var          = 0.05
+      @color_var          = 12.0
       @fade_in            = 0.08
       @fade_out           = 0.35
 
@@ -581,7 +581,7 @@ module Zenoo
         mid_color:          color_to_rgba_array(@mid_color),
         end_color:          color_to_rgba_array(@end_color),
         color_mid_pos:      @color_mid_pos.round(3),
-        color_var:          @color_var.round(3),
+        color_var:          @color_var.round(1),
         fade_in:            @fade_in.round(3),
         fade_out:           @fade_out.round(3),
         shape:              @shape,
@@ -925,7 +925,7 @@ module Zenoo
         # 4. 初期角度・揺らぎ位相・明度ばらつき・乱数シード
         ang0 = @rng.rand * 360.0
         wob_phase = @rng.rand * Math::PI * 2.0
-        c_var = (@rng.rand * 2.0 - 1.0) * @color_var
+        c_var = (@rng.rand * 2.0 - 1.0) * (@color_var.to_f / 255.0)
         r_seed = @rng.rand
 
         @staging_floats.push(
@@ -1275,7 +1275,7 @@ module Zenoo
           wobble_amp: 12.0, wobble_freq: 0.05, spin: 3.0, spin_var: 2.0,
           start_size: 20.0, end_size: 3.0, size_curve: :sine,
           start_color: [120, 255, 255, 255], mid_color: [190, 90, 255, 230], end_color: [255, 40, 160, 0],
-          color_mid_pos: 0.5, color_var: 0.12, fade_in: 0.15, fade_out: 0.35,
+          color_mid_pos: 0.5, color_var: 30.0, fade_in: 0.15, fade_out: 0.35,
           shape: :star, blend: :add
         )
         # Layer 2: 中心魔力リング脈動
@@ -1345,7 +1345,7 @@ module Zenoo
           gravity_y: 0.144, drag: 0.0067, spin: 4.0, spin_var: 3.0,
           start_size: 22.0, end_size: 6.0, size_var: 0.3,
           start_color: [255, 250, 120, 255], mid_color: [255, 180, 40, 240], end_color: [255, 80, 120, 0],
-          color_var: 0.1, fade_in: 0.05, fade_out: 0.25,
+          color_var: 25.0, fade_in: 0.05, fade_out: 0.25,
           shape: :star, blend: :add
         )
 

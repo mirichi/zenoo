@@ -160,7 +160,7 @@ module Zenoo
       @line_cap = :butt     # :butt, :round, :square
       @line_join = :miter   # :miter, :bevel, :round
       @miter_limit = 10.0
-      @global_alpha = 1.0
+      @global_alpha = 255
 
       @transform = Transform.new
       @state_stack = []
@@ -233,7 +233,7 @@ module Zenoo
       if v_count == 0
         w = (explicit_w || 1.0).to_f
         h = (explicit_h || explicit_w || 1.0).to_f
-        return Mesh.from_vertices([0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0] * 3, [0, 1, 2], width: w, height: h, image: img, shader: shader, uniforms: uniforms, blend: blend)
+        return Mesh.__from_vertices_f4([0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0] * 3, [0, 1, 2], width: w, height: h, image: img, shader: shader, uniforms: uniforms, blend: blend)
       end
 
       min_x = Float::INFINITY
@@ -277,7 +277,7 @@ module Zenoo
         vi += 8
       end
 
-      Mesh.from_vertices(cap_verts, cap_indices, width: w, height: h, image: img, shader: shader, uniforms: uniforms, blend: blend)
+      Mesh.__from_vertices_f4(cap_verts, cap_indices, width: w, height: h, image: img, shader: shader, uniforms: uniforms, blend: blend)
     end
     private :__finalize_mesh_capture
 
@@ -651,6 +651,7 @@ module Zenoo
 
       if style.is_a?(LinearGradient)
         shader = Window.gradient_primitive_shader
+        ga = normalized_global_alpha
         p0 = [style.x0.to_f, style.y0.to_f, 0.0, 0.0]
         p1 = [style.x1.to_f, style.y1.to_f, 0.0, 0.0]
         c0 = style.stops.first ? resolve_color(style.stops.first[1]) : [1.0, 1.0, 1.0, 1.0]
@@ -659,8 +660,8 @@ module Zenoo
           u_grad_type: 1,
           u_grad_p0: p0,
           u_grad_p1: p1,
-          u_grad_color0: [c0[0].to_f, c0[1].to_f, c0[2].to_f, (c0[3] * @global_alpha).to_f],
-          u_grad_color1: [c1[0].to_f, c1[1].to_f, c1[2].to_f, (c1[3] * @global_alpha).to_f]
+          u_grad_color0: [c0[0].to_f, c0[1].to_f, c0[2].to_f, (c0[3] * ga).to_f],
+          u_grad_color1: [c1[0].to_f, c1[1].to_f, c1[2].to_f, (c1[3] * ga).to_f]
         }
         while i < coords.size
           verts.push(coords[i].to_f, coords[i + 1].to_f, 1.0, 1.0, 1.0, 1.0)
@@ -668,6 +669,7 @@ module Zenoo
         end
       elsif style.is_a?(RadialGradient)
         shader = Window.gradient_primitive_shader
+        ga = normalized_global_alpha
         p0 = [style.x0.to_f, style.y0.to_f, style.r0.to_f, 0.0]
         p1 = [style.x1.to_f, style.y1.to_f, style.r1.to_f, 0.0]
         c0 = style.stops.first ? resolve_color(style.stops.first[1]) : [1.0, 1.0, 1.0, 1.0]
@@ -676,8 +678,8 @@ module Zenoo
           u_grad_type: 2,
           u_grad_p0: p0,
           u_grad_p1: p1,
-          u_grad_color0: [c0[0].to_f, c0[1].to_f, c0[2].to_f, (c0[3] * @global_alpha).to_f],
-          u_grad_color1: [c1[0].to_f, c1[1].to_f, c1[2].to_f, (c1[3] * @global_alpha).to_f]
+          u_grad_color0: [c0[0].to_f, c0[1].to_f, c0[2].to_f, (c0[3] * ga).to_f],
+          u_grad_color1: [c1[0].to_f, c1[1].to_f, c1[2].to_f, (c1[3] * ga).to_f]
         }
         while i < coords.size
           verts.push(coords[i].to_f, coords[i + 1].to_f, 1.0, 1.0, 1.0, 1.0)
@@ -689,7 +691,7 @@ module Zenoo
         cr = color[0].to_f
         cg = color[1].to_f
         cb = color[2].to_f
-        ca = (color[3] * @global_alpha).to_f
+        ca = (color[3] * normalized_global_alpha).to_f
         while i < coords.size
           verts.push(coords[i].to_f, coords[i + 1].to_f, cr, cg, cb, ca)
           i += 2
@@ -737,7 +739,7 @@ module Zenoo
         cr = color[0].to_f
         cg = color[1].to_f
         cb = color[2].to_f
-        ca = (color[3] * @global_alpha).to_f
+        ca = (color[3] * normalized_global_alpha).to_f
         i = 0
         while i < coords.size
           px = coords[i].to_f
@@ -795,9 +797,14 @@ module Zenoo
       current
     end
 
+    def normalized_global_alpha
+      (@global_alpha.to_f / 255.0).clamp(0.0, 1.0)
+    end
+
     def evaluate_gradient_color(grad, px, py)
       stops = grad.stops
-      return [1.0, 1.0, 1.0, @global_alpha.to_f] if stops.empty?
+      ga = normalized_global_alpha
+      return [1.0, 1.0, 1.0, ga] if stops.empty?
 
       if grad.is_a?(LinearGradient)
         dx = grad.x1 - grad.x0
@@ -812,10 +819,10 @@ module Zenoo
 
       if stops.length == 1 || t <= stops.first[0]
         c = Backend.normalize_color(stops.first[1])
-        return [c[0], c[1], c[2], c[3] * @global_alpha]
+        return [c[0], c[1], c[2], c[3] * ga]
       elsif t >= stops.last[0]
         c = Backend.normalize_color(stops.last[1])
-        return [c[0], c[1], c[2], c[3] * @global_alpha]
+        return [c[0], c[1], c[2], c[3] * ga]
       end
 
       (stops.length - 1).times do |si|
@@ -830,13 +837,13 @@ module Zenoo
             c0[0] + (c1[0] - c0[0]) * lt,
             c0[1] + (c1[1] - c0[1]) * lt,
             c0[2] + (c1[2] - c0[2]) * lt,
-            (c0[3] + (c1[3] - c0[3]) * lt) * @global_alpha
+            (c0[3] + (c1[3] - c0[3]) * lt) * ga
           ]
         end
       end
 
       c = Backend.normalize_color(stops.last[1])
-      [c[0], c[1], c[2], c[3] * @global_alpha]
+      [c[0], c[1], c[2], c[3] * ga]
     end
 
     public

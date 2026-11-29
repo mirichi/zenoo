@@ -394,7 +394,7 @@ stage.panel(820, 10, width: 450, height: 700, title: "GPU Particle Inspector") d
       ctrls[:fade_in]       = p3.slider("Alpha Fade-In", 0.1, 0.0, 0.5, format: "%.2f", label_width: 130) { |v| current_em.call.fade_in = v }
       ctrls[:fade_out]      = p3.slider("Alpha Fade-Out", 0.3, 0.0, 0.8, format: "%.2f", label_width: 130) { |v| current_em.call.fade_out = v }
       ctrls[:color_mid_pos] = p3.slider("Mid Color Timing", 0.5, 0.1, 0.9, format: "%.2f", label_width: 130) { |v| current_em.call.color_mid_pos = v }
-      ctrls[:color_var]     = p3.slider("Brightness Var", 0.0, 0.0, 0.4, format: "%.2f", label_width: 130) { |v| current_em.call.color_var = v }
+      ctrls[:color_var]     = p3.slider("Brightness Var", 0.0, 0.0, 100.0, format: "%.0f", label_width: 130) { |v| current_em.call.color_var = v }
 
       [[:start_color, "Start Color (RGBA)"], [:mid_color, "Mid Color (RGBA)"], [:end_color, "End Color (RGBA)"]].each do |ck, title|
         ctrls[:"#{ck}_lbl"] = p3.label(title, size: 13, color: [255, 255, 255])

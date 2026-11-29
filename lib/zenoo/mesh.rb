@@ -374,7 +374,7 @@ module Zenoo
     # Canvas のベクター描画 (fill / stroke / 図形 / グラデーション) をそのまま頂点メッシュ化
     # 例:
     #   mesh = Zenoo::Mesh.canvas(100, 100) do |c|
-    #     c.fill_circle(50, 50, 40, :orange)
+    #     c.fill_circle(50, 50, 40, :yellow)
     #     c.stroke_circle(50, 50, 40, :white, 4)
     #   end
     #   sprite = Zenoo::Sprite.new(200, 200, mesh)
@@ -395,7 +395,7 @@ module Zenoo
 
     # 8-float 頂点配列 [x, y, u, v, r, g, b, a, ...] とインデックス配列から管理メッシュを直接構築
     #
-    # - `vertices` (`Array<Float>`): `[x, y, u, v, r, g, b, a, ...]` のフラット配列（内部色値 `0.0〜1.0`）
+    # - `vertices` (`Array<Numeric>`): `[x, y, u, v, r, g, b, a, ...]` のフラット配列（色成分 `r, g, b, a` は `0〜255`）
     # - `indices` (`Array<Integer>`, `nil`): インデックス配列（省略時は連番 `0...v_count`）
     # - `width:` (`Numeric`, `nil`): 幅
     # - `height:` (`Numeric`, `nil`): 高さ
@@ -408,6 +408,23 @@ module Zenoo
     # - 戻り値: `Zenoo::Mesh`
     def self.from_vertices(vertices, indices = nil, width: nil, height: nil, cols: nil, rows: nil, image: nil, shader: nil, uniforms: nil, blend: :alpha)
       verts = vertices.map(&:to_f)
+      vi = 4
+      while vi + 3 < verts.length
+        verts[vi]     = (verts[vi]     * INV_255).clamp(0.0, 1.0)
+        verts[vi + 1] = (verts[vi + 1] * INV_255).clamp(0.0, 1.0)
+        verts[vi + 2] = (verts[vi + 2] * INV_255).clamp(0.0, 1.0)
+        verts[vi + 3] = (verts[vi + 3] * INV_255).clamp(0.0, 1.0)
+        vi += VERTEX_STRIDE
+      end
+      __build_from_f4_verts(verts, indices, width: width, height: height, cols: cols, rows: rows, image: image, shader: shader, uniforms: uniforms, blend: blend)
+    end
+
+    # 内部用: 0.0..1.0 の正規化済み頂点色を持つ 8-float 頂点配列から管理メッシュを構築
+    def self.__from_vertices_f4(vertices, indices = nil, width: nil, height: nil, cols: nil, rows: nil, image: nil, shader: nil, uniforms: nil, blend: :alpha)
+      __build_from_f4_verts(vertices.map(&:to_f), indices, width: width, height: height, cols: cols, rows: rows, image: image, shader: shader, uniforms: uniforms, blend: blend)
+    end
+
+    def self.__build_from_f4_verts(verts, indices = nil, width: nil, height: nil, cols: nil, rows: nil, image: nil, shader: nil, uniforms: nil, blend: :alpha)
       v_count = verts.length / VERTEX_STRIDE
       idxs = indices ? indices.map(&:to_i) : (0...v_count).to_a
 
@@ -444,6 +461,7 @@ module Zenoo
         shader: shader, uniforms: uniforms, blend: blend
       )
     end
+    private_class_method :__build_from_f4_verts
 
     # ------------------------------------------------------------------
     # 2. コンストラクタ (汎用・低レベル互換)
