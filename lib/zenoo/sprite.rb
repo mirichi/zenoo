@@ -1250,85 +1250,50 @@ module Zenoo
     end
 
     def draw_self
-      anim_ox = animation_offset_x
-      anim_oy = animation_offset_y
-
       if @parent
-        wpv_x = world_pivot_x
-        wpv_y = world_pivot_y
+        dx = world_pivot_x
+        dy = world_pivot_y
         wsx = world_scale_x
         wsy = world_scale_y
         w_ang = world_angle
-
-        if anim_ox != 0.0 || anim_oy != 0.0
-          sox = anim_ox * wsx
-          soy = anim_oy * wsy
-          if w_ang == 0.0
-            dx = wpv_x + sox
-            dy = wpv_y + soy
-          else
-            cos = world_cos
-            sin = world_sin
-            dx = wpv_x + sox * cos - soy * sin
-            dy = wpv_y + sox * sin + soy * cos
-          end
-        else
-          dx = wpv_x
-          dy = wpv_y
-        end
-
         anc_x = @pivot_x
         anc_y = @pivot_y
       else
+        dx = @x
+        dy = @y
         wsx = @scale_x
         wsy = @scale_y
         w_ang = @angle
-        if anim_ox != 0.0 || anim_oy != 0.0
-          sox = anim_ox * wsx
-          soy = anim_oy * wsy
-          if w_ang == 0.0
-            dx = @x + sox
-            dy = @y + soy
-          else
-            rad = w_ang * (Math::PI / 180.0)
-            cos = Math.cos(rad)
-            sin = Math.sin(rad)
-            dx = @x + sox * cos - soy * sin
-            dy = @y + sox * sin + soy * cos
-          end
-        else
-          dx = @x
-          dy = @y
-        end
-
         anc_x = @anchor_x
         anc_y = @anchor_y
       end
 
+      anim_ox = animation_offset_x
+      anim_oy = animation_offset_y
+      __sync_color_cache(@color) unless @cached_color.equal?(@color)
+      __sync_alpha_cache(@alpha) unless @cached_alpha == @alpha
+      draw_w = (@width || @image.width).to_f
+      draw_h = (@height || @image.height).to_f
+
       if @image.is_a?(Mesh)
-        Window.draw(
-          dx, dy, @image,
-          width: @width, height: @height,
-          anchor: [anc_x, anc_y], pivot: [@pivot_x, @pivot_y],
-          scale_x: wsx, scale_y: wsy,
-          angle: w_ang,
-          color: @color, alpha: @alpha,
-          blend: @blend, shader: @shader, uniforms: @uniforms,
-          camera: @camera, z: @z
+        Window.__draw_mesh_fast(
+          dx, dy, @image, draw_w, draw_h,
+          anc_x, anc_y, @pivot_x, @pivot_y,
+          wsx, wsy, w_ang,
+          @cr, @cg, @cb, @ca * @alpha_f,
+          @blend, @shader, @uniforms,
+          @camera, @z, anim_ox, anim_oy
         )
       else
-        __sync_color_cache(@color) unless @cached_color.equal?(@color)
-        __sync_alpha_cache(@alpha) unless @cached_alpha == @alpha
         __sync_blend_cache(@blend) unless @cached_blend.equal?(@blend)
-        draw_w = (@width || @image.width).to_f
-        draw_h = (@height || @image.height).to_f
         Window.__draw_sprite_fast(
           dx, dy, draw_w, draw_h,
           anc_x, anc_y, @pivot_x, @pivot_y,
           wsx, wsy, w_ang,
           @cr, @cg, @cb, @ca * @alpha_f,
           @blend_id, @image, @shader || Window.default_sprite_shader, @uniforms,
-          @camera, @z, false, nil
+          @camera, @z, false, nil,
+          anim_ox, anim_oy
         )
       end
     end

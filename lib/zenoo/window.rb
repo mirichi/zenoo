@@ -1089,54 +1089,6 @@ module Zenoo
                   z: 0.0)
       return unless image
 
-      is_mesh = image.is_a?(Mesh)
-      if is_mesh
-        image.sync_to_gpu_if_dirty!
-        tex_img = image_override || image.image
-        native_mesh = image.native_mesh
-        return unless native_mesh && image.count > 0
-        eff_pipeline = image.pipeline
-        effective_shader = shader || image.shader || eff_pipeline.default_shader ||
-                           if eff_pipeline == Backend::Pipelines::SPRITE
-                             default_sprite_shader
-                           elsif eff_pipeline == Backend::Pipelines::TEXTURED_TRIANGLES || eff_pipeline == Backend::Pipelines::TEXTURED_TRIANGLE_STRIP
-                             textured_primitive_shader
-                           elsif eff_pipeline == Backend::Pipelines::CARD
-                             card_shader
-                           else
-                             flat_primitive_shader
-                           end
-        effective_uniforms = if image.uniforms && uniforms
-                               image.uniforms.merge(uniforms)
-                             else
-                               uniforms || image.uniforms
-                             end
-        eff_blend = blend || image.blend || :alpha
-
-        # カスタム頂点レイアウト (非 SPRITE パイプライン) の生 Mesh はそのまま描画
-        if eff_pipeline != Backend::Pipelines::SPRITE
-          return unless native_mesh && image.count > 0
-          Backend.enqueue_draw(
-            eff_pipeline,
-            nil,
-            1,
-            image: tex_img,
-            shader: effective_shader,
-            uniforms: effective_uniforms,
-            blend: Backend.normalize_blend_mode(eff_blend),
-            z: z,
-            mesh: native_mesh
-          )
-          return
-        end
-      else
-        tex_img = image_override || image
-        native_mesh = nil
-        effective_shader = shader || default_sprite_shader
-        effective_uniforms = uniforms
-        eff_blend = blend || :alpha
-      end
-
       if (color.nil? || color == :white) && (alpha.nil? || alpha == 255)
         c0 = 1.0; c1 = 1.0; c2 = 1.0; c3 = 1.0
       else
@@ -1156,15 +1108,88 @@ module Zenoo
       pv_x, pv_y = Collision.parse_pivot(pivot)
       sx = scale ? scale.to_f : scale_x.to_f
       sy = scale ? scale.to_f : scale_y.to_f
-      b_mode = Backend.normalize_blend_mode(eff_blend)
+      ang_f = angle ? angle.to_f : 0.0
+
+      if image.is_a?(Mesh)
+        __draw_mesh_fast(
+          x.to_f, y.to_f, image, draw_w, draw_h,
+          anc_x, anc_y, pv_x, pv_y,
+          sx, sy, ang_f,
+          c0, c1, c2, c3,
+          blend, shader, uniforms,
+          camera, z.to_f, 0.0, 0.0, image_override
+        )
+      else
+        tex_img = image_override || image
+        effective_shader = shader || default_sprite_shader
+        b_mode = Backend.normalize_blend_mode(blend || :alpha)
+
+        __draw_sprite_fast(
+          x.to_f, y.to_f, draw_w, draw_h,
+          anc_x, anc_y, pv_x, pv_y,
+          sx, sy, ang_f,
+          c0, c1, c2, c3,
+          b_mode, tex_img, effective_shader, uniforms,
+          camera, z.to_f, false, nil
+        )
+      end
+    end
+
+    # 内部用: Mesh 描画のパイプライン解決・描画登録共通パス
+    # @api private
+    def self.__draw_mesh_fast(x, y, mesh, draw_w, draw_h,
+                              anc_x, anc_y, pv_x, pv_y,
+                              sx, sy, ang,
+                              c0, c1, c2, c3,
+                              blend, shader, uniforms,
+                              camera, z, anim_ox = 0.0, anim_oy = 0.0, image_override = nil)
+      mesh.sync_to_gpu_if_dirty!
+      tex_img = image_override || mesh.image
+      native_mesh = mesh.native_mesh
+      return unless native_mesh && mesh.count > 0
+
+      eff_pipeline = mesh.pipeline
+      effective_shader = shader || mesh.shader || eff_pipeline.default_shader ||
+                         if eff_pipeline == Backend::Pipelines::SPRITE
+                           default_sprite_shader
+                         elsif eff_pipeline == Backend::Pipelines::TEXTURED_TRIANGLES || eff_pipeline == Backend::Pipelines::TEXTURED_TRIANGLE_STRIP
+                           textured_primitive_shader
+                         elsif eff_pipeline == Backend::Pipelines::CARD
+                           card_shader
+                         else
+                           flat_primitive_shader
+                         end
+      effective_uniforms = if mesh.uniforms && uniforms
+                             mesh.uniforms.merge(uniforms)
+                           else
+                             uniforms || mesh.uniforms
+                           end
+      b_mode = Backend.normalize_blend_mode(blend || mesh.blend || :alpha)
+
+      # カスタム頂点レイアウト (非 SPRITE パイプライン) の生 Mesh はそのまま描画
+      if eff_pipeline != Backend::Pipelines::SPRITE
+        Backend.enqueue_draw(
+          eff_pipeline,
+          nil,
+          1,
+          image: tex_img,
+          shader: effective_shader,
+          uniforms: effective_uniforms,
+          blend: b_mode,
+          z: z,
+          mesh: native_mesh
+        )
+        return
+      end
 
       __draw_sprite_fast(
-        x.to_f, y.to_f, draw_w, draw_h,
+        x, y, draw_w, draw_h,
         anc_x, anc_y, pv_x, pv_y,
-        sx, sy, angle ? angle.to_f : 0.0,
+        sx, sy, ang,
         c0, c1, c2, c3,
         b_mode, tex_img, effective_shader, effective_uniforms,
-        camera, z.to_f, is_mesh, native_mesh
+        camera, z, true, native_mesh,
+        anim_ox, anim_oy
       )
     end
 
@@ -1175,7 +1200,8 @@ module Zenoo
                                 sx, sy, ang,
                                 c0, c1, c2, c3,
                                 b_mode, tex_img, effective_shader, effective_uniforms,
-                                camera, z, is_mesh, native_mesh)
+                                camera, z, is_mesh, native_mesh,
+                                anim_ox = 0.0, anim_oy = 0.0)
       wpv_x = x + (pv_x - anc_x) * draw_w
       wpv_y = y + (pv_y - anc_y) * draw_h
 
@@ -1191,44 +1217,58 @@ module Zenoo
       end
 
       if ang == 0.0
+        sx_cz = sx * cz
+        sy_cz = sy * cz
         if is_mesh
-          m00 = sx * cz
+          m00 = sx_cz
           m01 = 0.0
           m10 = 0.0
-          m11 = sy * cz
+          m11 = sy_cz
           local_px = pv_x * draw_w
           local_py = pv_y * draw_h
         else
-          m00 = draw_w * sx * cz
+          m00 = draw_w * sx_cz
           m01 = 0.0
           m10 = 0.0
-          m11 = draw_h * sy * cz
+          m11 = draw_h * sy_cz
           local_px = pv_x
           local_py = pv_y
         end
         tx = (wpv_x * cz + cox) - m00 * local_px
         ty = (wpv_y * cz + coy) - m11 * local_py
+        if anim_ox != 0.0 || anim_oy != 0.0
+          tx += anim_ox * sx_cz
+          ty += anim_oy * sy_cz
+        end
       else
         rad = ang * (Math::PI / 180.0)
         c_rot = Math.cos(rad)
         s_rot = Math.sin(rad)
+        sx_c = sx * c_rot * cz
+        sy_s = sy * s_rot * cz
+        sx_s = sx * s_rot * cz
+        sy_c = sy * c_rot * cz
         if is_mesh
-          m00 = sx * c_rot * cz
-          m01 = -sy * s_rot * cz
-          m10 = sx * s_rot * cz
-          m11 = sy * c_rot * cz
+          m00 = sx_c
+          m01 = -sy_s
+          m10 = sx_s
+          m11 = sy_c
           local_px = pv_x * draw_w
           local_py = pv_y * draw_h
         else
-          m00 = draw_w * sx * c_rot * cz
-          m01 = -draw_h * sy * s_rot * cz
-          m10 = draw_w * sx * s_rot * cz
-          m11 = draw_h * sy * c_rot * cz
+          m00 = draw_w * sx_c
+          m01 = -draw_h * sy_s
+          m10 = draw_w * sx_s
+          m11 = draw_h * sy_c
           local_px = pv_x
           local_py = pv_y
         end
         tx = (wpv_x * cz + cox) - (m00 * local_px + m01 * local_py)
         ty = (wpv_y * cz + coy) - (m10 * local_px + m11 * local_py)
+        if anim_ox != 0.0 || anim_oy != 0.0
+          tx += anim_ox * sx_c - anim_oy * sy_s
+          ty += anim_ox * sx_s + anim_oy * sy_c
+        end
       end
 
       if c0 != 1.0 || c1 != 1.0 || c2 != 1.0 || c3 != 1.0
