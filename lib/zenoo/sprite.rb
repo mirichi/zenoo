@@ -505,8 +505,9 @@ module Zenoo
     #
     # - `v` (`Symbol`, `Array<Numeric>`): `:top_left`, `:center`, `:bottom_center` 等、または正規化座標 `[ax, ay]`
     def anchor=(v)
+      v = :center if v.nil?
       ax, ay = Collision.parse_anchor(v)
-      stored = v.is_a?(Array) ? v.dup : (v || :top_left)
+      stored = v.is_a?(Array) ? v.dup : v
       return if @anchor == stored && @anchor_x == ax && @anchor_y == ay
       @anchor = stored
       @anchor_x = ax

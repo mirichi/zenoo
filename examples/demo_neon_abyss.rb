@@ -1748,6 +1748,7 @@ def draw_final_composite_and_hud(scene_fbo, composite_shader, comp_uniforms, tim
   Window.draw(
     0, 0, scene_fbo,
     width: WIDTH, height: HEIGHT,
+    anchor: :top_left,
     shader: composite_shader,
     blend: :none,
     z: 0.0,
@@ -2341,6 +2342,7 @@ Window.loop(WIDTH, HEIGHT, "NEON ABYSS — Luminous Leviathan & 2D GI", vsync: f
       Window.draw(
         0, 0, occluder_fbo,
         width: HALF_W, height: HALF_H,
+        anchor: :top_left,
         shader: lighting_shader,
         blend: :none,
         uniforms: {
@@ -2360,6 +2362,7 @@ Window.loop(WIDTH, HEIGHT, "NEON ABYSS — Luminous Leviathan & 2D GI", vsync: f
     Window.draw(
       0, 0, white_tex,
       width: WIDTH, height: HEIGHT,
+      anchor: :top_left,
       shader: bg_shader,
       blend: :none,
       z: 0.0,
@@ -2446,6 +2449,7 @@ Window.loop(WIDTH, HEIGHT, "NEON ABYSS — Luminous Leviathan & 2D GI", vsync: f
       Window.draw(
         0, 0, scene_fbo,
         width: BLOOM_W, height: BLOOM_H,
+        anchor: :top_left,
         shader: bloom_bright_shader,
         blend: :none,
         uniforms: {
@@ -2457,22 +2461,22 @@ Window.loop(WIDTH, HEIGHT, "NEON ABYSS — Luminous Leviathan & 2D GI", vsync: f
 
     Image.render_to(bloom_h1) do
       Window.clear([0, 0, 0, 255])
-      Window.draw(0, 0, bloom_bright, width: BLOOM_W, height: BLOOM_H, shader: bloom_blur_shader, blend: :none,
+      Window.draw(0, 0, bloom_bright, width: BLOOM_W, height: BLOOM_H, anchor: :top_left, shader: bloom_blur_shader, blend: :none,
                   uniforms: { u_texel_step: [1.0 / BLOOM_W, 0.0] })
     end
     Image.render_to(bloom_v1) do
       Window.clear([0, 0, 0, 255])
-      Window.draw(0, 0, bloom_h1, width: BLOOM_W, height: BLOOM_H, shader: bloom_blur_shader, blend: :none,
+      Window.draw(0, 0, bloom_h1, width: BLOOM_W, height: BLOOM_H, anchor: :top_left, shader: bloom_blur_shader, blend: :none,
                   uniforms: { u_texel_step: [0.0, 1.0 / BLOOM_H] })
     end
     Image.render_to(bloom_h2) do
       Window.clear([0, 0, 0, 255])
-      Window.draw(0, 0, bloom_v1, width: BLOOM_W, height: BLOOM_H, shader: bloom_blur_shader, blend: :none,
+      Window.draw(0, 0, bloom_v1, width: BLOOM_W, height: BLOOM_H, anchor: :top_left, shader: bloom_blur_shader, blend: :none,
                   uniforms: { u_texel_step: [2.2 / BLOOM_W, 0.0] })
     end
     Image.render_to(bloom_v2) do
       Window.clear([0, 0, 0, 255])
-      Window.draw(0, 0, bloom_h2, width: BLOOM_W, height: BLOOM_H, shader: bloom_blur_shader, blend: :none,
+      Window.draw(0, 0, bloom_h2, width: BLOOM_W, height: BLOOM_H, anchor: :top_left, shader: bloom_blur_shader, blend: :none,
                   uniforms: { u_texel_step: [0.0, 2.2 / BLOOM_H] })
     end
   end

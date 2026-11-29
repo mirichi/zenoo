@@ -1602,12 +1602,12 @@ class Game
             @post_screen ||= Image.new(1280, 720)
             Image.render_to(@post_screen) do
               Window.clear(Color::BLACK)
-              Window.draw(0, 0, current_source, shader: @shockwave_shader)
+              Window.draw(0, 0, current_source, anchor: :top_left, shader: @shockwave_shader)
             end
             current_source = @post_screen
           else
             Window.clear(Color::BLACK)
-            Window.draw(0, 0, current_source, shader: @shockwave_shader)
+            Window.draw(0, 0, current_source, anchor: :top_left, shader: @shockwave_shader)
             current_source = nil
           end
         end
@@ -1619,7 +1619,7 @@ class Game
           @crt_shader.set_float("u_glitch", glitch_val.to_f)
 
           Window.clear(Color::BLACK)
-          Window.draw(0, 0, current_source, shader: @crt_shader)
+          Window.draw(0, 0, current_source, anchor: :top_left, shader: @crt_shader)
         end
       else
         Window.clear(Color::BLACK)

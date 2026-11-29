@@ -1022,7 +1022,7 @@ module Zenoo
     # - `image` (`Image, Mesh, nil`): 描画する画像またはメッシュ (`nil` の場合は何もしない)
     # - `width:` (`Numeric, nil`): 描画幅 (省略時は `image.width`)
     # - `height:` (`Numeric, nil`): 描画高さ (省略時は `image.height`)
-    # - `anchor:` (`Symbol, Array`): 自身のどの点を `(x, y)` に配置するか (`:top_left`, `:center`, `:bottom_center`, `[ax, ay]` 等)
+    # - `anchor:` (`Symbol, Array`): 自身のどの点を `(x, y)` に配置するか (`:center`, `:top_left`, `:bottom_center`, `[ax, ay]` 等、デフォルト: `:center`)
     # - `pivot:` (`Symbol, Array`): 拡大・回転の中心位置 (`:center`, `:top_left`, `[px, py]` 等)
     # - `color:` (`Symbol, Array, Integer, Color, nil`): 乗算カラー (ティント)
     # - `angle:` (`Numeric`): 回転角度 (度数法)
@@ -1039,7 +1039,7 @@ module Zenoo
     def self.draw(x, y, image,
                   width: nil,
                   height: nil,
-                  anchor: :top_left,
+                  anchor: :center,
                   pivot: :center,
                   color: :white,
                   angle: 0.0,

@@ -153,7 +153,7 @@ class Zenoo::Image
     result = Zenoo::Image.new(width, height)
     Zenoo::Image.render_to(result) do
       Zenoo::Window.clear([0, 0, 0, 0])
-      Zenoo::Window.draw(0, 0, self, shader: shader, uniforms: uniforms)
+      Zenoo::Window.draw(0, 0, self, anchor: :top_left, shader: shader, uniforms: uniforms)
     end
     Zenoo::Backend.flush_image(result)
     result
@@ -168,7 +168,7 @@ class Zenoo::Image
     filtered = apply_filter(shader, uniforms: uniforms)
     if sub_image?
       Zenoo::Image.render_to(self) do
-        Zenoo::Window.draw(0, 0, filtered, blend: :none, camera: false)
+        Zenoo::Window.draw(0, 0, filtered, anchor: :top_left, blend: :none, camera: false)
       end
       Zenoo::Backend.flush_image(self)
     else

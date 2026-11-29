@@ -118,7 +118,7 @@ Window.loop(1024, 640, "Zenoo 2D Mesh Deformation & 2-Stream Instancing Demo") d
     [-5.0 - sway_x * 0.6,  115.0 - sway_y],     # 左下
     alphas: [217, 217, 255, 255]
   )
-  Window.draw(480, 125, corner_mesh)
+  Window.draw(480, 125, corner_mesh, anchor: :top_left)
 
   # ----------------------------------------------------
   # ③ リボン・軌跡変形 (set_ribbon)
