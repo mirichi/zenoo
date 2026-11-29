@@ -1034,7 +1034,7 @@ module Zenoo
     # - `shader:` (`Shader, nil`): カスタムシェーダー
     # - `uniforms:` (`Hash, nil`): シェーダーに渡す Uniform 変数ハッシュ
     # - `image_override:` (`Image, nil`): テクスチャの上書き指定
-    # - `camera:` (`Boolean, Camera`): カメラ適用の有無、または使用する Camera インスタンス
+    # - `camera:` (`Boolean`): カメラ適用有無 (デフォルト: `true`)
     # - `z:` (`Numeric`): Zオーダー (描画順)
     def self.draw(x, y, image,
                   width: nil,
@@ -1145,13 +1145,7 @@ module Zenoo
       wpv_x = x + (pv_x - anc_x) * draw_w
       wpv_y = y + (pv_y - anc_y) * draw_h
 
-      cam = if camera.is_a?(Camera)
-              camera
-            elsif camera
-              @active_camera
-            else
-              nil
-            end
+      cam = camera ? @active_camera : nil
       if cam
         cz, cam_ox, cam_oy = cam.view
         cox = cam_ox + @offset_x

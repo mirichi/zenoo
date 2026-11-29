@@ -158,7 +158,7 @@ module Zenoo
     # - `blend:` (`Symbol`): ブレンドモード（`:alpha`, `:add`, `:multiply`, `:none`, `:premultiplied` 等、デフォルト: `:alpha`）
     # - `shader:` (`Shader`, `nil`): カスタムシェーダー
     # - `uniforms:` (`Hash`, `nil`): シェーダーへ渡す uniform 変数ハッシュ
-    # - `camera:` (`Boolean`, `Camera`): カメラ変換を適用するか（デフォルト: `true`）
+    # - `camera:` (`Boolean`): カメラ変換を適用するか（デフォルト: `true`）
     # - `parent:` (`Sprite`, `nil`): 親スプライト（指定時は親の座標・回転・拡大率に追従する階層スプライトになります）
     def initialize(x = 0.0, y = 0.0, image = nil, width: nil, height: nil, anchor: :center, pivot: :center, z: 0.0, blend: :alpha, shader: nil, uniforms: nil, camera: true, parent: nil)
       @x = x.to_f

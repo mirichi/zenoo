@@ -428,13 +428,7 @@ module Zenoo
       shift_y = cur_tl_y - @bind_tl_y
 
       # カメラ変換の取得
-      cam = if @camera.is_a?(Camera)
-              @camera
-            elsif @camera
-              Window.active_camera
-            else
-              nil
-            end
+      cam = @camera ? Window.active_camera : nil
       if cam
         cz, cam_ox, cam_oy = cam.view
         view_vec = [cam_ox + Window.__offset_x + shift_x * cz, cam_oy + Window.__offset_y + shift_y * cz, cz, 0.0]

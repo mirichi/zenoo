@@ -317,7 +317,7 @@ module Zenoo
       # - `x:` (`Numeric`, `nil`): 描画原点 X 座標の上書き（省略時は `tilemap.x`）
       # - `y:` (`Numeric`, `nil`): 描画原点 Y 座標の上書き（省略時は `tilemap.y`）
       # - `z:` (`Numeric`, `nil`): 基準 Z オーダーの上書き（省略時は `tilemap.z + layer.z`）
-      # - `camera:` (`Boolean`, `Camera`, `nil`): カメラ適用の有無または特定 `Camera`（省略時は `tilemap.camera`）
+      # - `camera:` (`Boolean`, `nil`): カメラ適用の有無（省略時は `tilemap.camera`）
       def draw(x: nil, y: nil, z: nil, camera: nil)
         return unless @visible
         tw_base = @tilemap.tile_width.to_f
@@ -349,11 +349,7 @@ module Zenoo
         cur_target = Backend.current_target
         win_w = cur_target ? cur_target.width.to_f : Window.width.to_f
         win_h = cur_target ? cur_target.height.to_f : Window.height.to_f
-        cam = if draw_camera.is_a?(Camera)
-                draw_camera
-              elsif draw_camera && Window.camera_enabled?
-                Window.camera
-              end
+        cam = draw_camera ? Window.active_camera : nil
         if cam
           _left, top, _right, bottom = cam.visible_rect(win_w, win_h)
         else
@@ -831,7 +827,7 @@ module Zenoo
     # - `solid:` (`Boolean`): レイヤー全体を通行不可として扱うか（デフォルト: `false`）
     # - `scale_x:` (`Numeric`): 横拡大倍率（デフォルト: 1.0）
     # - `scale_y:` (`Numeric`): 縦拡大倍率（デフォルト: 1.0）
-    # - `camera:` (`Boolean`, `Camera`): カメラ追従有無（デフォルト: `true`）
+    # - `camera:` (`Boolean`): カメラ追従有無（デフォルト: `true`）
     # - `alpha:` (`Integer`): 不透明度（`0 〜 255`、デフォルト: 255）
     # - `color:` (`Color`, `Symbol`, `Array<Integer>`): 乗算カラー（デフォルト: `:white`）
     # - 戻り値: `Tilemap`
@@ -880,7 +876,7 @@ module Zenoo
     # - `z:` (`Float`): マップ基準深度 Z（デフォルト: 0.0）
     # - `scale_x:` (`Float`): 水平拡大率（デフォルト: 1.0）
     # - `scale_y:` (`Float`): 垂直拡大率（デフォルト: 1.0）
-    # - `camera:` (`Boolean`, `Camera`): カメラ変換の追従有無（デフォルト: `true`）
+    # - `camera:` (`Boolean`): カメラ変換の追従有無（デフォルト: `true`）
     # - `alpha:` (`Integer`): 不透明度（`0 〜 255`、デフォルト: 255）
     # - `color:` (`Color`, `Symbol`, `Array<Integer>`): 乗算カラー（デフォルト: `:white`）
     def initialize(tiles,
@@ -1505,7 +1501,7 @@ module Zenoo
     # - `x:` (`Numeric`, `nil`): 描画原点 X 座標の上書き（省略時は `self.x`）
     # - `y:` (`Numeric`, `nil`): 描画原点 Y 座標の上書き（省略時は `self.y`）
     # - `z:` (`Numeric`, `nil`): 基準 Z オーダーの上書き（省略時は `self.z + layer.z`）
-    # - `camera:` (`Boolean`, `Camera`, `nil`): カメラ適用の有無または特定 `Camera`（省略時は `self.camera`）
+    # - `camera:` (`Boolean`, `nil`): カメラ適用の有無（省略時は `self.camera`）
     def draw(x: nil, y: nil, z: nil, camera: nil)
       i = 0
       len = @layers.size

@@ -1044,7 +1044,7 @@ module Zenoo
     # - `shader:` (`Shader`, `nil`): シェーダーの上書き
     # - `image:` (`Image`, `nil`): テクスチャ画像の上書き
     # - `uniforms:` (`Hash`, `nil`): シェーダーユニフォーム
-    # - `camera:` (`Boolean`, `Camera`): カメラ追従有無
+    # - `camera:` (`Boolean`): カメラ追従有無
     # - `z:` (`Float`): 描画深度 Z
     def draw(x = nil, y = nil,
              anchor: :top_left,
