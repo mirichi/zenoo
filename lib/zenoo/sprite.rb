@@ -155,7 +155,7 @@ module Zenoo
     # - `anchor:` (`Symbol`, `Array<Numeric>`): 自分自身のどの点を `(x, y)` に配置するか（`:top_left`, `:center`, `:bottom_center` 等、デフォルト: `:center`）
     # - `pivot:` (`Symbol`, `Array<Numeric>`): 回転・拡大縮小の中心点（`:center`, `:bottom_center` 等、デフォルト: `:center`）
     # - `z:` (`Numeric`): 描画 Z オーダー（大きいほど手前、デフォルト: 0.0）
-    # - `blend:` (`Symbol`): ブレンドモード（`:alpha`, `:add`, `:multiply`, `:none` 等、デフォルト: `:alpha`）
+    # - `blend:` (`Symbol`): ブレンドモード（`:alpha`, `:add`, `:multiply`, `:none`, `:premultiplied` 等、デフォルト: `:alpha`）
     # - `shader:` (`Shader`, `nil`): カスタムシェーダー
     # - `uniforms:` (`Hash`, `nil`): シェーダーへ渡す uniform 変数ハッシュ
     # - `camera:` (`Boolean`, `Camera`): カメラ変換を適用するか（デフォルト: `true`）
@@ -534,7 +534,7 @@ module Zenoo
 
     # 描画ブレンドモードを設定します。
     #
-    # - `v` (`Symbol`, `Integer`, `nil`): ブレンドモード (`:alpha`, `:add`, `:multiply`, `:none` 等)
+    # - `v` (`Symbol`, `Integer`, `nil`): ブレンドモード (`:alpha`, `:add`, `:multiply`, `:none`, `:premultiplied` 等)
     def blend=(v)
       @blend = v
       __sync_blend_cache(v)

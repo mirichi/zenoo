@@ -8,7 +8,7 @@ module Zenoo
       layout (location = 3) in vec4 in_param1;       // border_color (r, g, b, a)
       layout (location = 4) in vec4 in_param2;       // shadow_color (r, g, b, a)
       layout (location = 5) in vec4 in_uv;          // uv (u, v, w, h)
-      layout (location = 6) in vec4 in_transform;   // rot_rad, pivot_x, pivot_y, unused
+      layout (location = 6) in vec4 in_transform;   // rot_rad, pivot_x, pivot_y, premul
       uniform vec2 u_resolution;
       uniform float u_flip_y;
       out vec2 v_local_pos;
@@ -21,6 +21,7 @@ module Zenoo
       out float v_shadow_blur;
       flat out int v_mode;
       out vec2 v_uv;
+      out float v_premul;
 
       void main() {
           vec2 in_unit_pos = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1));
@@ -67,6 +68,7 @@ module Zenoo
           // パディング領域を除外し、図形本体 (0..w, 0..h) に正確に UV をマッピング
           vec2 uv_ratio = local_corner / vec2(max(w, 0.0001), max(h, 0.0001));
           v_uv = in_uv.xy + uv_ratio * in_uv.zw;
+          v_premul = in_transform.w;
       }
     GLSL
 
@@ -83,6 +85,7 @@ module Zenoo
       in float v_shadow_blur;
       flat in int v_mode;
       in vec2 v_uv;
+      in float v_premul;
       uniform sampler2D u_texture;
 
       // SDF 角丸ボックス距離関数
@@ -126,6 +129,25 @@ module Zenoo
           float eff_fw = min(fw, max(min_half * 0.8, 0.5));
           float body_alpha = 1.0 - smoothstep(-eff_fw, eff_fw, dist);
 
+          if (v_premul > 0.5 && (v_mode == 1 || v_mode == 3)) {
+              vec4 tex_base = texture(u_texture, v_uv) * vec4(v_color.rgb * v_color.a, v_color.a);
+              vec4 pm_shape = tex_base;
+              if (v_border_width > 0.0) {
+                  float border_dist = dist + v_border_width;
+                  float border_alpha = 1.0 - smoothstep(-eff_fw, eff_fw, border_dist);
+                  vec4 pm_border = vec4(v_border_color.rgb * v_border_color.a, v_border_color.a);
+                  pm_shape = mix(pm_border, tex_base, border_alpha);
+              }
+              pm_shape *= body_alpha;
+              if (shadow_alpha > 0.0) {
+                  vec4 pm_shadow = vec4(v_shadow_color.rgb * shadow_alpha, shadow_alpha);
+                  fragColor = pm_shape + pm_shadow * (1.0 - pm_shape.a);
+              } else {
+                  fragColor = pm_shape;
+              }
+              return;
+          }
+
           vec4 base_color = (v_mode == 1 || v_mode == 3) ? texture(u_texture, v_uv) * v_color : v_color;
 
           // 3. ボーダー合成
@@ -147,6 +169,9 @@ module Zenoo
               fragColor = vec4(out_rgb, out_a);
           } else {
               fragColor = final_shape;
+          }
+          if (v_premul > 0.5) {
+              fragColor.rgb *= fragColor.a;
           }
       }
     GLSL

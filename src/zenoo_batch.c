@@ -1061,6 +1061,10 @@ void zen_batch_sort_screen_queue(void) {
 /* ==========================================
  * Enqueue API (Generic & Zero-Pack Hotpaths)
  * ========================================== */
+static inline int blend_uses_premultiplied_rgb(int blend) {
+    return blend == ZEN_BLEND_PREMULTIPLIED || blend == ZEN_BLEND_MULTIPLY;
+}
+
 void zen_batch_enqueue_draw(
     int pipeline_id,
     const void* data, int data_bytes,
@@ -1101,6 +1105,10 @@ void zen_batch_enqueue_flat_rect(
     float* v = NULL;
     uint32_t off = alloc_vertex_bytes(bytes, &v);
     if (off == UINT32_MAX || !v) return;
+
+    if (blend_uses_premultiplied_rgb(blend)) {
+        r *= a; g *= a; b *= a;
+    }
 
     v[0]=x1; v[1]=y1; v[2]=r;  v[3]=g;  v[4]=b;  v[5]=a;
     v[6]=x1; v[7]=y2; v[8]=r;  v[9]=g;  v[10]=b; v[11]=a;
@@ -1154,7 +1162,8 @@ void zen_batch_enqueue_sdf_card(
     v[12]=s_card_rgba[4]; v[13]=s_card_rgba[5]; v[14]=s_card_rgba[6]; v[15]=s_card_rgba[7];
     v[16]=s_card_rgba[8]; v[17]=s_card_rgba[9]; v[18]=s_card_rgba[10]; v[19]=s_card_rgba[11];
     v[20]=s_card_params[4]; v[21]=s_card_params[5]; v[22]=s_card_params[6]; v[23]=s_card_params[7];
-    v[24]=s_card_params[8]; v[25]=s_card_params[9]; v[26]=s_card_params[10]; v[27]=0.0f;
+    v[24]=s_card_params[8]; v[25]=s_card_params[9]; v[26]=s_card_params[10];
+    v[27]=blend_uses_premultiplied_rgb(blend) ? 1.0f : 0.0f;
 
     ZenDrawCmd* cmd = push_cmd_slot(active_queue(), z);
     if (!cmd) return;
@@ -1191,7 +1200,12 @@ void zen_batch_enqueue_sprite(
     v[0]=m00; v[1]=m01; v[2]=m10; v[3]=m11;
     v[4]=tx;  v[5]=ty;  v[6]=0.0f; v[7]=0.0f;
     if (s_sprite_color_staged) {
-        v[8]=s_sprite_color[0]; v[9]=s_sprite_color[1]; v[10]=s_sprite_color[2]; v[11]=s_sprite_color[3];
+        if (blend_uses_premultiplied_rgb(blend)) {
+            float a = s_sprite_color[3];
+            v[8]=s_sprite_color[0]*a; v[9]=s_sprite_color[1]*a; v[10]=s_sprite_color[2]*a; v[11]=a;
+        } else {
+            v[8]=s_sprite_color[0]; v[9]=s_sprite_color[1]; v[10]=s_sprite_color[2]; v[11]=s_sprite_color[3];
+        }
         s_sprite_color_staged = 0;
     } else {
         v[8]=1.0f; v[9]=1.0f; v[10]=1.0f; v[11]=1.0f;
@@ -1230,6 +1244,10 @@ void zen_batch_enqueue_triangle_flat(
     uint32_t off = alloc_vertex_bytes(bytes, &v);
     if (off == UINT32_MAX || !v) return;
 
+    if (blend_uses_premultiplied_rgb(blend)) {
+        r *= a; g *= a; b *= a;
+    }
+
     v[0]=x1;  v[1]=y1;  v[2]=r;  v[3]=g;  v[4]=b;  v[5]=a;
     v[6]=x2;  v[7]=y2;  v[8]=r;  v[9]=g;  v[10]=b; v[11]=a;
     v[12]=x3; v[13]=y3; v[14]=r; v[15]=g; v[16]=b; v[17]=a;
@@ -1263,9 +1281,18 @@ void zen_batch_enqueue_triangle_grad(
     uint32_t off = alloc_vertex_bytes(bytes, &v);
     if (off == UINT32_MAX || !v) return;
 
-    v[0]=x1;  v[1]=y1;  v[2]=s_tri_rgba[0];  v[3]=s_tri_rgba[1];  v[4]=s_tri_rgba[2];   v[5]=s_tri_rgba[3];
-    v[6]=x2;  v[7]=y2;  v[8]=s_tri_rgba[4];  v[9]=s_tri_rgba[5];  v[10]=s_tri_rgba[6];  v[11]=s_tri_rgba[7];
-    v[12]=x3; v[13]=y3; v[14]=s_tri_rgba[8]; v[15]=s_tri_rgba[9]; v[16]=s_tri_rgba[10]; v[17]=s_tri_rgba[11];
+    float r1 = s_tri_rgba[0], g1 = s_tri_rgba[1], b1 = s_tri_rgba[2],  a1 = s_tri_rgba[3];
+    float r2 = s_tri_rgba[4], g2 = s_tri_rgba[5], b2 = s_tri_rgba[6],  a2 = s_tri_rgba[7];
+    float r3 = s_tri_rgba[8], g3 = s_tri_rgba[9], b3 = s_tri_rgba[10], a3 = s_tri_rgba[11];
+    if (blend_uses_premultiplied_rgb(blend)) {
+        r1 *= a1; g1 *= a1; b1 *= a1;
+        r2 *= a2; g2 *= a2; b2 *= a2;
+        r3 *= a3; g3 *= a3; b3 *= a3;
+    }
+
+    v[0]=x1;  v[1]=y1;  v[2]=r1;  v[3]=g1;  v[4]=b1;  v[5]=a1;
+    v[6]=x2;  v[7]=y2;  v[8]=r2;  v[9]=g2;  v[10]=b2; v[11]=a2;
+    v[12]=x3; v[13]=y3; v[14]=r3; v[15]=g3; v[16]=b3; v[17]=a3;
 
     ZenDrawCmd* cmd = push_cmd_slot(active_queue(), z);
     if (!cmd) return;
@@ -1422,6 +1449,11 @@ void zen_batch_commit_text(ZenImage* atlas_image, ZenShader* shader, int blend, 
     uint32_t off = alloc_vertex_bytes(bytes, &dst);
     if (off == UINT32_MAX || !dst) return;
     memcpy(dst, s_text_floats, bytes);
+    if (blend_uses_premultiplied_rgb(blend)) {
+        for (int i = 0; i < cnt; i++) {
+            dst[(size_t)i * 28u + 23u] = 1.0f;
+        }
+    }
 
     ZenDrawCmd* cmd = push_cmd_slot(active_queue(), z);
     if (!cmd) return;

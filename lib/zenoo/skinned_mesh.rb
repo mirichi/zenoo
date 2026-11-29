@@ -445,7 +445,13 @@ module Zenoo
       # 乗算カラーとアルファ
       c_col = Backend.normalize_color(@color || :white)
       af = (@alpha ? @alpha.to_f / 255.0 : 1.0).clamp(0.0, 1.0)
-      tint_vec = [c_col[0].to_f, c_col[1].to_f, c_col[2].to_f, c_col[3].to_f * af]
+      eff_blend_id = Backend.normalize_blend_mode(eff_blend)
+      tint_a = c_col[3].to_f * af
+      if eff_blend_id == BlendMode::PREMULTIPLIED || eff_blend_id == BlendMode::MULTIPLY
+        tint_vec = [c_col[0].to_f * tint_a, c_col[1].to_f * tint_a, c_col[2].to_f * tint_a, tint_a]
+      else
+        tint_vec = [c_col[0].to_f, c_col[1].to_f, c_col[2].to_f, tint_a]
+      end
 
       w_uv = @weight_map ? @weight_map.uv : [0.0, 0.0, 1.0, 1.0]
       bone_count = @active_bone_count || [@bones.length, MAX_BONES].min

@@ -255,6 +255,7 @@ module Zenoo
       flat in float v_shape;
 
       uniform sampler2D u_texture;
+      uniform vec4 u_sim;     // w: premul_rgb (1.0 when :premultiplied or :multiply)
       uniform vec4 u_fade_uv; // z: has_tex
       uniform vec4 u_turb;    // w: ring_thickness
 
@@ -262,7 +263,8 @@ module Zenoo
 
       void main() {
           if (u_fade_uv.z > 0.5) {
-              fragColor = v_color * texture(u_texture, v_uv);
+              vec4 t_col = (u_sim.w > 0.5) ? vec4(v_color.rgb * v_color.a, v_color.a) : v_color;
+              fragColor = t_col * texture(u_texture, v_uv);
               return;
           }
 
@@ -346,7 +348,8 @@ module Zenoo
           }
 
           vec3 final_rgb = mix(v_color.rgb, vec3(1.0), core_glow);
-          fragColor = vec4(final_rgb, v_color.a * alpha);
+          float out_a = v_color.a * alpha;
+          fragColor = (u_sim.w > 0.5) ? vec4(final_rgb * out_a, out_a) : vec4(final_rgb, out_a);
       }
     GLSL
 
@@ -747,7 +750,8 @@ module Zenoo
 
       shape_id = SHAPES[@shape] || @shape.to_i
       curve_id = SIZE_CURVES[@size_curve] || @size_curve.to_i
-      is_add   = (@blend == :add) ? 1.0 : 0.0
+      b_mode = Backend.normalize_blend_mode(@blend)
+      premul_flag = (b_mode == BlendMode::PREMULTIPLIED || b_mode == BlendMode::MULTIPLY) ? 1.0 : 0.0
       loc_flag = @local_space ? 1.0 : 0.0
 
       has_tex = @image ? 1.0 : 0.0
@@ -763,7 +767,7 @@ module Zenoo
 
       uniforms = {
         u_view:        [zoom, ox, oy, loc_flag],
-        u_sim:         [@time, @loop_mode ? 1.0 : 0.0, shape_id.to_f, is_add],
+        u_sim:         [@time, @loop_mode ? 1.0 : 0.0, shape_id.to_f, premul_flag],
         u_emitter:     [off_x, off_y, @align_to_velocity ? 1.0 : 0.0, @stretch.to_f],
         u_forces:      [@gravity_x.to_f, @gravity_y.to_f, @drag.to_f, @radial_accel.to_f],
         u_turb:        [@tangential_accel.to_f, @wobble_amp.to_f, @wobble_freq.to_f, @ring_thickness.to_f],

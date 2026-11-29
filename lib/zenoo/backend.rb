@@ -3,10 +3,11 @@
 module Zenoo
   # 描画時のカラー合成モード定数（C バックエンドに渡される整数値）
   module BlendMode
-    ALPHA    = 0 # 通常アルファブレンド（SrcAlpha, OneMinusSrcAlpha）
-    ADD      = 1 # 加算ブレンド（発光・エフェクト向け）
-    MULTIPLY = 2 # 乗算ブレンド（影・減算表現向け）
-    NONE     = 3 # ブレンド無効（アルファを含めそのまま上書き）
+    ALPHA         = 0 # 通常アルファブレンド（SrcAlpha, OneMinusSrcAlpha）
+    ADD           = 1 # 加算ブレンド（発光・エフェクト向け）
+    MULTIPLY      = 2 # 乗算ブレンド（影・減算表現向け）
+    NONE          = 3 # ブレンド無効（アルファを含めそのまま上書き）
+    PREMULTIPLIED = 4 # 乗算済みアルファブレンド（Image.render_to 出力の再描画向け）
   end
 
   # Zenoo 内部パイプライン・レンダリングバックエンド (C 実装 `src/zenoo_batch.c` ラッパー)
@@ -112,15 +113,16 @@ module Zenoo
     # ブレンドモード
     # ----------------------------------------------------
     BLEND_MAP = {
-      alpha:    Zenoo::BlendMode::ALPHA,
-      add:      Zenoo::BlendMode::ADD,
-      multiply: Zenoo::BlendMode::MULTIPLY,
-      none:     Zenoo::BlendMode::NONE
+      alpha:         Zenoo::BlendMode::ALPHA,
+      add:           Zenoo::BlendMode::ADD,
+      multiply:      Zenoo::BlendMode::MULTIPLY,
+      none:          Zenoo::BlendMode::NONE,
+      premultiplied: Zenoo::BlendMode::PREMULTIPLIED
     }.freeze
 
     # シンボルまたは整数のブレンド指定を `Zenoo::BlendMode` の整数定数へ正規化する
     #
-    # - `mode` (`Symbol | Integer | nil`): `:alpha`, `:add`, `:multiply`, `:none`、または整数値（`nil` は `:alpha`）
+    # - `mode` (`Symbol | Integer | nil`): `:alpha`, `:add`, `:multiply`, `:none`, `:premultiplied`、または整数値（`nil` は `:alpha`）
     # - 戻り値: `Integer`
     def self.normalize_blend_mode(mode)
       return Zenoo::BlendMode::ALPHA if mode.nil?

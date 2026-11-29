@@ -9,7 +9,7 @@ module Zenoo
       layout (location = 2) in vec4 in_param0;       // outline_width, shadow_blur, shadow_dx, shadow_dy
       layout (location = 3) in vec4 in_param1;       // outline_color (r, g, b, a)
       layout (location = 4) in vec4 in_param2;       // shadow_color (r, g, b, a)
-      layout (location = 5) in vec4 in_param3;       // weight, is_bitmap, raw_weight, unused
+      layout (location = 5) in vec4 in_param3;       // weight, is_bitmap, raw_weight, premul
       layout (location = 6) in vec4 in_uv;
       uniform vec2 u_resolution;
       uniform float u_flip_y;
@@ -77,6 +77,7 @@ module Zenoo
               float a_corrected = pow(clamp(a, 0.0, 1.0), 1.0 / gamma);
               vec4 col = vec4(v_color.rgb, v_color.a * a_corrected);
               if (col.a < 0.001) discard;
+              if (v_param3.w > 0.5) { col.rgb *= col.a; }
               fragColor = col;
               return;
           }
@@ -148,6 +149,7 @@ module Zenoo
           }
 
           vec3 final_rgb = (shape.rgb * shape.a + shadow_color.rgb * shadow_alpha * (1.0 - shape.a)) / final_a;
+          if (v_param3.w > 0.5) { final_rgb *= final_a; }
           fragColor = vec4(final_rgb, final_a);
       }
     GLSL

@@ -324,6 +324,10 @@ void zen_set_blend_mode(int mode) {
         case ZEN_BLEND_NONE:
             glDisable(GL_BLEND);
             break;
+        case ZEN_BLEND_PREMULTIPLIED:
+            glEnable(GL_BLEND);
+            glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+            break;
         case ZEN_BLEND_ALPHA:
         default:
             glEnable(GL_BLEND);

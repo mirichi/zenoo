@@ -822,7 +822,7 @@ module Zenoo
     # - `angle:` (`Numeric`): 回転角度 (度数法)
     # - `pivot:` (`Symbol, Array, nil`): 回転中心 (`:center`, `:top_left`, `[px, py]` 等)
     # - `image:` (`Image, nil`): 矩形内に貼る画像
-    # - `blend:` (`Symbol`): ブレンドモード (`:alpha`, `:add`, `:multiply`, `:none` 等)
+    # - `blend:` (`Symbol`): ブレンドモード (`:alpha`, `:add`, `:multiply`, `:none`, `:premultiplied` 等)
     # - `camera:` (`Boolean`): カメラの座標変換を適用するか
     # - `z:` (`Numeric`): Zオーダー (描画順、大きいほど手前)
     def self.draw_rect(x, y, w, h,
@@ -950,7 +950,7 @@ module Zenoo
     # - `shadow_color:` (`Symbol, Array, Integer, Color, nil`): 影の色
     # - `angle:` (`Numeric`): 回転角度 (度数法)
     # - `image:` (`Image, nil`): 円・楕円内に貼る画像
-    # - `blend:` (`Symbol`): ブレンドモード (`:alpha`, `:add`, `:multiply`, `:none` 等)
+    # - `blend:` (`Symbol`): ブレンドモード (`:alpha`, `:add`, `:multiply`, `:none`, `:premultiplied` 等)
     # - `camera:` (`Boolean`): カメラ適用有無 (デフォルト: `true`)
     # - `z:` (`Numeric`): Zオーダー (デフォルト: `0.0`)
     def self.draw_circle(x, y, r, ry = nil,
@@ -1031,7 +1031,7 @@ module Zenoo
     # - `scale_x:` (`Numeric`): X軸の拡大率 (マイナス値で左右反転)
     # - `scale_y:` (`Numeric`): Y軸の拡大率 (マイナス値で上下反転)
     # - `alpha:` (`Numeric`): 不透明度 (0〜255)
-    # - `blend:` (`Symbol, nil`): ブレンドモード (`:alpha`, `:add`, `:multiply`, `:none` 等)
+    # - `blend:` (`Symbol, nil`): ブレンドモード (`:alpha`, `:add`, `:multiply`, `:none`, `:premultiplied` 等)
     # - `shader:` (`Shader, nil`): カスタムシェーダー
     # - `uniforms:` (`Hash, nil`): シェーダーに渡す Uniform 変数ハッシュ
     # - `image_override:` (`Image, nil`): テクスチャの上書き指定
