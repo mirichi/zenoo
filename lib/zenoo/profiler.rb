@@ -241,3 +241,16 @@ module Zenoo
     end
   end
 end
+
+Profiler = Zenoo::Profiler
+
+Zenoo::Window.__register_profiler_hooks(
+  -> {
+    if Zenoo::Profiler.enabled
+      Zenoo::Profiler.measure(:draw) { Zenoo::Window.__flush_frame_draw }
+    else
+      Zenoo::Window.__flush_frame_draw
+    end
+  },
+  -> { Zenoo::Profiler.end_frame }
+)

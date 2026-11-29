@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative '../lib/zenoo'
+require 'zenoo/scene'
 
 # ====================================================================
 # Zenoo::Scene デモ - マウス GUI 操作で試せるシーン管理サンプル

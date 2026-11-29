@@ -1367,3 +1367,6 @@ module Zenoo
     end
   end
 end
+
+ParticleEmitter = Zenoo::ParticleEmitter
+ParticleSystem  = Zenoo::ParticleSystem

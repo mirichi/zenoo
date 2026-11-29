@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 require_relative "../lib/zenoo"
+require "zenoo/bone"
+require "zenoo/skinned_mesh"
 
 # ====================================================================
 # Zenoo 2D SkinnedMesh & Bone デモ

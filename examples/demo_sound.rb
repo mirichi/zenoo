@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative '../lib/zenoo'
+require 'zenoo/ui'
 
 # サウンドリソースの検索 (ルート、build/、Wasm 等どのディレクトリから実行されても検出可能にする)
 def find_asset_file(rel_path)

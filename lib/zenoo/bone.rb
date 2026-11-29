@@ -559,3 +559,5 @@ module Zenoo
     end
   end
 end
+
+Bone = Zenoo::Bone

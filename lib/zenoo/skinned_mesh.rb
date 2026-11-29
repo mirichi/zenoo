@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative 'bone'
+
 module Zenoo
   # ====================================================================
   # 2D スキニングメッシュ (SkinnedMesh)
@@ -561,3 +563,5 @@ module Zenoo
     end
   end
 end
+
+SkinnedMesh = Zenoo::SkinnedMesh

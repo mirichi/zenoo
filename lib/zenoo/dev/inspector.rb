@@ -146,6 +146,7 @@ module Zenoo
         def ensure_ui
           return if @stage
 
+          require 'zenoo/ui'
           @stage = UI::Stage.new(theme: UI::Theme.new(:compact, padding: 6.0, gap: 4.0, font_size: 13))
           @win = @stage.window("Inspector (F12)", 20.0, 20.0, width: 360.0, height: 540.0,
                                resizable: true, min_width: 280.0, min_height: 300.0)

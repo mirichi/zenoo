@@ -690,7 +690,7 @@ module Zenoo
       end
 
       @work_touches.clear
-      if @mouse_input && !UI.mouse_captured?
+      if @mouse_input && !Window.__ui_mouse_captured?
         if @mouse_touch && (@mouse_touch.released? || @mouse_touch.cancelled?)
           @mouse_touch = nil
         end
@@ -787,3 +787,5 @@ module Zenoo
     end
   end
 end
+
+VirtualPad = Zenoo::VirtualPad

@@ -27,8 +27,45 @@ module Zenoo
     @paused = false
     @pause_handlers = []
     @resume_handlers = []
+    @ui_begin_hook = nil
+    @ui_end_hook = nil
+    @ui_mouse_captured_hook = nil
+    @profiler_draw_hook = nil
+    @profiler_end_frame_hook = nil
 
     class << self
+      # 内部用: 拡張モジュール (`zenoo/ui`) からのフレーム前後フック登録
+      def __register_ui_hooks(begin_hook, end_hook, mouse_captured_hook)
+        @ui_begin_hook = begin_hook
+        @ui_end_hook = end_hook
+        @ui_mouse_captured_hook = mouse_captured_hook
+      end
+
+      # 内部用: 拡張モジュール (`zenoo/profiler`) からのフレーム計測フック登録
+      def __register_profiler_hooks(draw_hook, end_frame_hook)
+        @profiler_draw_hook = draw_hook
+        @profiler_end_frame_hook = end_frame_hook
+      end
+
+      def __run_ui_begin_frame
+        @ui_begin_hook.call if @ui_begin_hook
+      end
+
+      def __run_ui_end_frame
+        @ui_end_hook.call if @ui_end_hook
+      end
+
+      def __ui_mouse_captured?
+        @ui_mouse_captured_hook ? @ui_mouse_captured_hook.call : false
+      end
+
+      def __flush_frame_draw
+        Backend.flush_screen
+        Backend.clear_clips
+        @offset_x = 0.0
+        @offset_y = 0.0
+        Native::Renderer.reset_scissor
+      end
       # Web (Wasm) 環境等でブラウザタブが非表示になった際に、ゲームループと音声を自動一時停止するかどうかを設定します（デフォルト: `true`）。
       #
       # - `val` (`Boolean`): `true` で自動ポーズ有効、`false` で無効
@@ -217,29 +254,19 @@ module Zenoo
 
       Audio.update(delta_time)
       Input.__begin_frame
-      UI.begin_frame
+      __run_ui_begin_frame
       Input.__update_virtual_pad
       @main_loop_block.call if @main_loop_block
       Input.__draw_virtual_pad
-      UI.end_frame
+      __run_ui_end_frame
       Input.__update_step
     end
 
     def self.__draw_step
-      if Profiler.enabled
-        Profiler.measure(:draw) do
-          Backend.flush_screen
-          Backend.clear_clips
-          @offset_x = 0.0
-          @offset_y = 0.0
-          Native::Renderer.reset_scissor
-        end
+      if @profiler_draw_hook
+        @profiler_draw_hook.call
       else
-        Backend.flush_screen
-        Backend.clear_clips
-        @offset_x = 0.0
-        @offset_y = 0.0
-        Native::Renderer.reset_scissor
+        __flush_frame_draw
       end
     end
 
@@ -250,7 +277,7 @@ module Zenoo
       Native::Image.reset_render_target
       __update_step
       __draw_step
-      Profiler.end_frame
+      @profiler_end_frame_hook.call if @profiler_end_frame_hook
       Backend.current_target = nil
       Native::Image.reset_render_target
     end

@@ -13,6 +13,10 @@ else
   end
 end
 
+if RUBY_ENGINE != "spinel"
+  $LOAD_PATH.unshift(__dir__) unless $LOAD_PATH.include?(__dir__)
+end
+
 require_relative 'zenoo/native'
 
 # ==========================================
@@ -27,7 +31,6 @@ require_relative 'zenoo/shaders/sdf_font_shader'
 require_relative 'zenoo/shader'
 require_relative 'zenoo/image'
 require_relative 'zenoo/input'
-require_relative 'zenoo/virtual_pad'
 require_relative 'zenoo/browser'
 require_relative 'zenoo/window'
 require_relative 'zenoo/canvas'
@@ -37,49 +40,36 @@ require_relative 'zenoo/easing'
 require_relative 'zenoo/tween'
 require_relative 'zenoo/collision'
 require_relative 'zenoo/sprite'
-require_relative 'zenoo/ui'
 require_relative 'zenoo/tilemap'
 require_relative 'zenoo/physics'
 require_relative 'zenoo/camera'
 require_relative 'zenoo/mesh'
-require_relative 'zenoo/bone'
-require_relative 'zenoo/skinned_mesh'
-require_relative 'zenoo/particle'
-require_relative 'zenoo/profiler'
-require_relative 'zenoo/scene'
 
-# トップレベルへの便利エイリアス (DXRubyスタイル)
-Window        = Zenoo::Window
-Browser       = Zenoo::Browser
-Canvas        = Zenoo::Canvas
-Input         = Zenoo::Input
-VirtualPad    = Zenoo::VirtualPad
-Image         = Zenoo::Image
-Mesh          = Zenoo::Mesh
+# トップレベルへの便利エイリアス (DXRubyスタイル・コア分のみ)
+# ※ 拡張クラス (UI, Bone, SkinnedMesh, ParticleEmitter, ParticleSystem, VirtualPad, Scene, GameScene, Profiler) は
+#   各 `zenoo/<module>` を require した際にトップレベルへ定義されます。
+Window         = Zenoo::Window
+Browser        = Zenoo::Browser
+Canvas         = Zenoo::Canvas
+Input          = Zenoo::Input
+Image          = Zenoo::Image
+Mesh           = Zenoo::Mesh
 InstanceBuffer = Zenoo::InstanceBuffer
-Bone          = Zenoo::Bone
-SkinnedMesh   = Zenoo::SkinnedMesh
-ParticleEmitter = Zenoo::ParticleEmitter
-ParticleSystem  = Zenoo::ParticleSystem
-Shader        = Zenoo::Shader
-Color         = Zenoo::Color
-Font          = Zenoo::Font
-UI            = Zenoo::UI
-Audio         = Zenoo::Audio
-Sound         = Zenoo::Sound
-SoundEffect   = Zenoo::SoundEffect
-Collision     = Zenoo::Collision
-Physics       = Zenoo::Physics
-Camera        = Zenoo::Camera
-Easing        = Zenoo::Easing
-Tween         = Zenoo::Tween
-Tweenable     = Zenoo::Tweenable
-Sprite        = Zenoo::Sprite
-Tilemap       = Zenoo::Tilemap
-PhysicsSprite = Zenoo::PhysicsSprite
-Profiler      = Zenoo::Profiler
-Scene         = Zenoo::Scene
-GameScene     = Zenoo::GameScene
+Shader         = Zenoo::Shader
+Color          = Zenoo::Color
+Font           = Zenoo::Font
+Audio          = Zenoo::Audio
+Sound          = Zenoo::Sound
+SoundEffect    = Zenoo::SoundEffect
+Collision      = Zenoo::Collision
+Physics        = Zenoo::Physics
+Camera         = Zenoo::Camera
+Easing         = Zenoo::Easing
+Tween          = Zenoo::Tween
+Tweenable      = Zenoo::Tweenable
+Sprite         = Zenoo::Sprite
+Tilemap        = Zenoo::Tilemap
+PhysicsSprite  = Zenoo::PhysicsSprite
 
 # ====================================================
 # CRuby 専用 開発支援モジュール (Spinel 静的走査回避)

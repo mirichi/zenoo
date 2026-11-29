@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative 'ui'
+
 module Zenoo
   # ====================================================================
   # Zenoo::Scene - メソッド 1 個で書ける、スタック型シーン管理
@@ -531,3 +533,6 @@ module Zenoo
     end
   end
 end
+
+Scene     = Zenoo::Scene
+GameScene = Zenoo::GameScene

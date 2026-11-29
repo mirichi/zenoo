@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require_relative '../lib/zenoo'
+require 'zenoo/ui'
+require 'zenoo/scene'
 
 # ====================================================================
 # Zenoo::GameScene デモ - オブジェクト管理 + 2層(Game/UI) + シーン連携

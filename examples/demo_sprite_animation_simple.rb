@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require_relative '../lib/zenoo'
+require 'zenoo/virtual_pad'
+require 'zenoo/scene'
 
 # ==============================================================================
 # Zenoo - 斜め4方向スプライト移動 & 最小限Tilemapデモ (石柱・Yソート対応)

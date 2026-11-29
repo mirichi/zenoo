@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require_relative 'profiler'
 require_relative 'ui/theme'
 require_relative 'ui/widget'
 require_relative 'ui/containers'
@@ -106,3 +107,11 @@ module Zenoo
     end
   end
 end
+
+UI = Zenoo::UI
+
+Zenoo::Window.__register_ui_hooks(
+  -> { Zenoo::UI.begin_frame },
+  -> { Zenoo::UI.end_frame },
+  -> { Zenoo::UI.mouse_captured? }
+)

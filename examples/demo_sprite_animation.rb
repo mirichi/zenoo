@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require_relative '../lib/zenoo'
+require 'zenoo/virtual_pad'
+require 'zenoo/scene'
 
 # ==============================================================================
 # Zenoo - 斜め4方向スプライト & 多層 Yソート Tilemap アクションデモ

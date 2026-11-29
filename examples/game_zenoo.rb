@@ -1,6 +1,11 @@
 # frozen_string_literal: true
 
 require_relative '../lib/zenoo'
+require 'zenoo/ui'
+require 'zenoo/particle'
+require 'zenoo/virtual_pad'
+require 'zenoo/scene'
+require 'zenoo/profiler'
 
 # 衝撃波 (Shockwave / Ripple Distortion) シェーダー
 # ボス撃破地点から同心円状に空間が歪み、RGB分散と波面ハイライトが発生
