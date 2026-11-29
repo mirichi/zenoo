@@ -1117,12 +1117,16 @@ static void wasm_tick(void) {
     if (s_target_fps > 0) {
         s_wasm_accumulator += dt;
         double fixed_step = 1.0 / (double)s_target_fps;
-        // requestAnimationFrame の 16.3ms 等の微少ジッターによるフレーム落ちを防止
-        if (s_wasm_accumulator + 0.002 < fixed_step) return;
-        while (s_wasm_accumulator >= fixed_step) {
-            s_wasm_accumulator -= fixed_step;
+        double tolerance = fixed_step * 0.1;
+        if (tolerance > 0.002) tolerance = 0.002;
+        // requestAnimationFrame の微少ジッターによる 1 コマ落ちを防止しつつ、
+        // 実行したフレーム分は必ず fixed_step を減算（負の繰り越しを許容）して平均 FPS を厳密に維持する
+        if (s_wasm_accumulator + tolerance < fixed_step) return;
+        s_wasm_accumulator -= fixed_step;
+        // 大幅なラグ後に複数フレーム分溜まっていた場合は余剰を捨てて早送り・スパイラルを防止
+        if (s_wasm_accumulator >= fixed_step) {
+            s_wasm_accumulator = 0.0;
         }
-        if (s_wasm_accumulator < 0.0) s_wasm_accumulator = 0.0;
     } else {
         s_wasm_accumulator = 0.0;
     }

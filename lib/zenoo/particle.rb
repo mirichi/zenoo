@@ -84,7 +84,18 @@ module Zenoo
           // 2. 放射加速度 (中心からの拡散 / 中心への集束・引力) & 接線加速度 (渦巻き・Vortex)
           vec2 rel = pos - p0;
           float r_len = length(rel);
-          vec2 rad_dir = (r_len > 0.001) ? (rel / r_len) : vec2(cos(wob_phase), sin(wob_phase));
+          vec2 rad_dir;
+          if (r_len > 0.001) {
+              rad_dir = rel / r_len;
+          } else {
+              float v_len = length(v0);
+              if (v_len > 0.0001) {
+                  rad_dir = v0 / v_len;
+              } else {
+                  float g_len = length(g);
+                  rad_dir = (g_len > 0.00001) ? (g / g_len) : vec2(cos(wob_phase), sin(wob_phase));
+              }
+          }
           vec2 tan_dir = vec2(-rad_dir.y, rad_dir.x);
 
           if (abs(rad_acc) > 0.00001) {
