@@ -167,8 +167,8 @@ class LiveOverlayScene < Scene
     # 背景を暗くしすぎず、下のゲームが動いている様子を見せる
     Window.draw_rect(0, 0, 1280, 720, color: [0, 0, 0, 90])
 
-    Window.draw_rect(420, 180, 440, 330, radius: 16, color: [15, 23, 42, 245], border_width: 2, border_color: :teal)
-    Window.draw_text(640, 225, "OVERLAY (LIVE MODE)", size: 26, color: :teal, align: :center)
+    Window.draw_rect(420, 180, 440, 330, radius: 16, color: [15, 23, 42, 245], border_width: 2, border_color: [20, 184, 166, 255])
+    Window.draw_text(640, 225, "OVERLAY (LIVE MODE)", size: 26, color: [20, 184, 166, 255], align: :center)
     Window.draw_text(640, 265, "Background game is RUNNING! (:live)", size: 16, color: [52, 211, 153, 255], align: :center)
     Window.draw_text(640, 295, "Notice the ball and cube moving behind!", size: 15, color: :white, align: :center)
     Window.draw_text(640, 330, "Overlay Active: #{frames}f", size: 16, color: [148, 163, 184, 255], align: :center)

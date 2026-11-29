@@ -173,8 +173,7 @@ module Zenoo
         end
 
       else
-        # 未知のシンボルの場合はデフォルトで線形補間
-        t
+        raise ArgumentError, "Unknown easing: #{ease_name.inspect}"
       end
     end
 

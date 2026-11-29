@@ -172,7 +172,7 @@ module Zenoo
     # Canvas の描画内容を頂点カラー付き Zenoo::Mesh に変換するクラスメソッド
     # 例:
     #   mesh = Zenoo::Canvas.to_mesh(100, 100) do |c|
-    #     c.fill_circle(50, 50, 40, :orange)
+    #     c.fill_circle(50, 50, 40, :yellow)
     #     c.stroke_circle(50, 50, 40, :white, 4)
     #   end
     #

@@ -127,7 +127,9 @@ module Zenoo
     def self.normalize_blend_mode(mode)
       return Zenoo::BlendMode::ALPHA if mode.nil?
       return BLEND_MAP[mode] if BLEND_MAP.key?(mode)
-      mode.to_i
+      return mode if mode.is_a?(Integer)
+
+      raise ArgumentError, "Unknown blend mode: #{mode.inspect}"
     end
 
     # ----------------------------------------------------
@@ -174,7 +176,7 @@ module Zenoo
         a = (col & 0xFF) / 255.0
         [r, g, b, a]
       else
-        WHITE_F4
+        raise ArgumentError, "Unknown color: #{col.inspect}"
       end
     end
 

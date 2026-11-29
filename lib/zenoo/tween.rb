@@ -51,11 +51,8 @@ module Zenoo
         when :color then target.color
         else
           acc = @custom_accessors[prop]
-          if acc && acc[0]
-            acc[0].call(target)
-          else
-            0.0
-          end
+          raise ArgumentError, "Unknown tween property: #{prop.inspect}" unless acc
+          acc[0] ? acc[0].call(target) : 0.0
         end
       end
 
@@ -73,9 +70,8 @@ module Zenoo
         when :color then target.color = val
         else
           acc = @custom_accessors[prop]
-          if acc && acc[1]
-            acc[1].call(target, val)
-          end
+          raise ArgumentError, "Unknown tween property: #{prop.inspect}" unless acc
+          acc[1]&.call(target, val)
         end
       end
     end

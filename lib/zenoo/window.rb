@@ -538,8 +538,14 @@ module Zenoo
     #
     # - `shape` (`Symbol`, `Integer`): `CURSOR_SHAPES` のキー（`:arrow`, `:ibeam`, `:crosshair`, `:hand`, `:hresize`, `:vresize`, `:resize_nwse`, `:resize_nesw`, `:resize_all`, `:not_allowed`）または形状 ID
     def self.cursor=(shape)
+      shape_id = if CURSOR_SHAPES.key?(shape)
+                   CURSOR_SHAPES[shape]
+                 elsif shape.is_a?(Integer)
+                   shape
+                 else
+                   raise ArgumentError, "Unknown cursor shape: #{shape.inspect}"
+                 end
       @current_cursor_shape = shape
-      shape_id = CURSOR_SHAPES[shape] || (shape.is_a?(Integer) ? shape : 0)
       Native::Window.set_cursor(shape_id)
     end
 

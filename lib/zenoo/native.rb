@@ -622,8 +622,10 @@ module Zenoo
                  2
                elsif val == :integer || val == 1
                  1
-               else
+               elsif val == :fit || val == 0
                  0
+               else
+                 raise ArgumentError, "Unknown scale_mode: #{val.inspect}"
                end
         C.zen_set_scale_mode(mode)
       end
