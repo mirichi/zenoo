@@ -6,6 +6,8 @@ require_relative 'window'
 module Zenoo
   # HTML5 Canvas 2D 風のベクターパス・グラデーション描画およびメッシュ生成クラス
   class Canvas
+    DEG_TO_RAD = Math::PI / 180.0
+
     attr_accessor :fill_style, :stroke_style, :line_width, :line_cap, :line_join, :miter_limit, :global_alpha
 
     # 2D 変換行列 [a, c, e; b, d, f; 0, 0, 1]
@@ -53,7 +55,8 @@ module Zenoo
         @d *= sy
       end
 
-      def rotate(rad)
+      def rotate(angle_deg)
+        rad = angle_deg.to_f * DEG_TO_RAD
         cos = Math.cos(rad)
         sin = Math.sin(rad)
         na = @a * cos + @c * sin
@@ -330,9 +333,9 @@ module Zenoo
 
     # 現在の座標変換行列を回転する
     #
-    # - `angle_rad` (`Numeric`): 回転角（ラジアン）
-    def rotate(angle_rad)
-      @transform.rotate(angle_rad.to_f)
+    # - `angle` (`Numeric`): 回転角（度数法）
+    def rotate(angle)
+      @transform.rotate(angle.to_f)
     end
 
     # 座標変換行列を単位行列へリセットする
@@ -436,30 +439,31 @@ module Zenoo
     # - `cx` (`Numeric`): 中心 X 座標
     # - `cy` (`Numeric`): 中心 Y 座標
     # - `radius` (`Numeric`): 円の半径
-    # - `start_angle` (`Numeric`): 開始角（ラジアン）
-    # - `end_angle` (`Numeric`): 終了角（ラジアン）
+    # - `start_angle` (`Numeric`): 開始角（度数法）
+    # - `end_angle` (`Numeric`): 終了角（度数法）
     # - `counterclockwise` (`Boolean`): 反時計回りにする場合 `true`
     def arc(cx, cy, radius, start_angle, end_angle, counterclockwise = false)
       r = radius.to_f.abs
       return if r <= 0.0
 
       # 角度差分の計算
-      da = end_angle.to_f - start_angle.to_f
+      s_deg = start_angle.to_f
+      da = end_angle.to_f - s_deg
       if counterclockwise
-        da -= Math::PI * 2 while da > 0
-        da += Math::PI * 2 while da < -Math::PI * 2
+        da -= 360.0 while da > 0.0
+        da += 360.0 while da < -360.0
       else
-        da += Math::PI * 2 while da < 0
-        da -= Math::PI * 2 while da > Math::PI * 2
+        da += 360.0 while da < 0.0
+        da -= 360.0 while da > 360.0
       end
 
-      arc_len = (r * da.abs)
+      arc_len = r * (da.abs * DEG_TO_RAD)
       steps = [[(arc_len / 4.0).to_i, 8].max, 64].min
 
       0.upto(steps) do |i|
-        angle = start_angle + da * (i / steps.to_f)
-        px = cx + Math.cos(angle) * r
-        py = cy + Math.sin(angle) * r
+        rad = (s_deg + da * (i / steps.to_f)) * DEG_TO_RAD
+        px = cx + Math.cos(rad) * r
+        py = cy + Math.sin(rad) * r
         tx, ty = @transform.apply(px, py)
         current_subpath.points << [tx, ty]
       end
@@ -473,46 +477,47 @@ module Zenoo
     # - `cy` (`Numeric`): 中心 Y 座標
     # - `radius` (`Numeric`): 半径
     def circle(cx, cy, radius)
-      arc(cx, cy, radius, 0, Math::PI * 2)
+      arc(cx, cy, radius, 0.0, 360.0)
       close_path
     end
 
-    # 楕円パス (HTML5 Canvas 2D 互換)
+    # 楕円パス (HTML5 Canvas 2D 互換、角度は度数法)
     #
     # - `cx` (`Numeric`): 中心 X 座標
     # - `cy` (`Numeric`): 中心 Y 座標
     # - `rx` (`Numeric`): X 半径
     # - `ry` (`Numeric`): Y 半径
-    # - `rotation` (`Numeric`): 回転角（ラジアン）
-    # - `start_angle` (`Numeric`): 開始角（ラジアン）
-    # - `end_angle` (`Numeric`): 終了角（ラジアン）
+    # - `rotation` (`Numeric`): 回転角（度数法）
+    # - `start_angle` (`Numeric`): 開始角（度数法）
+    # - `end_angle` (`Numeric`): 終了角（度数法）
     # - `counterclockwise` (`Boolean`): 反時計回りの場合 `true`
-    def ellipse(cx, cy, rx, ry, rotation = 0.0, start_angle = 0.0, end_angle = Math::PI * 2, counterclockwise = false)
+    def ellipse(cx, cy, rx, ry, rotation = 0.0, start_angle = 0.0, end_angle = 360.0, counterclockwise = false)
       rx = rx.to_f.abs
       ry = ry.to_f.abs
       return if rx <= 0.0 || ry <= 0.0
 
-      da = end_angle.to_f - start_angle.to_f
+      s_deg = start_angle.to_f
+      da = end_angle.to_f - s_deg
       if counterclockwise
-        da -= Math::PI * 2 while da > 0
-        da += Math::PI * 2 while da < -Math::PI * 2
+        da -= 360.0 while da > 0.0
+        da += 360.0 while da < -360.0
       else
-        da += Math::PI * 2 while da < 0
-        da -= Math::PI * 2 while da > Math::PI * 2
+        da += 360.0 while da < 0.0
+        da -= 360.0 while da > 360.0
       end
 
       # ラマヌジャンの楕円周長近似による滑らかな分割数 (32〜96ステップ)
-      approx_len = Math::PI * (3.0 * (rx + ry) - Math.sqrt((3.0 * rx + ry) * (rx + 3.0 * ry))) * (da.abs / (Math::PI * 2))
+      approx_len = Math::PI * (3.0 * (rx + ry) - Math.sqrt((3.0 * rx + ry) * (rx + 3.0 * ry))) * (da.abs / 360.0)
       steps = [[(approx_len / 4.0).to_i, 32].max, 96].min
 
-      rot = rotation.to_f
-      cos_rot = Math.cos(rot)
-      sin_rot = Math.sin(rot)
+      rot_rad = rotation.to_f * DEG_TO_RAD
+      cos_rot = Math.cos(rot_rad)
+      sin_rot = Math.sin(rot_rad)
 
       0.upto(steps) do |i|
-        angle = start_angle + da * (i / steps.to_f)
-        lx = Math.cos(angle) * rx
-        ly = Math.sin(angle) * ry
+        rad = (s_deg + da * (i / steps.to_f)) * DEG_TO_RAD
+        lx = Math.cos(rad) * rx
+        ly = Math.sin(rad) * ry
 
         px = cx + (lx * cos_rot - ly * sin_rot)
         py = cy + (lx * sin_rot + ly * cos_rot)
@@ -551,13 +556,13 @@ module Zenoo
 
       move_to(x + r, y)
       line_to(x + w - r, y)
-      arc(x + w - r, y + r, r, -Math::PI / 2, 0)
+      arc(x + w - r, y + r, r, -90.0, 0.0)
       line_to(x + w, y + h - r)
-      arc(x + w - r, y + h - r, r, 0, Math::PI / 2)
+      arc(x + w - r, y + h - r, r, 0.0, 90.0)
       line_to(x + r, y + h)
-      arc(x + r, y + h - r, r, Math::PI / 2, Math::PI)
+      arc(x + r, y + h - r, r, 90.0, 180.0)
       line_to(x, y + r)
-      arc(x + r, y + r, r, Math::PI, Math::PI * 1.5)
+      arc(x + r, y + r, r, 180.0, 270.0)
       close_path
     end
 

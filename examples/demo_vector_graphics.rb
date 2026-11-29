@@ -24,7 +24,7 @@ Window.loop(1280, 720, "Zenoo - Vector Graphics Demo (HTML5 Canvas Style)", msaa
   Window.draw_path do |c|
     c.save
     c.translate(180, 220)
-    c.rotate(t * 0.6)
+    c.rotate(t * 36.0)
 
     # 10角の星型パスを構築
     c.begin_path
@@ -147,7 +147,7 @@ Window.loop(1280, 720, "Zenoo - Vector Graphics Demo (HTML5 Canvas Style)", msaa
     num_petals = 12
     num_petals.times do |i|
       c.save
-      c.rotate(i * (Math::PI * 2 / num_petals) + t * 0.5)
+      c.rotate(i * (360.0 / num_petals) + t * 30.0)
 
       c.begin_path
       c.move_to(0, 0)
@@ -178,23 +178,23 @@ Window.loop(1280, 720, "Zenoo - Vector Graphics Demo (HTML5 Canvas Style)", msaa
     # 扇形 1
     c.begin_path
     c.move_to(cx, cy)
-    c.arc(cx, cy, r, 0, Math::PI * 0.7)
+    c.arc(cx, cy, r, 0.0, 126.0)
     c.close_path
     c.fill([77, 230, 128, 217])
     c.stroke([26, 102, 51, 255], 3)
 
     # 扇形 2 (アニメーション)
-    anim_end = Math::PI * 0.8 + (Math.sin(t * 2) + 1.0) * 0.5 * Math::PI * 0.8
+    anim_end = 144.0 + (Math.sin(t * 2) + 1.0) * 0.5 * 144.0
     c.begin_path
     c.move_to(cx, cy)
-    c.arc(cx, cy, r + 4, Math::PI * 0.8, anim_end)
+    c.arc(cx, cy, r + 4, 144.0, anim_end)
     c.close_path
     c.fill([230, 77, 153, 217])
     c.stroke([128, 26, 77, 255], 3)
 
     # 外枠円弧ストローク
     c.begin_path
-    c.arc(cx, cy, r + 16, 0, Math::PI * 2)
+    c.arc(cx, cy, r + 16, 0.0, 360.0)
     c.stroke([255, 255, 255, 77], 2)
   end
   Window.draw_text(460, 640, "Arcs & Pie Slices", size: 15, color: :white)

@@ -547,7 +547,7 @@ class CoordsSimulator
     Window.draw_path do |c|
       c.save
       c.translate(wpv_x, wpv_y)
-      c.rotate(rad)
+      c.rotate(ang)
       c.scale(sp.scale_x, sp.scale_y)
       # ピボットを原点としたスプライト左上
       c.begin_path
@@ -566,7 +566,7 @@ class CoordsSimulator
         Window.draw_path do |c|
           c.save
           c.translate(col.center_x, col.center_y)
-          c.rotate(col.angle * Math::PI / 180.0)
+          c.rotate(col.angle)
           c.scale(col.scale_x, col.scale_y)
           c.begin_path
           if col.radius > 0.0
@@ -590,7 +590,7 @@ class CoordsSimulator
           Window.draw_path do |c|
             c.save
             c.begin_path
-            c.ellipse(col.center_x, col.center_y, rx, ry, col.angle * Math::PI / 180.0)
+            c.ellipse(col.center_x, col.center_y, rx, ry, col.angle)
             c.close_path
             c.fill(col_body)
             c.stroke(col_border, col_w_px)
@@ -605,7 +605,7 @@ class CoordsSimulator
           Window.draw_path do |c|
             c.save
             c.translate(col.center_x, col.center_y)
-            c.rotate(col.angle * Math::PI / 180.0)
+            c.rotate(col.angle)
             c.scale(col.scale_x, col.scale_y)
             c.begin_path
             vi = 0

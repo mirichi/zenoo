@@ -156,7 +156,7 @@ class PhysicsBody < PhysicsSprite
       Window.draw_path do |c|
         c.save
         c.translate(el.center_x, el.center_y)
-        c.rotate(el.angle * Math::PI / 180.0)
+        c.rotate(el.angle)
         c.begin_path
         c.ellipse(0, 0, rx, ry, 0.0)
         c.close_path
@@ -175,7 +175,7 @@ class PhysicsBody < PhysicsSprite
       Window.draw_path do |c|
         c.save
         c.translate(r.center_x, r.center_y)
-        c.rotate(r.angle * Math::PI / 180.0)
+        c.rotate(r.angle)
         c.scale(r.scale_x, r.scale_y)
         c.begin_path
         c.rect(-r.width * 0.5, -r.height * 0.5, r.width, r.height)
@@ -193,7 +193,7 @@ class PhysicsBody < PhysicsSprite
       Window.draw_path do |c|
         c.save
         c.translate(r.center_x, r.center_y)
-        c.rotate(r.angle * Math::PI / 180.0)
+        c.rotate(r.angle)
         c.scale(r.scale_x, r.scale_y)
         c.begin_path
         c.round_rect(-r.width * 0.5, -r.height * 0.5, r.width, r.height, r.radius)
@@ -209,7 +209,7 @@ class PhysicsBody < PhysicsSprite
       Window.draw_path do |c|
         c.save
         c.translate(poly.center_x, poly.center_y)
-        c.rotate(poly.angle * Math::PI / 180.0)
+        c.rotate(poly.angle)
         c.scale(poly.scale_x, poly.scale_y)
         c.begin_path
         vi = 0

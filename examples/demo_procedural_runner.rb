@@ -100,7 +100,7 @@ sword_target_l = Sprite.new(-10.0, 0.0, parent: sword_pivot) # 左手ターゲ�
 # 走行・アニメーション状態変数
 speed = 260.0               # 移動速度 (px/s)
 target_speed = 260.0
-walk_cycle = 0.0            # 歩行フェーズ角 (ラジアン)
+walk_cycle = 0.0            # 歩行フェーズ角 (度数法)
 show_debug = false
 
 # 剣振り下ろし状態
@@ -128,7 +128,7 @@ def calc_foot_trajectory(cycle, phase, hip_world_x, scroll_x, stride_half, swing
   if is_grounded
     foot_angle = ground_slope
   else
-    u = ((cycle + phase) / (2.0 * Math::PI)) % 1.0
+    u = ((cycle + phase) / 360.0) % 1.0
     u += 1.0 if u < 0.0
     s = (u - 0.5) * 2.0
     air_angle = (1.0 - s) * 16.0 - 6.0
@@ -224,8 +224,9 @@ Window.loop(SCREEN_WIDTH, SCREEN_HEIGHT, "Zenoo - Procedural Runner & Sword IK")
   # --------------------------------------------------
   # 地面スクロール速度と100%完全同期するダイナミックな大股ストライド
   stride_x = 52.0 + abs_speed * 0.12
-  freq = stride_x > 0.001 ? (speed * Math::PI) / (2.0 * stride_x) : 0.0
+  freq = stride_x > 0.001 ? (speed * 180.0) / (2.0 * stride_x) : 0.0
   walk_cycle += freq * dt
+  walk_rad = walk_cycle * (Math::PI / 180.0)
 
   # スピード比率と足の持ち上げ高さ
   speed_ratio = (speed / 500.0).clamp(-0.5, 1.0)
@@ -234,15 +235,15 @@ Window.loop(SCREEN_WIDTH, SCREEN_HEIGHT, "Zenoo - Procedural Runner & Sword IK")
   # --------------------------------------------------
   # 3. 両足の接地・軌道 & 足首角度計算（不整地・凸凹地面対応）
   # --------------------------------------------------
-  # 左足（奥: phase = Math::PI）
-  foot_lx, foot_ly, _ground_l, gy_l, foot_angle_l = calc_foot_trajectory(walk_cycle, Math::PI, pelvis.x - 8.0, world_scroll_x, stride_x, swing_height, roughness)
+  # 左足（奥: phase = 180.0）
+  foot_lx, foot_ly, _ground_l, gy_l, foot_angle_l = calc_foot_trajectory(walk_cycle, 180.0, pelvis.x - 8.0, world_scroll_x, stride_x, swing_height, roughness)
   # 右足（手前: phase = 0.0）
   foot_rx, foot_ry, _ground_r, gy_r, foot_angle_r = calc_foot_trajectory(walk_cycle, 0.0, pelvis.x + 8.0, world_scroll_x, stride_x, swing_height, roughness)
 
   # === 腰の4大挙動 ＋ 斬撃連動 ＋ 地形適応サスペンション ===
   # (A) 上下バウンド (倍周期 2θ): 1歩ごとに着地で沈み、蹴り出しで跳ねる
   bounce_amount = (abs_speed / 500.0) * 12.0
-  pelvis_bounce = Math.sin(walk_cycle * 2.0) * bounce_amount
+  pelvis_bounce = Math.sin(walk_rad * 2.0) * bounce_amount
 
   # 斬撃時の踏み込み沈み込み & 全身前傾（Tween の肩回転角に完全連動）
   slash_impact_drop = 0.0
@@ -256,11 +257,11 @@ Window.loop(SCREEN_WIDTH, SCREEN_HEIGHT, "Zenoo - Procedural Runner & Sword IK")
 
   # (B) 走行速度連動の前傾チルト（ピッチ）: 高速時は最大約22度前傾
   forward_lean = speed_ratio * 18.0
-  pitch_bobbing = Math.cos(walk_cycle * 2.0) * (speed_ratio * 3.5)
+  pitch_bobbing = Math.cos(walk_rad * 2.0) * (speed_ratio * 3.5)
   pelvis_pitch = forward_lean + pitch_bobbing + slash_impact_lean
 
   # (C) 骨盤の左右ロール（手前・奥の足の入れ替わりによるシーソー傾き）
-  pelvis_roll = Math.sin(walk_cycle) * 4.0
+  pelvis_roll = Math.sin(walk_rad) * 4.0
 
   # (E) 地形適応（サスペンション & 窪地での腰落とし & 坂道チルト）
   # 左右の足元の平均高さを基準としつつ、窪地（より低い地面）がある時は適度に腰を引き下げる
@@ -291,7 +292,7 @@ Window.loop(SCREEN_WIDTH, SCREEN_HEIGHT, "Zenoo - Procedural Runner & Sword IK")
   pelvis.angle = pelvis_pitch + pelvis_roll + terrain_slope_angle * 0.65
 
   # 胴体・背骨のカウンターバランス（前傾を保ちつつわずかにしなる）
-  spine.angle = -90.0 - (forward_lean * 0.3) - (slash_impact_lean * 0.5) + Math.sin(walk_cycle) * 3.0
+  spine.angle = -90.0 - (forward_lean * 0.3) - (slash_impact_lean * 0.5) + Math.sin(walk_rad) * 3.0
   head.angle = -pelvis.angle * 0.5 # 頭部は水平を保とうとする前庭反射
 
   # --------------------------------------------------
@@ -308,7 +309,7 @@ Window.loop(SCREEN_WIDTH, SCREEN_HEIGHT, "Zenoo - Procedural Runner & Sword IK")
   # --------------------------------------------------
   unless is_slashing
     # 待機・走行中の両手構え（走りのリズムで肩アームが自然に揺れる）
-    arm_bob = Math.sin(walk_cycle) * (3.5 + speed_ratio * 5.0)
+    arm_bob = Math.sin(walk_rad) * (3.5 + speed_ratio * 5.0)
     shoulder_sword_pivot.angle = arm_bob
     sword_pivot.angle = SWORD_READY_ANGLE
   end

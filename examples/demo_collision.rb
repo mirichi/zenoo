@@ -236,7 +236,7 @@ class CollisionPlayground
       el = item.shape
       Window.draw_path do |c|
         c.begin_path
-        c.ellipse(el.center_x, el.center_y, el.radius_x * el.scale_x, el.radius_y * el.scale_y, el.angle * Math::PI / 180.0)
+        c.ellipse(el.center_x, el.center_y, el.radius_x * el.scale_x, el.radius_y * el.scale_y, el.angle)
         c.close_path
         c.fill(body_col)
         c.stroke(border_col, border_w)
@@ -250,7 +250,7 @@ class CollisionPlayground
       Window.draw_path do |c|
         c.save
         c.translate(r.center_x, r.center_y)
-        c.rotate(r.angle * Math::PI / 180.0)
+        c.rotate(r.angle)
         c.scale(r.scale_x, r.scale_y)
         c.begin_path
         c.rect(-r.width * 0.5, -r.height * 0.5, r.width, r.height)
@@ -267,7 +267,7 @@ class CollisionPlayground
       Window.draw_path do |c|
         c.save
         c.translate(r.center_x, r.center_y)
-        c.rotate(r.angle * Math::PI / 180.0)
+        c.rotate(r.angle)
         c.scale(r.scale_x, r.scale_y)
         c.begin_path
         c.round_rect(-r.width * 0.5, -r.height * 0.5, r.width, r.height, r.radius)
@@ -286,7 +286,7 @@ class CollisionPlayground
       Window.draw_path do |c|
         c.save
         c.translate(poly.center_x, poly.center_y)
-        c.rotate(poly.angle * Math::PI / 180.0)
+        c.rotate(poly.angle)
         c.scale(poly.scale_x, poly.scale_y)
         c.begin_path
         vi = 0
