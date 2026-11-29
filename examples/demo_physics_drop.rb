@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative '../lib/zenoo'
+require 'zenoo/physics'
 
 # ==============================================================================
 # Zenoo Immediate-Mode Physics Demo: Item Drop & Roll

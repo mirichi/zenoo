@@ -1337,3 +1337,6 @@ module Zenoo
     end
   end
 end
+
+Physics       = Zenoo::Physics
+PhysicsSprite = Zenoo::PhysicsSprite
