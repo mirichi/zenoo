@@ -85,7 +85,7 @@ Window.loop(1280, 720, "Zenoo Quickstart") do
 
   # SDF 日本語テキスト描画 (動的アトラス生成)
   Window.draw_text(130, 130, "こんにちは、Zenoo！", size: 24, color: :white)
-  Window.draw_text(130, 170, "Time: #{t.round(2)}s", font: Font::SINCLAIR, size: 16, color: :green)
+  Window.draw_text(130, 170, "Time: #{t.round(2)}s", font: Font.sinclair, size: 16, color: :green)
 end
 ```
 

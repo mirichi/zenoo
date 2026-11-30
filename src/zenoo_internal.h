@@ -44,6 +44,7 @@ typedef struct {
 SDL_Window*        zen__window(void);    // 未初期化なら NULL
 const ZenViewport* zen__viewport(void);
 int                zen__is_wsl_d3d12(void); // WSLg (Mesa D3D12) 環境判定 (MSAA 回避用)
+int                zen__window_needs_screen_msaa_fbo(void);
 
 // ------------------------------------------
 // input (zenoo_input.c)
@@ -70,6 +71,7 @@ void      zen__gfx_init(void);
 void      zen__gfx_on_context_recreated(void);
 void      zen__gfx_shutdown(void);
 void      zen__gfx_begin_frame(void);        // 画面を描画先にし、余白を黒で塗り、描画状態を初期化
+void      zen__gfx_end_frame(void);          // メイン画面 MSAA FBO 使用時のバックバッファ Resolve
 ZenImage* zen__gfx_render_target(void);      // 現在のレンダーターゲット (画面なら NULL)
 uint32_t  zen__gfx_white_texture(void);
 

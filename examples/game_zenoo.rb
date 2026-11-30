@@ -449,7 +449,7 @@ class DamageText
   end
 
   def draw
-    Window.draw_text(@x, @y, @text, font: Font::SINCLAIR, size: @size, color: @color)
+    Window.draw_text(@x, @y, @text, font: Font.sinclair, size: @size, color: @color)
   end
 end
 
@@ -1978,7 +1978,7 @@ class Game
     "#{m}:#{s_str}"
   end
 
-  def draw_centered(y, text, size, color, font = Font::SINCLAIR, z: 0.0)
+  def draw_centered(y, text, size, color, font = Font.sinclair, z: 0.0)
     Window.draw_text(640.0, y, text, font: font, size: size, color: color, align: :center, z: z)
   end
 
@@ -2024,7 +2024,7 @@ class Game
   def draw_hud
     # HUD (UI: z: 5.0 でワールドやHPバー(z: 1.0)より手前、メニュー(z: 10.0)より奥に配置)
     hud_str = "SCORE: #{@player.score}   TIME: #{time_str(@frames_alive)}   LV: #{@player.level}"
-    Window.draw_text(20.0, 20.0, hud_str, font: Font::SINCLAIR, size: 24, color: Color::WHITE, z: 5.0)
+    Window.draw_text(20.0, 20.0, hud_str, font: Font.sinclair, size: 24, color: Color::WHITE, z: 5.0)
 
     # HP (ハートブロック)
     @player.max_hp.times do |i|
@@ -2037,9 +2037,9 @@ class Game
     if @combo >= 3
       combo_size = 28 + (@combo > 40 ? 20 : @combo / 2)
       combo_str = "#{@combo} COMBO  x#{combo_multiplier}"
-      w = Window.text_width(combo_str, font: Font::SINCLAIR, size: combo_size)
+      w = Window.text_width(combo_str, font: Font.sinclair, size: combo_size)
       ratio = @combo_timer.to_f / 120.0
-      Window.draw_text(1260.0, 20.0, combo_str, font: Font::SINCLAIR, size: combo_size, color: COLOR_ORANGE, align: :right, z: 5.0)
+      Window.draw_text(1260.0, 20.0, combo_str, font: Font.sinclair, size: combo_size, color: COLOR_ORANGE, align: :right, z: 5.0)
       Window.draw_rect(1260.0 - w, 24.0 + combo_size.to_f, w * ratio, 4.0, color: COLOR_ORANGE, z: 5.0)
     end
 
@@ -2053,7 +2053,7 @@ class Game
     pad_str = Input.gamepad_connected?(0) ? "[PAD: ON]" : "[PAD: OFF]"
     stock_str = @enemy_stock > 0 ? " (+#{@enemy_stock})" : ""
     dbg_str = "FPS: #{Window.fps.to_i}  ENEMY: #{@enemies.size}#{stock_str}  VFX: #{@vfx.used_count}  [F3/TAB: Profiler]  #{pad_str}  [C: CRT #{@crt_enabled ? 'ON' : 'OFF'}]  [B: Boss]"
-    Window.draw_text(20.0, 684.0, dbg_str, font: Font::SINCLAIR, size: 14, color: COLOR_TEXT_GRAY, z: 5.0)
+    Window.draw_text(20.0, 684.0, dbg_str, font: Font.sinclair, size: 14, color: COLOR_TEXT_GRAY, z: 5.0)
   end
 end
 
@@ -2090,7 +2090,7 @@ class TitleScene < Scene
       Window.draw_line(x1, y1, x2, y2, color: Color::WHITE, width: 2.0)
     end
 
-    @game.draw_centered(100.0, "ZENOO SURVIVOR", 56, Color::WHITE, Font::MPLUS)
+    @game.draw_centered(100.0, "ZENOO SURVIVOR", 56, Color::WHITE, Font.mplus)
     @game.draw_centered(180.0, "Grow your shape. Survive the swarm.", 20, COLOR_TEXT_GRAY)
 
     if (t / 30) % 2 == 0
@@ -2132,7 +2132,7 @@ class PauseScene < Scene
   def call
     p = @game.player
     Window.draw_rect(0.0, 0.0, 1280.0, 720.0, color: COLOR_MENU_BG, z: 10.0)
-    @game.draw_centered(130.0, "=== PAUSED ===", 40, Color::WHITE, Font::SINCLAIR, z: 10.0)
+    @game.draw_centered(130.0, "=== PAUSED ===", 40, Color::WHITE, Font.sinclair, z: 10.0)
 
     lines = [
       "LEVEL      : #{p.level}",
@@ -2146,11 +2146,11 @@ class PauseScene < Scene
       "MAGNET     : #{p.magnet_radius.to_i}"
     ]
     lines.each_with_index do |line, i|
-      Window.draw_text(460.0, 210.0 + i.to_f * 34.0, line, font: Font::SINCLAIR, size: 22, color: Color::WHITE, z: 10.0)
+      Window.draw_text(460.0, 210.0 + i.to_f * 34.0, line, font: Font.sinclair, size: 22, color: Color::WHITE, z: 10.0)
     end
 
-    @game.draw_centered(560.0, "ESC / START / Right Click / (B) to Resume", 20, Color::WHITE, Font::SINCLAIR, z: 10.0)
-    @game.draw_centered(595.0, "Q / (Y) to Title    [C] CRT: #{@game.crt_enabled ? 'ON' : 'OFF'}    Collision: [Sprite.check / SAP]", 18, COLOR_TEXT_GRAY, Font::SINCLAIR, z: 10.0)
+    @game.draw_centered(560.0, "ESC / START / Right Click / (B) to Resume", 20, Color::WHITE, Font.sinclair, z: 10.0)
+    @game.draw_centered(595.0, "Q / (Y) to Title    [C] CRT: #{@game.crt_enabled ? 'ON' : 'OFF'}    Collision: [Sprite.check / SAP]", 18, COLOR_TEXT_GRAY, Font.sinclair, z: 10.0)
 
     Profiler.measure(:update) do
       if Input.action_push?(:pause) || Input.action_push?(:ui_cancel)
@@ -2185,8 +2185,8 @@ class LevelUpScene < Scene
     end
 
     Window.draw_rect(0.0, 0.0, 1280.0, 720.0, color: COLOR_MENU_BG, z: 10.0)
-    @game.draw_centered(130.0, "LEVEL UP!", 56, COLOR_EXP_GREEN, Font::SINCLAIR, z: 10.0)
-    @game.draw_centered(200.0, "Choose one upgrade", 20, COLOR_TEXT_GRAY, Font::SINCLAIR, z: 10.0)
+    @game.draw_centered(130.0, "LEVEL UP!", 56, COLOR_EXP_GREEN, Font.sinclair, z: 10.0)
+    @game.draw_centered(200.0, "Choose one upgrade", 20, COLOR_TEXT_GRAY, Font.sinclair, z: 10.0)
 
     @choices.each_with_index do |idx, i|
       top = row_top(i)
@@ -2201,11 +2201,11 @@ class LevelUpScene < Scene
 
       title_color = is_selected ? Color::CYAN : Color::WHITE
       prefix = is_selected ? "> " : "  "
-      Window.draw_text(260.0, top + 14.0, "#{prefix}#{@game.upgrade_title(idx)}", font: Font::SINCLAIR, size: 26, color: title_color, z: 10.0)
-      Window.draw_text(300.0, top + 48.0, @game.upgrade_desc(idx), font: Font::SINCLAIR, size: 18, color: COLOR_TEXT_GRAY, z: 10.0)
+      Window.draw_text(260.0, top + 14.0, "#{prefix}#{@game.upgrade_title(idx)}", font: Font.sinclair, size: 26, color: title_color, z: 10.0)
+      Window.draw_text(300.0, top + 48.0, @game.upgrade_desc(idx), font: Font.sinclair, size: 18, color: COLOR_TEXT_GRAY, z: 10.0)
     end
 
-    @game.draw_centered(570.0, "[UP/DOWN/Stick] Select   [A / ENTER / Click] Choose", 20, Color::WHITE, Font::SINCLAIR, z: 10.0)
+    @game.draw_centered(570.0, "[UP/DOWN/Stick] Select   [A / ENTER / Click] Choose", 20, Color::WHITE, Font.sinclair, z: 10.0)
 
     Profiler.measure(:update) do
       # 上下選択入力
@@ -2260,7 +2260,7 @@ class GameOverScene < Scene
   def call
     p = @game.player
     Window.draw_rect(0.0, 0.0, 1280.0, 720.0, color: COLOR_MENU_BG, z: 10.0)
-    @game.draw_centered(110.0, "GAME OVER", 64, COLOR_HEART_RED, Font::SINCLAIR, z: 10.0)
+    @game.draw_centered(110.0, "GAME OVER", 64, COLOR_HEART_RED, Font.sinclair, z: 10.0)
 
     lines = [
       "TIME       : #{@game.time_str(@game.frames_alive)}",
@@ -2271,15 +2271,15 @@ class GameOverScene < Scene
       "BEST       : #{@game.best_score}"
     ]
     lines.each_with_index do |line, i|
-      Window.draw_text(470.0, 220.0 + i.to_f * 40.0, line, font: Font::SINCLAIR, size: 26, color: Color::WHITE, z: 10.0)
+      Window.draw_text(470.0, 220.0 + i.to_f * 40.0, line, font: Font.sinclair, size: 26, color: Color::WHITE, z: 10.0)
     end
 
     if @game.new_record && (frames / 15) % 2 == 0
-      @game.draw_centered(480.0, "NEW RECORD!", 32, COLOR_ORANGE, Font::SINCLAIR, z: 10.0)
+      @game.draw_centered(480.0, "NEW RECORD!", 32, COLOR_ORANGE, Font.sinclair, z: 10.0)
     end
 
     if frames > 45 && (frames / 30) % 2 == 0
-      @game.draw_centered(570.0, "PRESS ENTER / A / CLICK TO RETRY", 26, Color::CYAN, Font::SINCLAIR, z: 10.0)
+      @game.draw_centered(570.0, "PRESS ENTER / A / CLICK TO RETRY", 26, Color::CYAN, Font.sinclair, z: 10.0)
     end
 
     Profiler.measure(:update) do

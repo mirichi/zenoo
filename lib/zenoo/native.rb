@@ -573,7 +573,7 @@ module Zenoo
         @frame_callback.call if @frame_callback
       end
 
-      def self.init(w, h, title, fullscreen = false, win_w = 0, win_h = 0, scale_mode = 0, scale = 1.0)
+      def self.init(w, h, title, fullscreen = false, win_w = 0, win_h = 0, scale_mode = nil, scale = nil)
         ok = C.zen_ffi_win_init_scaled(
           w.to_i,
           h.to_i,
@@ -581,9 +581,9 @@ module Zenoo
           win_w.to_i,
           win_h.to_i,
           fullscreen ? 1 : 0,
-          (scale || 1.0).to_f
+          scale.nil? ? 0.0 : scale.to_f
         )
-        self.scale_mode = scale_mode
+        self.scale_mode = scale_mode unless scale_mode.nil?
         ok != 0
       end
 
@@ -606,6 +606,11 @@ module Zenoo
 
       def self.size_h
         C.zen_ffi_screen_h
+      end
+
+      def self.set_screen_size(w, h)
+        C.zen_set_screen_size(w.to_i, h.to_i)
+        nil
       end
 
       def self.window_size
@@ -741,6 +746,10 @@ module Zenoo
         C.zen_set_vsync(v)
       end
 
+      def self.vsync
+        C.zen_get_vsync != 0
+      end
+
       def self.target_fps=(val)
         C.zen_set_target_fps(val.to_i)
       end
@@ -773,6 +782,10 @@ module Zenoo
       def self.show_cursor(show)
         C.zen_window_show_cursor(show ? 1 : 0)
         nil
+      end
+
+      def self.cursor_visible?
+        C.zen_window_is_cursor_visible != 0
       end
 
       def self.set_cursor(shape)

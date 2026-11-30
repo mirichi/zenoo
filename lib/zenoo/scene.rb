@@ -401,15 +401,29 @@ module Zenoo
   #   end
   # ====================================================================
   class GameScene < Scene
-    def camera; @camera; end             # ゲームレイヤー用の標準 `Camera` インスタンス
-    def camera=(v); @camera = v; end     # ゲームレイヤー用の `Camera` インスタンスを設定します
+    # ゲームレイヤー用の標準 `Camera` インスタンス
+    def camera
+      __ensure_camera
+      @camera
+    end
+
+    # ゲームレイヤー用の `Camera` インスタンスを設定します
+    def camera=(v)
+      @camera_initialized = true
+      @camera = v
+    end
+
     def ui; @ui; end                     # UI レイヤー用の `UI::Stage` インスタンス
     def sprites; @sprites; end           # `add` で登録された単体スプライト配列
     def sprite_lists; @sprite_lists; end # `sprite_list` で生成された管理配列のリスト
 
     def initialize(&block)
       super(&block)
-      __init_game_scene
+      @camera = nil
+      @camera_initialized = false
+      @ui = UI::Stage.new
+      @sprites = []
+      @sprite_lists = []
     end
 
     # 単体の `Sprite` をシーンの管理対象に追加し、そのスプライト自身を返します。
@@ -479,13 +493,19 @@ module Zenoo
     end
 
     # --- 以下はパイプライン内部メソッド ---
-    def __init_game_scene
+    def __ensure_camera
+      return if @camera_initialized
+      @camera_initialized = true
       w = Window.width > 0 ? Window.width : 1280
       h = Window.height > 0 ? Window.height : 720
-      @camera       ||= Camera.new(x: w * 0.5, y: h * 0.5)
+      @camera = Camera.new(x: w * 0.5, y: h * 0.5)
+    end
+
+    def __init_game_scene
       @ui           ||= UI::Stage.new
       @sprites      ||= []
       @sprite_lists ||= []
+      __ensure_camera
     end
 
     def __attach(below)

@@ -203,6 +203,14 @@ static VALUE cruby_zen_ffi_screen_h(VALUE self) {
     return INT2NUM(ret);
 }
 
+static VALUE cruby_zen_set_screen_size(VALUE self, VALUE arg0, VALUE arg1) {
+    (void)self;
+    int c_arg0 = NUM2INT(arg0);
+    int c_arg1 = NUM2INT(arg1);
+    zen_set_screen_size(c_arg0, c_arg1);
+    return Qnil;
+}
+
 static VALUE cruby_zen_ffi_window_w(VALUE self) {
     (void)self;
     int ret = zen_ffi_window_w();
@@ -357,6 +365,12 @@ static VALUE cruby_zen_set_vsync(VALUE self, VALUE arg0) {
     return Qnil;
 }
 
+static VALUE cruby_zen_get_vsync(VALUE self) {
+    (void)self;
+    int ret = zen_get_vsync();
+    return INT2NUM(ret);
+}
+
 static VALUE cruby_zen_window_set_msaa_samples(VALUE self, VALUE arg0) {
     (void)self;
     int c_arg0 = NUM2INT(arg0);
@@ -387,6 +401,12 @@ static VALUE cruby_zen_window_show_cursor(VALUE self, VALUE arg0) {
     int c_arg0 = NUM2INT(arg0);
     zen_window_show_cursor(c_arg0);
     return Qnil;
+}
+
+static VALUE cruby_zen_window_is_cursor_visible(VALUE self) {
+    (void)self;
+    int ret = zen_window_is_cursor_visible();
+    return INT2NUM(ret);
 }
 
 static VALUE cruby_zen_window_set_cursor(VALUE self, VALUE arg0) {
@@ -2030,6 +2050,7 @@ void Init_zenoo(void) {
     rb_define_singleton_method(rb_mC, "zen_ffi_image_free_count", cruby_zen_ffi_image_free_count, 0);
     rb_define_singleton_method(rb_mC, "zen_ffi_screen_w", cruby_zen_ffi_screen_w, 0);
     rb_define_singleton_method(rb_mC, "zen_ffi_screen_h", cruby_zen_ffi_screen_h, 0);
+    rb_define_singleton_method(rb_mC, "zen_set_screen_size", cruby_zen_set_screen_size, 2);
     rb_define_singleton_method(rb_mC, "zen_ffi_window_w", cruby_zen_ffi_window_w, 0);
     rb_define_singleton_method(rb_mC, "zen_ffi_window_h", cruby_zen_ffi_window_h, 0);
     rb_define_singleton_method(rb_mC, "zen_set_window_size", cruby_zen_set_window_size, 2);
@@ -2054,11 +2075,13 @@ void Init_zenoo(void) {
     rb_define_singleton_method(rb_mC, "zen_set_target_fps", cruby_zen_set_target_fps, 1);
     rb_define_singleton_method(rb_mC, "zen_get_target_fps", cruby_zen_get_target_fps, 0);
     rb_define_singleton_method(rb_mC, "zen_set_vsync", cruby_zen_set_vsync, 1);
+    rb_define_singleton_method(rb_mC, "zen_get_vsync", cruby_zen_get_vsync, 0);
     rb_define_singleton_method(rb_mC, "zen_window_set_msaa_samples", cruby_zen_window_set_msaa_samples, 1);
     rb_define_singleton_method(rb_mC, "zen_window_get_msaa_samples", cruby_zen_window_get_msaa_samples, 0);
     rb_define_singleton_method(rb_mC, "zen_get_delta_time", cruby_zen_get_delta_time, 0);
     rb_define_singleton_method(rb_mC, "zen_get_time", cruby_zen_get_time, 0);
     rb_define_singleton_method(rb_mC, "zen_window_show_cursor", cruby_zen_window_show_cursor, 1);
+    rb_define_singleton_method(rb_mC, "zen_window_is_cursor_visible", cruby_zen_window_is_cursor_visible, 0);
     rb_define_singleton_method(rb_mC, "zen_window_set_cursor", cruby_zen_window_set_cursor, 1);
     rb_define_singleton_method(rb_mC, "zen_window_get_clipboard_string", cruby_zen_window_get_clipboard_string, 0);
     rb_define_singleton_method(rb_mC, "zen_window_set_clipboard_string", cruby_zen_window_set_clipboard_string, 1);

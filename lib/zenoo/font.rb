@@ -208,9 +208,11 @@ module Zenoo
 
 
     # ----------------------------------------------------
-    # SDF / TTF ベクターフォント基盤 (定数・デフォルトフォント)
+    # SDF / TTF ベクターフォント基盤 (遅延ロード・デフォルトフォント)
     # ----------------------------------------------------
     @default_font = nil
+    @mplus_font = nil
+    @sinclair_font = nil
 
     # 内部用: アセット検索パス候補からフォントファイルを探索してパスを返す
     def self.find_font_file(filename)
@@ -256,21 +258,17 @@ module Zenoo
       new(path)
     end
 
-    SINCLAIR = load_sinclair_font
-    MPLUS = load_default_font
-    DEFAULT = MPLUS
-
     # 現在設定されているデフォルトフォントを取得します。
-    # 未設定時は組み込みの `Font::DEFAULT` (`MPLUS`) を返します。
+    # 未設定時は組み込みの `Font.mplus` を返します。
     #
     # - 戻り値: `Font`
     def self.default
-      @default_font || DEFAULT
+      @default_font || mplus
     end
 
     # `Window.draw_text` や `Font.text_width` 等で `:font` 省略時に使われるデフォルトフォントを設定します。
     #
-    # - `font` (`Font`, `nil`): デフォルトとして使用する `Font` インスタンス（`nil` で初期値 `MPLUS` に戻す）
+    # - `font` (`Font`, `nil`): デフォルトとして使用する `Font` インスタンス（`nil` で初期値 `Font.mplus` に戻す）
     def self.default=(font)
       @default_font = font
     end
@@ -279,14 +277,14 @@ module Zenoo
     #
     # - 戻り値: `Font`
     def self.sinclair
-      SINCLAIR
+      @sinclair_font ||= load_sinclair_font
     end
 
     # 組み込みの日本語対応フォント (`MPLUS1p-Regular.ttf`) を返します。
     #
     # - 戻り値: `Font`
     def self.mplus
-      MPLUS
+      @mplus_font ||= load_default_font
     end
 
     # 内部用: グリフ共有用の 2048x2048 R8 フォントアトラス画像を取得・初期化する

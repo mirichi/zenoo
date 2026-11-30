@@ -185,8 +185,8 @@ Window.loop(1280, 720, "Zenoo - Sprite & Collision Synchronization Demo") do
 
   # UI / 情報表示
   status_color = hit_count > 0 ? [255, 100, 100, 255] : [100, 255, 180, 255]
-  Window.draw_text(24, 20, "Zenoo Sprite & Collision Synchronization", font: Font::MPLUS, size: 28, color: :white)
-  Window.draw_text(24, 58, "Colliding Targets: #{hit_count} / #{@targets.length}", font: Font::SINCLAIR, size: 16, color: status_color)
-  Window.draw_text(24, 82, "Player Angle: #{@player.angle.round(1)} deg  Scale: #{@player.scale_x.round(2)}x  [C]: Collider Mesh (#{@show_colliders ? 'ON' : 'OFF'})", font: Font::SINCLAIR, size: 14, color: [180, 190, 210, 255])
-  Window.draw_text(24, 680, "Controls: Mouse to Move | [Q][E] / Wheel to Rotate | [W][S] to Scale | [SPACE] to Reset", font: Font::SINCLAIR, size: 14, color: [140, 150, 170, 255])
+  Window.draw_text(24, 20, "Zenoo Sprite & Collision Synchronization", font: Font.mplus, size: 28, color: :white)
+  Window.draw_text(24, 58, "Colliding Targets: #{hit_count} / #{@targets.length}", font: Font.sinclair, size: 16, color: status_color)
+  Window.draw_text(24, 82, "Player Angle: #{@player.angle.round(1)} deg  Scale: #{@player.scale_x.round(2)}x  [C]: Collider Mesh (#{@show_colliders ? 'ON' : 'OFF'})", font: Font.sinclair, size: 14, color: [180, 190, 210, 255])
+  Window.draw_text(24, 680, "Controls: Mouse to Move | [Q][E] / Wheel to Rotate | [W][S] to Scale | [SPACE] to Reset", font: Font.sinclair, size: 14, color: [140, 150, 170, 255])
 end

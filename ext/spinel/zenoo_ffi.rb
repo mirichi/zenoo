@@ -37,6 +37,7 @@ module Zenoo
       # ==========================================
       ffi_func :zen_ffi_screen_w, [], :int
       ffi_func :zen_ffi_screen_h, [], :int
+      ffi_func :zen_set_screen_size, [:int, :int], :void
       ffi_func :zen_ffi_window_w, [], :int
       ffi_func :zen_ffi_window_h, [], :int
       ffi_func :zen_set_window_size, [:int, :int], :void
@@ -61,11 +62,13 @@ module Zenoo
       ffi_func :zen_set_target_fps, [:int], :void
       ffi_func :zen_get_target_fps, [], :int
       ffi_func :zen_set_vsync, [:int], :void
+      ffi_func :zen_get_vsync, [], :int
       ffi_func :zen_window_set_msaa_samples, [:int], :void
       ffi_func :zen_window_get_msaa_samples, [], :int
       ffi_func :zen_get_delta_time, [], :float
       ffi_func :zen_get_time, [], :double
       ffi_func :zen_window_show_cursor, [:int], :void
+      ffi_func :zen_window_is_cursor_visible, [], :int
       ffi_func :zen_window_set_cursor, [:int], :void
 
       # ==========================================

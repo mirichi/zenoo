@@ -1816,7 +1816,7 @@ def draw_final_composite_and_hud(scene_fbo, composite_shader, comp_uniforms, tim
       acc = theme[:hud_accent]
       Window.draw_text(
         WIDTH * 0.5, 112.0, "NEON ABYSS",
-        font: Font::MPLUS, size: 56, align: :center,
+        font: Font.mplus, size: 56, align: :center,
         color: [255, 255, 255, t_alpha],
         outline_width: 3.0, outline_color: [6, 10, 24, t_alpha],
         shadow_blur: 8.0, shadow_color: [acc[0], acc[1], acc[2], (t_alpha * 0.9).to_i],
@@ -1834,7 +1834,7 @@ def draw_final_composite_and_hud(scene_fbo, composite_shader, comp_uniforms, tim
 
       Window.draw_text(
         WIDTH * 0.5, 182.0, "Luminous Leviathan & 2D Global Illumination",
-        font: Font::MPLUS, size: 17, align: :center,
+        font: Font.mplus, size: 17, align: :center,
         color: [225, 238, 255, (t_alpha * 0.95).to_i],
         outline_width: 1.4, outline_color: [6, 10, 24, t_alpha],
         shadow_blur: 3.0, shadow_color: [0, 0, 0, t_alpha],

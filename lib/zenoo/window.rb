@@ -172,27 +172,32 @@ module Zenoo
     # DXRuby風メインループ (scale: nil の場合はモニターのDPIスケールを自動検出)
     # ウィンドウを生成して毎フレーム `&block` を実行し、終了時まで制御を保ちます。
     #
-    # - `width` (`Integer`): 論理（仮想）解像度の幅（デフォルト: 1280）
-    # - `height` (`Integer`): 論理（仮想）解像度の高さ（デフォルト: 720）
-    # - `title` (`String`): ウィンドウタイトル文字列（デフォルト: `"Zenoo"`）
-    # - `scale:` (`Numeric`, `nil`): 初期ウィンドウ拡大率（`nil` の場合は環境に応じて 1.0 等で自動初期化）
-    # - `scale_mode:` (`Symbol`): ウィンドウリサイズ時のスケーリング方式（`:fit`, `:integer`, `:resize`、デフォルト: `:fit`）
-    # - `window_width:` (`Integer`, `nil`): 実ウィンドウ幅を直接指定（`nil` の場合は `width * scale`）
-    # - `window_height:` (`Integer`, `nil`): 実ウィンドウ高さを直接指定（`nil` の場合は `height * scale`）
+    # - `width` (`Integer`, `nil`): 論理（仮想）解像度の幅（省略時は現在値、初期値: 1280）
+    # - `height` (`Integer`, `nil`): 論理（仮想）解像度の高さ（省略時は現在値、初期値: 720）
+    # - `title` (`String`, `nil`): ウィンドウタイトル文字列（省略時は現在値、初期値: `"Zenoo"`）
+    # - `scale:` (`Numeric`, `nil`): 初期ウィンドウ拡大率（省略時は事前設定された `Window.scale` または自動初期化）
+    # - `scale_mode:` (`Symbol`, `nil`): ウィンドウリサイズ時のスケーリング方式（`:fit`, `:integer`, `:resize`、省略時は現在値）
+    # - `window_width:` (`Integer`, `nil`): 実ウィンドウ幅を直接指定（`nil` の場合は事前設定または `width * scale`）
+    # - `window_height:` (`Integer`, `nil`): 実ウィンドウ高さを直接指定（`nil` の場合は事前設定または `height * scale`）
     # - `fullscreen:` (`Boolean`): フルスクリーン起動するかどうか（デフォルト: `false`）
-    # - `vsync:` (`Boolean`): 垂直同期（VSync）を有効にするかどうか（デフォルト: `false`）
+    # - `vsync:` (`Boolean`, `nil`): 垂直同期（VSync）を有効にするかどうか（省略時は現在値、初期値: `false`）
     # - `msaa:` (`Integer`, `Boolean`, `nil`): マルチサンプルアンチエイリアスのサンプル数（`nil` で変更なし、`true` で 4、整数で指定数）
-    # - `fps:` (`Integer`): 目標フレームレート（0 以下で無制限、デフォルト: 60）
+    # - `fps:` (`Integer`, `nil`): 目標フレームレート（0 以下で無制限、省略時は現在値、初期値: 60）
     # - `&block`: 毎フレーム呼び出される更新・描画処理ブロック
-    def self.loop(width = 1280, height = 720, title = "Zenoo", scale: nil, scale_mode: :fit, window_width: nil, window_height: nil, fullscreen: false, vsync: false, msaa: nil, fps: 60, &block)
+    def self.loop(width = nil, height = nil, title = nil, scale: nil, scale_mode: nil, window_width: nil, window_height: nil, fullscreen: false, vsync: nil, msaa: nil, fps: nil, &block)
+      w = width.nil? ? self.width : width.to_i
+      h = height.nil? ? self.height : height.to_i
+      raise ArgumentError, "Window width must be positive (got #{width.inspect})" if w <= 0
+      raise ArgumentError, "Window height must be positive (got #{height.inspect})" if h <= 0
+      t = title.nil? ? self.title : title.to_s
+      Native::Window.scale_mode = scale_mode unless scale_mode.nil?
       self.msaa = msaa unless msaa.nil?
+      Native::Window.vsync = (vsync ? 1 : 0) unless vsync.nil?
+      self.target_fps = fps unless fps.nil?
       win_w = window_width ? window_width.to_i : 0
       win_h = window_height ? window_height.to_i : 0
-      init_scale = scale ? scale.to_f : 1.0
-      Native::Window.init(width, height, title, fullscreen, win_w, win_h, scale_mode, init_scale)
-      Native::Window.scale_mode = scale_mode
-      Native::Window.vsync = (vsync ? 1 : 0)
-      self.target_fps = fps
+      init_scale = scale.nil? ? 0.0 : scale.to_f
+      Native::Window.init(w, h, t, fullscreen, win_w, win_h, nil, init_scale)
       Font.atlas_image
 
       @main_loop_block = block
@@ -317,11 +322,31 @@ module Zenoo
       Native::Window.size_w
     end
 
+    # 論理（仮想）解像度の幅（ピクセル単位）を設定します。
+    #
+    # - `val` (`Integer`): 新しい論理幅（1 以上）
+    def self.width=(val)
+      w = val.to_i
+      raise ArgumentError, "Window width must be positive (got #{val.inspect})" if w <= 0
+      Native::Window.set_screen_size(w, self.height)
+      w
+    end
+
     # 論理（仮想）解像度の高さ（ピクセル単位）を返します。
     #
     # - 戻り値: `Integer`
     def self.height
       Native::Window.size_h
+    end
+
+    # 論理（仮想）解像度の高さ（ピクセル単位）を設定します。
+    #
+    # - `val` (`Integer`): 新しい論理高さ（1 以上）
+    def self.height=(val)
+      h = val.to_i
+      raise ArgumentError, "Window height must be positive (got #{val.inspect})" if h <= 0
+      Native::Window.set_screen_size(self.width, h)
+      h
     end
 
     # 論理（仮想）解像度のサイズ `[width, height]` を返します。
@@ -511,6 +536,13 @@ module Zenoo
       end
     end
 
+    # 垂直同期（VSync）が有効かどうかを返します。
+    #
+    # - 戻り値: `Boolean`
+    def self.vsync
+      Native::Window.vsync
+    end
+
     # 垂直同期（VSync）の有効・無効を切り替えます。
     #
     # - `val` (`Boolean`): `true` で VSync 有効、`false` で無効
@@ -546,6 +578,13 @@ module Zenoo
       resize_all: 8,
       not_allowed: 9
     }.freeze
+
+    # マウスカーソルが表示状態かどうかを返します。
+    #
+    # - 戻り値: `Boolean`
+    def self.cursor_visible
+      Native::Window.cursor_visible?
+    end
 
     # マウスカーソルの表示・非表示を設定します。
     #

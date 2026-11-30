@@ -223,9 +223,9 @@ def draw_gallery_item(bx, by, cat, sprite)
   Window.draw(bx + 43.0, by + 30.0, sprite, anchor: :top_left, z: 7.0)
 
   Window.draw_text(bx + 20.0, by + 115.0, cat[:title],
-                   font: Font::MPLUS, size: 13, color: Color::WHITE, z: 7.0)
+                   font: Font.mplus, size: 13, color: Color::WHITE, z: 7.0)
   Window.draw_text(bx + 20.0, by + 138.0, "Slot ##{cat[:slot]} (64x64)",
-                   font: Font::MPLUS, size: 12, color: Color.new(130, 150, 180), z: 7.0)
+                   font: Font.mplus, size: 12, color: Color.new(130, 150, 180), z: 7.0)
 end
 
 # B. スプライトギャラリー展示台 (落ち着いて細部を観察できるエリア)
@@ -241,7 +241,7 @@ def draw_gallery_slots(gallery_x, gallery_y, slots, gallery_frame)
                    z: 5.0)
 
   Window.draw_text(gallery_x + 20.0, gallery_y + 15.0, "SubImage Gallery (Baked Slots)",
-                   font: Font::MPLUS, size: 16, color: Color::CYAN, z: 6.0)
+                   font: Font.mplus, size: 16, color: Color::CYAN, z: 6.0)
 
   # 4 つのカテゴリ展示
   categories = [
@@ -268,7 +268,7 @@ def draw_ambient_field(field_x, field_y, field_w, field_h, particles, slots, dt)
                    z: 5.0)
 
   Window.draw_text(field_x + 20.0, field_y + 15.0, "Ambient Batch Field (Smooth Floating)",
-                   font: Font::MPLUS, size: 15, color: Color.new(170, 190, 220), z: 6.0)
+                   font: Font.mplus, size: 15, color: Color.new(170, 190, 220), z: 6.0)
 
   particles.each do |p|
     p.update(dt)
@@ -284,7 +284,7 @@ end
 
 # D-0. パネル内テキスト描画ヘルパー (Spinel AOT インライン展開の局所化)
 def draw_panel_text(x, y, text, size = 14, color = Color::WHITE)
-  Window.draw_text(x, y, text, font: Font::MPLUS, size: size, color: color, z: 52.0)
+  Window.draw_text(x, y, text, font: Font.mplus, size: size, color: color, z: 52.0)
 end
 
 # D-1. アトラスグリッド枠線の描画

@@ -68,6 +68,13 @@ static float         s_manual_logical_h = 0.0f;
 static int           s_event_watch_installed = 0;
 static SDL_DisplayID s_last_synced_display_id = 0;
 static float         s_last_synced_dpi = 0.0f;
+static int           s_pending_win_w = 0;
+static int           s_pending_win_h = 0;
+static int           s_has_pending_win_pos = 0;
+static int           s_pending_win_x = 0;
+static int           s_pending_win_y = 0;
+static int           s_cursor_visible = 1;
+static int           s_cursor_shape = -1; // -1 = 未設定（OS 既定）
 #ifdef _WIN32
 static HWND          s_hooked_hwnd = NULL;
 static WNDPROC       s_prev_wndproc = NULL;
@@ -631,6 +638,18 @@ static void setup_gl_attributes(int msaa_samples, int share_context) {
 // ------------------------------------------
 // 初期化 & 終了
 // ------------------------------------------
+static void apply_pending_cursor_state(void) {
+    if (!s_window) return;
+    if (s_cursor_visible) {
+        SDL_ShowCursor();
+    } else {
+        SDL_HideCursor();
+    }
+    if (s_cursor_shape >= 0) {
+        zen_window_set_cursor(s_cursor_shape);
+    }
+}
+
 static int init_window(int width, int height, const char* title, int fullscreen, int win_width, int win_height, int visible) {
     if (s_window) {
         s_initial_base_w = width;
@@ -718,7 +737,13 @@ static int init_window(int width, int height, const char* title, int fullscreen,
 
         if (visible && !s_window_visible) {
             if (!fullscreen) {
-                center_window_on_display(s_window, create_w, create_h);
+                if (s_has_pending_win_pos) {
+                    SDL_SetWindowPosition(s_window, s_pending_win_x, s_pending_win_y);
+                    s_saved_win_x = s_pending_win_x;
+                    s_saved_win_y = s_pending_win_y;
+                } else {
+                    center_window_on_display(s_window, create_w, create_h);
+                }
                 SDL_DisplayID disp = get_current_display_id();
                 s_active_dpi_scale = get_display_dpi_scale(disp, 0.0f);
                 s_last_synced_display_id = disp;
@@ -729,6 +754,7 @@ static int init_window(int width, int height, const char* title, int fullscreen,
             SDL_ShowWindow(s_window);
             SDL_RaiseWindow(s_window);
             s_window_visible = 1;
+            apply_pending_cursor_state();
         }
         return 1;
     }
@@ -823,7 +849,13 @@ static int init_window(int width, int height, const char* title, int fullscreen,
 
     if (visible) {
         if (!fullscreen) {
-            center_window_on_display(s_window, create_w, create_h);
+            if (s_has_pending_win_pos) {
+                SDL_SetWindowPosition(s_window, s_pending_win_x, s_pending_win_y);
+                s_saved_win_x = s_pending_win_x;
+                s_saved_win_y = s_pending_win_y;
+            } else {
+                center_window_on_display(s_window, create_w, create_h);
+            }
             SDL_DisplayID disp = get_current_display_id();
             s_active_dpi_scale = get_display_dpi_scale(disp, 0.0f);
             s_last_synced_display_id = disp;
@@ -872,12 +904,16 @@ static int init_window(int width, int height, const char* title, int fullscreen,
     zen__gfx_init();
     zen_audio_init();
     zen__vibration_init();
+    apply_pending_cursor_state();
     return 1;
 }
 
 int zen_ensure_context(void) {
     if (s_window) return 1;
-    return init_window(1280, 720, "Zenoo", 0, 1280, 720, 0);
+    int w = (s_viewport.base_w > 0) ? s_viewport.base_w : 1280;
+    int h = (s_viewport.base_h > 0) ? s_viewport.base_h : 720;
+    const char* title = (s_window_title[0] != '\0') ? s_window_title : "Zenoo";
+    return init_window(w, h, title, 0, w, h, 0);
 }
 
 int zen_init(int width, int height, const char* title) {
@@ -898,8 +934,19 @@ int zen_init_scaled_ex(int base_width, int base_height, const char* title, int w
     if (window_width > 0 && window_height > 0) {
         s_user_window_scale = 1.0f;
         s_follow_dpi_scale = 0;
+        s_pending_win_w = window_width;
+        s_pending_win_h = window_height;
+    } else if (scale > 0.0f) {
+        s_user_window_scale = scale;
+        s_follow_dpi_scale = 1;
+        s_pending_win_w = 0;
+        s_pending_win_h = 0;
+    } else if (s_pending_win_w > 0 && s_pending_win_h > 0) {
+        window_width = s_pending_win_w;
+        window_height = s_pending_win_h;
+        s_follow_dpi_scale = 0;
     } else {
-        s_user_window_scale = (scale > 0.0f) ? scale : 1.0f;
+        if (s_user_window_scale <= 0.0f) s_user_window_scale = 1.0f;
         s_follow_dpi_scale = 1;
     }
     return init_window(base_width, base_height, title, 0, window_width, window_height, 1);
@@ -963,6 +1010,13 @@ void zen_shutdown(void) {
     s_has_manual_size = 0;
     s_manual_logical_w = 0.0f;
     s_manual_logical_h = 0.0f;
+    s_pending_win_w = 0;
+    s_pending_win_h = 0;
+    s_has_pending_win_pos = 0;
+    s_pending_win_x = 0;
+    s_pending_win_y = 0;
+    s_cursor_visible = 1;
+    s_cursor_shape = -1;
 }
 
 const char* zen_get_version(void) {
@@ -1054,7 +1108,8 @@ static void end_frame_internal(int post_wait) {
     if (!s_window || !s_frame_open) return;
     s_frame_open = 0;
 
-    // 1. 画面へ表示
+    // 1. メイン画面 MSAA FBO 使用時のバックバッファ Resolve & 画面へ表示
+    zen__gfx_end_frame();
     SDL_GL_SwapWindow(s_window);
 
     // 2. このフレームで参照されたワンショット入力 (push/release/文字) をクリア
@@ -1197,10 +1252,14 @@ int zen_get_target_fps(void) {
 }
 
 void zen_set_vsync(int vsync) {
-    s_vsync = vsync;
+    s_vsync = vsync ? 1 : 0;
     if (s_window && s_gl_context) {
-        SDL_GL_SetSwapInterval(vsync ? 1 : 0);
+        SDL_GL_SetSwapInterval(s_vsync);
     }
+}
+
+int zen_get_vsync(void) {
+    return s_vsync ? 1 : 0;
 }
 
 int zen__is_wsl_d3d12(void) {
@@ -1237,6 +1296,14 @@ int zen_window_get_msaa_samples(void) {
     return s_window_msaa_samples;
 }
 
+int zen__window_needs_screen_msaa_fbo(void) {
+    if (zen__is_wsl_d3d12()) return 0;
+    if (s_window_msaa_samples > 0 && s_created_msaa_samples != s_window_msaa_samples) {
+        return s_window_msaa_samples;
+    }
+    return 0;
+}
+
 // ------------------------------------------
 // サイズ & スケーリング & フルスクリーン
 // ------------------------------------------
@@ -1245,8 +1312,36 @@ void zen_get_screen_size(int* width, int* height) {
     if (height) *height = s_viewport.base_h;
 }
 
-void zen_get_window_size(int* width, int* height) {
+void zen_set_screen_size(int width, int height) {
+    if (width <= 0 || height <= 0) return;
+    s_initial_base_w = width;
+    s_initial_base_h = height;
+    s_viewport.base_w = width;
+    s_viewport.base_h = height;
     if (s_window) {
+        int fb_w = width, fb_h = height;
+        SDL_GetWindowSizeInPixels(s_window, &fb_w, &fb_h);
+        if (s_scale_mode != ZEN_SCALE_RESIZE) {
+            update_viewport(fb_w, fb_h);
+        }
+    } else {
+        s_viewport.fb_w = width;
+        s_viewport.fb_h = height;
+        s_viewport.w = width;
+        s_viewport.h = height;
+        s_viewport.x = 0;
+        s_viewport.y = 0;
+        s_viewport.scale = 1.0f;
+    }
+}
+
+void zen_get_window_size(int* width, int* height) {
+    if (s_window && s_window_visible) {
+        SDL_GetWindowSize(s_window, width, height);
+    } else if (s_pending_win_w > 0 && s_pending_win_h > 0) {
+        if (width) *width = s_pending_win_w;
+        if (height) *height = s_pending_win_h;
+    } else if (s_window) {
         SDL_GetWindowSize(s_window, width, height);
     } else {
         zen_get_screen_size(width, height);
@@ -1254,11 +1349,16 @@ void zen_get_window_size(int* width, int* height) {
 }
 
 void zen_set_window_size(int width, int height) {
-    if (s_window && width > 0 && height > 0) {
-        s_follow_dpi_scale = 0;
+    if (width <= 0 || height <= 0) return;
+    s_pending_win_w = width;
+    s_pending_win_h = height;
+    s_follow_dpi_scale = 0;
+    if (s_window) {
         s_in_auto_resize = 1;
         SDL_SetWindowSize(s_window, width, height);
         s_in_auto_resize = 0;
+        s_saved_win_w = width;
+        s_saved_win_h = height;
         int fb_w = width, fb_h = height;
         SDL_GetWindowSizeInPixels(s_window, &fb_w, &fb_h);
         update_viewport(fb_w, fb_h);
@@ -1290,6 +1390,8 @@ void zen_set_window_scale(float scale) {
     if (scale <= 0.0f) return;
     s_user_window_scale = scale;
     s_follow_dpi_scale = 1;
+    s_pending_win_w = 0;
+    s_pending_win_h = 0;
     s_has_manual_size = 0;
     s_manual_logical_w = 0.0f;
     s_manual_logical_h = 0.0f;
@@ -1328,6 +1430,7 @@ void zen_set_window_scale(float scale) {
 }
 
 float zen_get_window_scale(void) {
+    if (!s_window || !s_window_visible) return s_user_window_scale;
     float dpi = zen_get_dpi_scale();
     if (dpi <= 0.0001f) dpi = 1.0f;
     return s_viewport.scale / dpi;
@@ -1370,7 +1473,12 @@ const char* zen_get_window_title(void) {
 }
 
 void zen_get_window_pos(int* x, int* y) {
-    if (s_window) {
+    if (s_window && s_window_visible) {
+        SDL_GetWindowPosition(s_window, x, y);
+    } else if (s_has_pending_win_pos) {
+        if (x) *x = s_pending_win_x;
+        if (y) *y = s_pending_win_y;
+    } else if (s_window) {
         SDL_GetWindowPosition(s_window, x, y);
     } else {
         if (x) *x = 0;
@@ -1379,8 +1487,13 @@ void zen_get_window_pos(int* x, int* y) {
 }
 
 void zen_set_window_pos(int x, int y) {
+    s_has_pending_win_pos = 1;
+    s_pending_win_x = x;
+    s_pending_win_y = y;
     if (s_window) {
         SDL_SetWindowPosition(s_window, x, y);
+        s_saved_win_x = x;
+        s_saved_win_y = y;
     }
 }
 
@@ -1408,17 +1521,23 @@ int zen_is_window_hovered(void) {
 // マウスカーソル & クリップボード
 // ------------------------------------------
 void zen_window_show_cursor(int show) {
+    s_cursor_visible = show ? 1 : 0;
     if (!s_window) return;
-    if (show) {
+    if (s_cursor_visible) {
         SDL_ShowCursor();
     } else {
         SDL_HideCursor();
     }
 }
 
+int zen_window_is_cursor_visible(void) {
+    return s_cursor_visible;
+}
+
 void zen_window_set_cursor(int shape) {
-    if (!s_window) return;
     if (shape < 0 || shape >= 10) shape = 0;
+    s_cursor_shape = shape;
+    if (!s_window) return;
     if (!s_cursors[shape]) {
         static const SDL_SystemCursor sdl_shapes[10] = {
             SDL_SYSTEM_CURSOR_DEFAULT,      // 0: ARROW

@@ -187,6 +187,7 @@ int  zen_is_resizing(void);
 double zen_get_time(void);
 float  zen_get_delta_time(void);
 void   zen_get_screen_size(int* width, int* height);  // 仮想解像度 (ゲーム内の論理座標系)
+void   zen_set_screen_size(int width, int height);    // 仮想解像度 (ゲーム内の論理座標系) の設定
 void   zen_get_window_size(int* width, int* height);  // OS ウィンドウのサイズ
 void   zen_set_window_size(int width, int height);    // OS ウィンドウのサイズ変更
 void   zen_set_window_title(const char* title);       // ウィンドウタイトルの動的変更
@@ -206,6 +207,7 @@ float  zen_get_dpi_scale(void);
 void   zen_set_target_fps(int fps); // 目標FPS設定 (デフォルト60fps固定。0で無制限)
 int    zen_get_target_fps(void);
 void   zen_set_vsync(int vsync);    // 1: VSync有効, 0: VSync無効
+int    zen_get_vsync(void);         // 1: VSync有効, 0: VSync無効
 void   zen_window_set_msaa_samples(int samples); // ウィンドウ直接描画のMSAAサンプル数 (デフォルト0: 無効, 4等で有効化)
 int    zen_window_get_msaa_samples(void);
 
@@ -224,6 +226,7 @@ enum ZenCursorShape {
 };
 
 void        zen_window_show_cursor(int show);
+int         zen_window_is_cursor_visible(void);
 void        zen_window_set_cursor(int shape);
 const char* zen_window_get_clipboard_string(void);
 void        zen_window_set_clipboard_string(const char* text);

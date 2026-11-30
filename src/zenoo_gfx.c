@@ -18,6 +18,70 @@ static GLuint s_active_program = 0;
 static int s_current_blend_mode = -1;
 static int s_context_gen = 1;
 static ZenImage* s_current_render_target = NULL;
+static GLuint s_screen_msaa_fbo = 0;
+static GLuint s_screen_msaa_rbo = 0;
+static int    s_screen_msaa_w = 0;
+static int    s_screen_msaa_h = 0;
+static int    s_screen_msaa_samples = 0;
+
+static void destroy_screen_msaa_fbo(void) {
+    if (s_screen_msaa_fbo) {
+        glDeleteFramebuffers(1, &s_screen_msaa_fbo);
+        s_screen_msaa_fbo = 0;
+    }
+    if (s_screen_msaa_rbo) {
+        glDeleteRenderbuffers(1, &s_screen_msaa_rbo);
+        s_screen_msaa_rbo = 0;
+    }
+    s_screen_msaa_w = 0;
+    s_screen_msaa_h = 0;
+    s_screen_msaa_samples = 0;
+}
+
+static GLuint ensure_screen_msaa_fbo(int fb_w, int fb_h) {
+    int req_samples = zen__window_needs_screen_msaa_fbo();
+    if (req_samples <= 0 || fb_w <= 0 || fb_h <= 0) {
+        destroy_screen_msaa_fbo();
+        return 0;
+    }
+
+    static GLint s_max_samples = 0;
+    if (s_max_samples <= 0) {
+        glGetIntegerv(GL_MAX_SAMPLES, &s_max_samples);
+        if (s_max_samples < 2) s_max_samples = 2;
+    }
+    GLsizei samples = (GLsizei)req_samples;
+    if (samples > s_max_samples) samples = (GLsizei)s_max_samples;
+    if (samples < 2) samples = 2;
+
+    if (s_screen_msaa_fbo && s_screen_msaa_w == fb_w && s_screen_msaa_h == fb_h && s_screen_msaa_samples == (int)samples) {
+        return s_screen_msaa_fbo;
+    }
+
+    destroy_screen_msaa_fbo();
+
+    glGenFramebuffers(1, &s_screen_msaa_fbo);
+    glGenRenderbuffers(1, &s_screen_msaa_rbo);
+    glBindRenderbuffer(GL_RENDERBUFFER, s_screen_msaa_rbo);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_RGBA8, fb_w, fb_h);
+    glBindFramebuffer(GL_FRAMEBUFFER, s_screen_msaa_fbo);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, s_screen_msaa_rbo);
+
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        destroy_screen_msaa_fbo();
+        return 0;
+    }
+
+    s_screen_msaa_w = fb_w;
+    s_screen_msaa_h = fb_h;
+    s_screen_msaa_samples = (int)samples;
+    return s_screen_msaa_fbo;
+}
+
+static GLuint active_screen_fbo(void) {
+    return s_screen_msaa_fbo ? s_screen_msaa_fbo : 0;
+}
 
 static void color_to_floats(uint32_t c, float out[4]) {
     out[0] = ((c >> 24) & 0xFF) / 255.0f;
@@ -114,12 +178,18 @@ void zen__gfx_on_context_recreated(void) {
     s_current_blend_mode = -1;
     s_active_program = 0;
     s_active_texture = s_white_texture;
+    s_screen_msaa_fbo = 0;
+    s_screen_msaa_rbo = 0;
+    s_screen_msaa_w = 0;
+    s_screen_msaa_h = 0;
+    s_screen_msaa_samples = 0;
 #if !defined(__EMSCRIPTEN__) && defined(GL_MULTISAMPLE)
     glEnable(GL_MULTISAMPLE);
 #endif
 }
 
 void zen__gfx_shutdown(void) {
+    destroy_screen_msaa_fbo();
     if (s_white_texture) {
         glDeleteTextures(1, &s_white_texture);
         s_white_texture = 0;
@@ -152,8 +222,9 @@ uint32_t zen__gfx_white_texture(void) {
 void zen__gfx_begin_frame(void) {
     const ZenViewport* vp = zen__viewport();
 
+    GLuint screen_fbo = ensure_screen_msaa_fbo(vp->fb_w, vp->fb_h);
     s_current_render_target = NULL;
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, screen_fbo);
 
     // 1. 全体を黒でクリア (レターボックス余白)
     glDisable(GL_SCISSOR_TEST);
@@ -172,6 +243,20 @@ void zen__gfx_begin_frame(void) {
 
     s_active_program = 0;
     s_active_texture = s_white_texture;
+}
+
+void zen__gfx_end_frame(void) {
+    if (!s_screen_msaa_fbo) return;
+    if (s_current_render_target != NULL) {
+        zen_set_render_target(NULL);
+    }
+    glDisable(GL_SCISSOR_TEST);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, s_screen_msaa_fbo);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+    glBlitFramebuffer(0, 0, s_screen_msaa_w, s_screen_msaa_h,
+                      0, 0, s_screen_msaa_w, s_screen_msaa_h,
+                      GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
 // ------------------------------------------
@@ -232,7 +317,7 @@ void zen_image_resolve_msaa(ZenImage* image) {
             glBindFramebuffer(GL_FRAMEBUFFER, s_current_render_target->fbo);
         }
     } else {
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glBindFramebuffer(GL_FRAMEBUFFER, active_screen_fbo());
     }
 }
 
@@ -297,7 +382,7 @@ void zen_set_render_target(ZenImage* target) {
         glViewport(0, 0, tw, th);
         glDisable(GL_SCISSOR_TEST); // FBO切り替え時は画面用シザーを解除
     } else {
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glBindFramebuffer(GL_FRAMEBUFFER, active_screen_fbo());
         // 画面復帰時はレターボックスのゲーム領域ビューポートとシザーを正しく復元
         const ZenViewport* vp = zen__viewport();
         glViewport(vp->x, vp->y, vp->w, vp->h);
