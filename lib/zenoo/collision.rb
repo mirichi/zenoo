@@ -321,8 +321,8 @@ module Zenoo
         at_x = @at_pivot ? pv_x : @at_x
         at_y = @at_pivot ? pv_y : @at_y
 
-        rel_cx = (at_x - pv_x) * pw + offset_x + p.animation_offset_x
-        rel_cy = (at_y - pv_y) * ph + offset_y + p.animation_offset_y
+        rel_cx = (at_x - pv_x) * pw + offset_x
+        rel_cy = (at_y - pv_y) * ph + offset_y
 
         if rel_cx.abs < 0.0001 && rel_cy.abs < 0.0001
           [wpv_x, wpv_y]

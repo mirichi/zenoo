@@ -691,23 +691,37 @@ module Zenoo
       @active_camera
     end
 
+    CAMERA_ARG_OMITTED = Object.new.freeze
+
+    def self.__push_camera_scope(cam)
+      state = [@camera, @camera_disabled_depth]
+      @camera = cam
+      @camera_disabled_depth = 0
+      __sync_active_camera
+      state
+    end
+
+    def self.__pop_camera_scope(state)
+      @camera = state[0]
+      @camera_disabled_depth = state[1]
+      __sync_active_camera
+    end
+
     # カメラ設定 (Zenoo::Camera)
     # - 引数なし: 現在のカメラを取得
-    # - 引数あり (ブロックなし): カメラを設定
-    # - ブロックあり: ブロック内のみカメラを適用
+    # - ブロックあり: ブロック内のみカメラを一時適用（`without_camera` 内でも有効）
+    # - カメラの永続設定は `Window.camera = cam` を使用してください
     #
-    # - `cam` (`Camera`, `nil`): 適用するカメラオブジェクト（省略時は現在のカメラを取得）
+    # - `cam` (`Camera`, `nil`): 一時適用するカメラオブジェクト（ブロック付き省略時は現在のカメラ）
     # - `&block`: 一時的にそのカメラを適用して描画を行うブロック
-    def self.camera(cam = nil, &block)
+    def self.camera(cam = CAMERA_ARG_OMITTED, &block)
       if block
-        old_cam = @camera
-        @camera = cam
-        __sync_active_camera
+        target_cam = cam.equal?(CAMERA_ARG_OMITTED) ? @camera : cam
+        state = __push_camera_scope(target_cam)
         yield
-        @camera = old_cam
-        __sync_active_camera
-      elsif cam
-        self.camera = cam
+        __pop_camera_scope(state)
+      elsif !cam.equal?(CAMERA_ARG_OMITTED)
+        raise ArgumentError, "Window.camera(cam) requires a block; use Window.camera = cam to set the camera"
       else
         @camera
       end
@@ -1955,9 +1969,11 @@ module Zenoo
       @canvas ||= Canvas.new
     end
 
-    def self.__begin_draw_path(camera)
+    def self.__begin_draw_path(camera, z = 0.0, blend = :alpha)
       c = canvas
       c.save
+      c.z = z.to_f
+      c.blend = blend
       cam = camera ? @active_camera : nil
       zoom, cam_ox, cam_oy = cam ? cam.view : [1.0, 0.0, 0.0]
       cam_ox += @offset_x
@@ -1978,9 +1994,11 @@ module Zenoo
     # ベクターパス描画 (HTML5 Canvas 2D API 互換のベクター図形描画)
     #
     # - `camera:` (`Boolean`): カメラ適用有無 (デフォルト: `true`)
+    # - `z:` (`Numeric`): パス内の描画に使うデフォルト Z オーダー (デフォルト: `0.0`)
+    # - `blend:` (`Symbol`): パス内の描画に使うデフォルトブレンドモード (デフォルト: `:alpha`)
     # - `&block`: パス描画用の `Canvas` オブジェクトを渡すブロック (`|c|`)
-    def self.draw_path(camera: true)
-      c = __begin_draw_path(camera)
+    def self.draw_path(camera: true, z: 0.0, blend: :alpha)
+      c = __begin_draw_path(camera, z, blend)
       yield c
       __end_draw_path(c)
     end

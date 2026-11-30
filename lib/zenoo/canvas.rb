@@ -22,6 +22,10 @@ module Zenoo
     def miter_limit=(v); @miter_limit = v; end   # マイター結合の突き出し上限倍率を設定します
     def global_alpha; @global_alpha; end         # 全体の不透明度 (`0..255`)
     def global_alpha=(v); @global_alpha = v; end # 全体の不透明度 (`0..255`) を設定します
+    def z; @z; end                               # 描画 Z オーダー（デフォルト: `0.0`）
+    def z=(v); @z = v.to_f; end                  # 描画 Z オーダーを設定します
+    def blend; @blend; end                       # ブレンドモード（デフォルト: `:alpha`）
+    def blend=(v); @blend = v; end               # ブレンドモードを設定します
 
     # 2D 変換行列 [a, c, e; b, d, f; 0, 0, 1]
     # x' = a*x + c*y + e
@@ -201,6 +205,8 @@ module Zenoo
       @line_join = :miter   # :miter, :bevel, :round
       @miter_limit = 10.0
       @global_alpha = 255
+      @z = 0.0
+      @blend = :alpha
 
       @transform = Transform.new
       @state_stack = []
@@ -334,6 +340,8 @@ module Zenoo
         line_join: @line_join,
         miter_limit: @miter_limit,
         global_alpha: @global_alpha,
+        z: @z,
+        blend: @blend,
         transform: @transform.dup
       })
     end
@@ -349,6 +357,8 @@ module Zenoo
       @line_join = state[:line_join]
       @miter_limit = state[:miter_limit]
       @global_alpha = state[:global_alpha]
+      @z = state[:z]
+      @blend = state[:blend]
       @transform = state[:transform]
     end
 
@@ -641,7 +651,9 @@ module Zenoo
     # 構築済みの全サブパスを塗りつぶす（`to_mesh` 内では頂点をキャプチャ）
     #
     # - `style` (`Color`, `Symbol`, `Array<Integer>`, `LinearGradient`, `RadialGradient`, `nil`): 塗りつぶし色またはグラデーション（省略時は `fill_style`）
-    def fill(style = nil)
+    # - `z:` (`Numeric`, `nil`): Z オーダー（省略時は `Canvas#z`）
+    # - `blend:` (`Symbol`, `nil`): ブレンドモード（省略時は `Canvas#blend`）
+    def fill(style = nil, z: nil, blend: nil)
       active_style = style || @fill_style
       coords = []
 
@@ -653,14 +665,16 @@ module Zenoo
       end
 
       return if coords.empty?
-      render_triangles_with_style(coords, active_style)
+      render_triangles_with_style(coords, active_style, z: z, blend: blend)
     end
 
     # 構築済みの全サブパスの輪郭線を描画する（`to_mesh` 内では頂点をキャプチャ）
     #
     # - `style` (`Color`, `Symbol`, `Array<Integer>`, `LinearGradient`, `RadialGradient`, `nil`): 線色またはグラデーション（省略時は `stroke_style`）
     # - `width` (`Numeric`, `nil`): 線の太さ（省略時は `line_width`）
-    def stroke(style = nil, width = nil)
+    # - `z:` (`Numeric`, `nil`): Z オーダー（省略時は `Canvas#z`）
+    # - `blend:` (`Symbol`, `nil`): ブレンドモード（省略時は `Canvas#blend`）
+    def stroke(style = nil, width = nil, z: nil, blend: nil)
       active_style = style || @stroke_style
       w = (width || @line_width).to_f
       return if w <= 0.0
@@ -674,16 +688,19 @@ module Zenoo
       end
 
       return if coords.empty?
-      render_triangles_with_style(coords, active_style)
+      render_triangles_with_style(coords, active_style, z: z, blend: blend)
     end
 
     private
 
-    def render_triangles_with_style(coords, style)
+    def render_triangles_with_style(coords, style, z: nil, blend: nil)
       if @mesh_capture
         capture_triangles_to_mesh(coords, style)
         return
       end
+
+      eff_z = (z.nil? ? @z : z).to_f
+      eff_blend = Backend.normalize_blend_mode(blend.nil? ? @blend : blend)
 
       num_verts = coords.size / 2
       verts = []
@@ -746,7 +763,9 @@ module Zenoo
         data,
         num_verts,
         shader: shader,
-        uniforms: uniforms
+        uniforms: uniforms,
+        blend: eff_blend,
+        z: eff_z
       )
     end
 

@@ -29,8 +29,8 @@ module Zenoo
 
     # カメラを生成します。
     #
-    # - `x:` (`Numeric`): カメラ中心のワールドX座標 (デフォルト: `0.0`)
-    # - `y:` (`Numeric`): カメラ中心のワールドY座標 (デフォルト: `0.0`)
+    # - `x:` (`Numeric`, `nil`): カメラ中心のワールドX座標 (省略時は `width * 0.5`、すなわち画面中央)
+    # - `y:` (`Numeric`, `nil`): カメラ中心のワールドY座標 (省略時は `height * 0.5`、すなわち画面中央)
     # - `zoom:` (`Numeric`): 拡大率 (`1.0` で等倍、デフォルト: `1.0`)
     # - `offset_x:` (`Numeric, nil`): スクリーン基準点のX座標 (省略時は画面中央)
     # - `offset_y:` (`Numeric, nil`): スクリーン基準点のY座標 (省略時は画面中央)
@@ -41,9 +41,11 @@ module Zenoo
     # - `bounds:` (`Array<Numeric>, nil`): カメラ移動範囲の制限 `[min_x, min_y, max_x, max_y]`
     # - `target_offset_x:` (`Numeric`): 追従対象からのX方向オフセット (デフォルト: `0.0`)
     # - `target_offset_y:` (`Numeric`): 追従対象からのY方向オフセット (デフォルト: `0.0`)
-    def initialize(x: 0.0, y: 0.0, zoom: 1.0, offset_x: nil, offset_y: nil, width: nil, height: nil, target: nil, smooth_speed: 0.0, bounds: nil, target_offset_x: 0.0, target_offset_y: 0.0)
-      @x = x.to_f
-      @y = y.to_f
+    def initialize(x: nil, y: nil, zoom: 1.0, offset_x: nil, offset_y: nil, width: nil, height: nil, target: nil, smooth_speed: 0.0, bounds: nil, target_offset_x: 0.0, target_offset_y: 0.0)
+      default_w = width ? width.to_f : (Window.width > 0 ? Window.width.to_f : 1280.0)
+      default_h = height ? height.to_f : (Window.height > 0 ? Window.height.to_f : 720.0)
+      @x = x.nil? ? (default_w * 0.5) : x.to_f
+      @y = y.nil? ? (default_h * 0.5) : y.to_f
       z = zoom.to_f
       @zoom = z.abs < 0.0001 ? (z < 0.0 ? -0.0001 : 1.0) : z
       @offset_x = offset_x ? offset_x.to_f : nil

@@ -13,6 +13,8 @@ module Zenoo
     def prev_x; @prev_x; end     # 前フレームの論理 X 座標
     def prev_y; @prev_y; end     # 前フレームの論理 Y 座標
     def duration; @duration; end # 押下継続フレーム数
+    def vpad_stick; @vpad_stick; end         # このタッチを捕捉している VirtualPad::Stick（未捕捉時は nil）
+    def vpad_stick=(v); @vpad_stick = v; end # このタッチを捕捉している VirtualPad::Stick を設定します
 
     # 新しいタッチセッションを初期化します（通常は `Input` 内部で自動生成されます）。
     #
@@ -32,6 +34,7 @@ module Zenoo
       @cancelled = false
       @consumed = false
       @duration = 0
+      @vpad_stick = nil
     end
 
     # 指がまだ画面に触れている状態かどうかを返します。
@@ -385,6 +388,50 @@ module Zenoo
     # - 戻り値: `Array<Float>` `[x, y]`
     def self.mouse_pos
       [mouse_x, mouse_y]
+    end
+
+    @prev_mouse_x = nil
+    @prev_mouse_y = nil
+    @mouse_dx = 0.0
+    @mouse_dy = 0.0
+
+    # 前フレームからのマウスの論理 X 移動量を返します。
+    #
+    # - 戻り値: `Float`
+    def self.mouse_dx
+      @mouse_dx
+    end
+
+    # 前フレームからのマウスの論理 Y 移動量を返します。
+    #
+    # - 戻り値: `Float`
+    def self.mouse_dy
+      @mouse_dy
+    end
+
+    # 現在のアクティブカメラを考慮したマウスのワールド X 座標を返します。
+    #
+    # - 戻り値: `Float`
+    def self.mouse_world_x
+      Window.to_world(mouse_x, mouse_y)[0]
+    end
+
+    # 現在のアクティブカメラを考慮したマウスのワールド Y 座標を返します。
+    #
+    # - 戻り値: `Float`
+    def self.mouse_world_y
+      Window.to_world(mouse_x, mouse_y)[1]
+    end
+
+    # 現在のアクティブカメラを考慮したマウスのワールド座標 `[x, y]` を返します。
+    #
+    # - 戻り値: `Array<Float>` `[world_x, world_y]`
+    def self.mouse_world_pos
+      Window.to_world(mouse_x, mouse_y)
+    end
+
+    def self.__release_mouse_touch!(touch)
+      @mouse_touch_id = nil if touch && @mouse_touch_id == touch.id
     end
 
     # タッチ操作をマウス左ボタンとしてエミュレートする対象の Touch を取得
@@ -881,9 +928,9 @@ module Zenoo
       act
     end
 
-    # 指定したアクション、または全アクションをクリア
+    # 指定したアクション、またはユーザー定義アクションをクリア（引数なし時はシステム既定アクションを復元）
     #
-    # - `name` (`Symbol`, `nil`): 削除するアクション名（`nil` の場合はすべての定義を削除）
+    # - `name` (`Symbol`, `nil`): 削除するアクション名（`nil` の場合は全定義を初期化しシステム既定アクションのみ残す）
     def self.clear_action(name = nil)
       if name
         sym = name.to_sym
@@ -892,6 +939,7 @@ module Zenoo
       else
         @actions.clear
         @action_prev_masks.clear
+        __init_default_actions
       end
     end
 
@@ -1216,6 +1264,18 @@ module Zenoo
       end
       @last_raw_mx = raw_mx
       @last_raw_my = raw_my
+
+      cur_mx = mouse_x.to_f
+      cur_my = mouse_y.to_f
+      if @prev_mouse_x.nil?
+        @mouse_dx = 0.0
+        @mouse_dy = 0.0
+      else
+        @mouse_dx = cur_mx - @prev_mouse_x
+        @mouse_dy = cur_my - @prev_mouse_y
+      end
+      @prev_mouse_x = cur_mx
+      @prev_mouse_y = cur_my
     end
 
     # GUI.begin_frame の直後に呼ばれ、VirtualPad の状態を今フレームの Input へ反映

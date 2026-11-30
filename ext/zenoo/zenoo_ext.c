@@ -843,6 +843,12 @@ static VALUE cruby_zen_ffi_shader_create(VALUE self, VALUE arg0, VALUE arg1) {
     return (ret) ? ULL2NUM((unsigned long long)(uintptr_t)(ret)) : Qnil;
 }
 
+static VALUE cruby_zen_shader_get_last_error(VALUE self) {
+    (void)self;
+    const char* ret = zen_shader_get_last_error();
+    return (ret) ? rb_utf8_str_new_cstr(ret) : Qnil;
+}
+
 static VALUE cruby_zen_shader_set_int(VALUE self, VALUE arg0, VALUE arg1, VALUE arg2) {
     (void)self;
     void* c_arg0 = NIL_P(arg0) ? NULL : (void*)(uintptr_t)NUM2ULL(arg0);
@@ -2140,6 +2146,7 @@ void Init_zenoo(void) {
     rb_define_singleton_method(rb_mC, "zen_image_sync_to_gpu", cruby_zen_image_sync_to_gpu, 1);
     rb_define_singleton_method(rb_mC, "zen_image_save", cruby_zen_image_save, 2);
     rb_define_singleton_method(rb_mC, "zen_ffi_shader_create", cruby_zen_ffi_shader_create, 2);
+    rb_define_singleton_method(rb_mC, "zen_shader_get_last_error", cruby_zen_shader_get_last_error, 0);
     rb_define_singleton_method(rb_mC, "zen_shader_set_int", cruby_zen_shader_set_int, 3);
     rb_define_singleton_method(rb_mC, "zen_shader_set_float", cruby_zen_shader_set_float, 3);
     rb_define_singleton_method(rb_mC, "zen_shader_set_vec2", cruby_zen_shader_set_vec2, 4);

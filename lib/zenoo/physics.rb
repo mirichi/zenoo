@@ -69,12 +69,13 @@ module Zenoo
       # - `target` (`PhysicsSprite`, `Object`): 反映先の剛体オブジェクト（`x`, `y`, `angle`, `vx`, `vy`, `omega` を持つもの）
       # - 戻り値: `self`
       def apply_to(target)
+        return self unless target && target.respond_to?(:vx=)
         target.x += @push_x
         target.y += @push_y
         target.angle += @d_angle if @d_angle != 0.0
         target.vx = @vx
         target.vy = @vy
-        target.omega = @omega
+        target.omega = @omega if target.respond_to?(:omega=)
         self
       end
 
@@ -510,35 +511,63 @@ module Zenoo
     def self.resolve(hit, a, b, restitution: nil, friction: nil, bounce_threshold: 0.5)
       return nil unless hit && a && b
 
+      dyn_a = a.respond_to?(:vx) && a.respond_to?(:vy)
+      dyn_b = b.respond_to?(:vx) && b.respond_to?(:vy)
+
       xa = a.x.to_f
       ya = a.y.to_f
-      vax = a.vx.to_f
-      vay = a.vy.to_f
-      wa = a.omega.to_f
-      shape_a = a.collider
+      vax = dyn_a ? a.vx.to_f : 0.0
+      vay = dyn_a ? a.vy.to_f : 0.0
+      wa = (dyn_a && a.respond_to?(:omega)) ? a.omega.to_f : 0.0
+      shape_a = a.respond_to?(:collider) ? a.collider : a
 
       xb = b.x.to_f
       yb = b.y.to_f
-      vbx = b.vx.to_f
-      vby = b.vy.to_f
-      wb = b.omega.to_f
-      shape_b = b.collider
+      vbx = dyn_b ? b.vx.to_f : 0.0
+      vby = dyn_b ? b.vy.to_f : 0.0
+      wb = (dyn_b && b.respond_to?(:omega)) ? b.omega.to_f : 0.0
+      shape_b = b.respond_to?(:collider) ? b.collider : b
 
-      restitution = restitution ? restitution.to_f : [a.restitution.to_f, b.restitution.to_f].max
+      if restitution
+        restitution = restitution.to_f
+      else
+        has_ra = a.respond_to?(:restitution)
+        has_rb = b.respond_to?(:restitution)
+        if has_ra && has_rb
+          restitution = [a.restitution.to_f, b.restitution.to_f].max
+        elsif has_ra
+          restitution = a.restitution.to_f
+        elsif has_rb
+          restitution = b.restitution.to_f
+        else
+          restitution = 0.0
+        end
+      end
+
       if friction
         friction = friction.to_f
       else
-        f_prod = a.friction.to_f * b.friction.to_f
-        friction = f_prod > 0.0 ? Math.sqrt(f_prod) : 0.0
+        has_fa = a.respond_to?(:friction)
+        has_fb = b.respond_to?(:friction)
+        if has_fa && has_fb
+          f_prod = a.friction.to_f * b.friction.to_f
+          friction = f_prod > 0.0 ? Math.sqrt(f_prod) : 0.0
+        elsif has_fa
+          friction = a.friction.to_f
+        elsif has_fb
+          friction = b.friction.to_f
+        else
+          friction = 0.0
+        end
       end
 
-      inv_ma = inv_mass_of(a)
-      inv_mb = inv_mass_of(b)
+      inv_ma = dyn_a ? inv_mass_of(a) : 0.0
+      inv_mb = dyn_b ? inv_mass_of(b) : 0.0
       inv_m_total = inv_ma + inv_mb
       return nil if inv_m_total <= 0.000001
 
-      inv_ia = inv_inertia_of(a)
-      inv_ib = inv_inertia_of(b)
+      inv_ia = dyn_a ? inv_inertia_of(a) : 0.0
+      inv_ib = dyn_b ? inv_inertia_of(b) : 0.0
 
       # めり込み押し戻し (逆質量比で配分)
       ratio_a = inv_ma / inv_m_total

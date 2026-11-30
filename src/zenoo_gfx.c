@@ -18,6 +18,7 @@ static GLuint s_active_program = 0;
 static int s_current_blend_mode = -1;
 static int s_context_gen = 1;
 static ZenImage* s_current_render_target = NULL;
+static char s_shader_last_error[1024] = {0};
 static GLuint s_screen_msaa_fbo = 0;
 static GLuint s_screen_msaa_rbo = 0;
 static int    s_screen_msaa_w = 0;
@@ -126,6 +127,8 @@ static GLuint compile_shader(GLenum type, const char* source) {
         char log[512];
         glGetShaderInfoLog(shader, sizeof(log), NULL, log);
         fprintf(stderr, "[Zenoo GFX] Shader compile error: %s\n", log);
+        snprintf(s_shader_last_error, sizeof(s_shader_last_error), "%s shader compile error: %s",
+                 (type == GL_VERTEX_SHADER ? "Vertex" : "Fragment"), log);
         glDeleteShader(shader);
         return 0;
     }
@@ -483,7 +486,9 @@ struct ZenShader {
 };
 
 ZenShader* zen_shader_create(const char* vert_src, const char* frag_src) {
+    s_shader_last_error[0] = '\0';
     if (!vert_src || !frag_src || strlen(vert_src) == 0 || strlen(frag_src) == 0) {
+        snprintf(s_shader_last_error, sizeof(s_shader_last_error), "Empty shader source");
         return NULL;
     }
     zen_ensure_context();
@@ -507,6 +512,7 @@ ZenShader* zen_shader_create(const char* vert_src, const char* frag_src) {
         char log[512];
         glGetProgramInfoLog(prog, sizeof(log), NULL, log);
         fprintf(stderr, "[Zenoo Shader] Link error: %s\n", log);
+        snprintf(s_shader_last_error, sizeof(s_shader_last_error), "Shader link error: %s", log);
         glDeleteShader(vs);
         glDeleteShader(fs);
         glDeleteProgram(prog);
@@ -526,6 +532,10 @@ ZenShader* zen_shader_create(const char* vert_src, const char* frag_src) {
     shader->loc_flip_y     = glGetUniformLocation(prog, "u_flip_y");
     shader->loc_texture    = glGetUniformLocation(prog, "u_texture");
     return shader;
+}
+
+const char* zen_shader_get_last_error(void) {
+    return s_shader_last_error;
 }
 
 void zen_shader_destroy(ZenShader* shader) {

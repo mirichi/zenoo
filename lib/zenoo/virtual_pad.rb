@@ -142,7 +142,7 @@ module Zenoo
         @vx = 0.0
         @vy = 0.0
 
-        if @touch && (@touch.released? || @touch.cancelled? || @touch.consumed?)
+        if @touch && (@touch.released? || @touch.cancelled?)
           @last_ox = @ox
           @last_oy = @oy
           @touch = nil
@@ -156,6 +156,9 @@ module Zenoo
             t = touches[i]
             if t.active? && !t.consumed? && VirtualPad.in_zone?(@zone, t.start_x, t.start_y, win_w, win_h)
               @touch = t
+              t.vpad_stick = self
+              t.consume!
+              Input.__release_mouse_touch!(t)
               @ox = @fixed_x ? @fixed_x : t.x
               @oy = @fixed_y ? @fixed_y : t.y
               @cx = @ox
@@ -393,6 +396,7 @@ module Zenoo
         @guide_x           = guide_x ? guide_x.to_f : nil
         @guide_y           = guide_y ? guide_y.to_f : nil
         @guide_color       = guide_color
+        @claimed_touches   = []
       end
 
       # 離されたタッチを評価し、条件を満たせばタップ／フリックのアクションを発火します。
@@ -403,15 +407,36 @@ module Zenoo
       # - `win_w` (`Numeric`): 論理画面幅
       # - `win_h` (`Numeric`): 論理画面高さ
       def update(touches, sticks, stick_moving, win_w, win_h)
+        # 既に終了して存在しないタッチ参照を掃除
+        ci = 0
+        while ci < @claimed_touches.length
+          ct = @claimed_touches[ci]
+          if ct.cancelled? || (!ct.active? && !ct.released?)
+            @claimed_touches.delete_at(ci)
+          else
+            ci += 1
+          end
+        end
+
         i = 0
         len = touches.length
         while i < len
           t = touches[i]
-          if t.released? && !t.consumed? && VirtualPad.in_zone?(@zone, t.start_x, t.start_y, win_w, win_h)
-            if @shared_with_stick
-              evaluate_shared_gesture(t, sticks, stick_moving)
-            else
-              evaluate_dedicated_gesture(t, stick_moving)
+          if !@shared_with_stick && t.active? && !t.consumed? && VirtualPad.in_zone?(@zone, t.start_x, t.start_y, win_w, win_h)
+            t.consume!
+            Input.__release_mouse_touch!(t)
+            @claimed_touches << t unless @claimed_touches.include?(t)
+          elsif t.released? && VirtualPad.in_zone?(@zone, t.start_x, t.start_y, win_w, win_h)
+            claimed = @claimed_touches.delete(t) ? true : false
+            shared_ok = @shared_with_stick && t.vpad_stick && sticks.include?(t.vpad_stick)
+            if claimed || !t.consumed? || shared_ok
+              t.consume!
+              Input.__release_mouse_touch!(t)
+              if @shared_with_stick
+                evaluate_shared_gesture(t, sticks, stick_moving)
+              else
+                evaluate_dedicated_gesture(t, stick_moving)
+              end
             end
           end
           i += 1
@@ -858,6 +883,7 @@ module Zenoo
             best_btn.touch = t
             best_btn.pressed = true
             t.consume!
+            Input.__release_mouse_touch!(t)
           end
         end
         ti += 1

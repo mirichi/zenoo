@@ -161,6 +161,7 @@ module Zenoo
       # Shader
       # ==========================================
       ffi_func :zen_ffi_shader_create, [:str, :str], :ptr
+      ffi_func :zen_shader_get_last_error, [], :str
       ffi_func :zen_shader_set_int, [:ptr, :str, :int], :void
       ffi_func :zen_shader_set_float, [:ptr, :str, :float], :void
       ffi_func :zen_shader_set_vec2, [:ptr, :str, :float, :float], :void

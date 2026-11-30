@@ -373,6 +373,7 @@ void      zen_set_render_target(ZenImage* target);
 typedef struct ZenShader ZenShader;
 
 ZenShader* zen_shader_create(const char* vert_src, const char* frag_src);
+const char* zen_shader_get_last_error(void);
 void       zen_shader_destroy(ZenShader* shader);
 
 void       zen_shader_set_int(ZenShader* shader, const char* name, int value);

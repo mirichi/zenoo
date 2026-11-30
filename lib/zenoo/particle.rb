@@ -1091,11 +1091,11 @@ module Zenoo
       em
     end
 
-    # 指定インデックスのエミッターを削除する（最低 1 つは残る）
+    # 指定インデックスのエミッターを削除する
     #
     # - `index` (`Integer`): 削除対象インデックス
     def remove_emitter(index)
-      @emitters.delete_at(index) if @emitters.length > 1
+      @emitters.delete_at(index)
     end
 
     # 指定インデックスのエミッターを取得する

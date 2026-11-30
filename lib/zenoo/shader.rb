@@ -18,7 +18,11 @@ module Zenoo
         frag_s = frag
       end
       ptr = Native::C.zen_ffi_shader_create(vert ? vert.to_s : "", frag_s ? frag_s.to_s : "")
-      raise RuntimeError, "Failed to compile shader" unless ptr
+      unless ptr
+        err = Native::C.zen_shader_get_last_error
+        msg = (err && !err.empty?) ? "Failed to compile shader: #{err}" : "Failed to compile shader"
+        raise RuntimeError, msg
+      end
 
       @ptr = ptr
       @box = [ptr]

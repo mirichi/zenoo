@@ -50,6 +50,7 @@ module Zenoo
       # - 戻り値: `Float`
       def bus_volume(bus = :master)
         b = bus.to_sym
+        return master_volume if b == :master
         @bus_volumes[b] || 1.0
       end
 
@@ -61,13 +62,17 @@ module Zenoo
       def set_bus_volume(bus, vol)
         b = bus.to_sym
         v = vol.to_f
+        if b == :master
+          self.master_volume = v
+          return v
+        end
         @bus_volumes[b] = v
-        # このバス（:master の場合は全サウンド）の実効音量を更新
+        # このバスの実効音量を更新
         i = 0
         len = @active_sounds.length
         while i < len
           s = @active_sounds[i]
-          s.__update_volume if s && (b == :master || s.bus == b)
+          s.__update_volume if s && s.bus == b
           i += 1
         end
         v
@@ -186,7 +191,7 @@ module Zenoo
       # - `loop_end:` (`Float`, `nil`): ループ終了位置（秒）
       # - `loop_start_sample:` (`Integer`, `nil`): ループ開始位置（PCM サンプル数）
       # - `loop_end_sample:` (`Integer`, `nil`): ループ終了位置（PCM サンプル数）
-      # - `max_polyphony:` (`Integer`, `nil`): 同時発音数上限（省略時は 1）
+      # - `max_polyphony:` (`Integer`, `nil`): 同時発音数上限（省略時は `:se` かつ非ストリーム時 `4`、それ以外は `1`）
       # - `min_interval:` (`Float`): 最小連続発音間隔（秒）
       # - `dedup_frame:` (`Boolean`): 同一フレーム内の重複再生を抑制するか
       # - `polyphony_behavior:` (`Symbol`): 上限到達時の挙動（`:stop_oldest` または `:drop`）
@@ -206,7 +211,8 @@ module Zenoo
           sound.set_loop_points(loop_start || 0.0, loop_end || 0.0)
         end
 
-        sound.max_polyphony = max_polyphony
+        eff_poly = max_polyphony.nil? ? ((bus.to_sym == :se && !stream) ? 4 : nil) : max_polyphony
+        sound.max_polyphony = eff_poly
         sound.min_interval = min_interval
         sound.dedup_frame = dedup_frame
         sound.polyphony_behavior = polyphony_behavior
@@ -239,13 +245,15 @@ module Zenoo
       # - `channels:` (`Integer`): チャンネル数（`1`: モノラル, `2`: ステレオ）
       # - `sample_rate:` (`Integer`): サンプリングレート（Hz）
       # - `bus:` (`Symbol`): 出力先オーディオバス
+      # - `max_polyphony:` (`Integer`, `nil`): 同時発音数上限（省略時は `:se` なら `4`、それ以外は `1`）
       # - 戻り値: `Zenoo::Sound`
-      def from_pcm(samples, channels: 1, sample_rate: 44100, bus: :se)
+      def from_pcm(samples, channels: 1, sample_rate: 44100, bus: :se, max_polyphony: nil)
         packed = samples.is_a?(Array) ? samples.pack('e*') : samples
         native_sound = Native::Sound.load_pcm(packed, channels, sample_rate)
 
         sound = new(native_sound)
         sound.bus = bus
+        sound.max_polyphony = max_polyphony.nil? ? (bus.to_sym == :se ? 4 : nil) : max_polyphony
         sound.__set_pcm_data(packed, channels, sample_rate)
         sound
       end
@@ -485,8 +493,7 @@ module Zenoo
 
     # 実効音量の再計算と全ボイスへの反映
     def __update_volume
-      master_vol = Audio.bus_volume(:master)
-      bus_vol = (@bus == :master) ? master_vol : (master_vol * Audio.bus_volume(@bus))
+      bus_vol = (@bus == :master) ? 1.0 : Audio.bus_volume(@bus)
       eff = @base_volume * bus_vol * @fade_volume
       i = 0
       while i < @voices.length
@@ -496,8 +503,7 @@ module Zenoo
     end
 
     def __update_voice_volume(voice)
-      master_vol = Audio.bus_volume(:master)
-      bus_vol = (@bus == :master) ? master_vol : (master_vol * Audio.bus_volume(@bus))
+      bus_vol = (@bus == :master) ? 1.0 : Audio.bus_volume(@bus)
       voice.volume = @base_volume * bus_vol * @fade_volume
     end
 

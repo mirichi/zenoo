@@ -701,7 +701,6 @@ module Zenoo
       else
         actual = color || Zenoo::Window.bg_color
         @screen_clear_color = actual
-        Zenoo::Window.bg_color = actual
         Native::C.zen_batch_set_clear(color_to_uint32(actual) & 0xFFFFFFFF)
       end
     end

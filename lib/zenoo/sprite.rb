@@ -247,10 +247,11 @@ module Zenoo
       @vanished = true
       kill_tweens
       if (ch = @children)
+        snapshot = ch.dup
         i = 0
-        len = ch.length
+        len = snapshot.length
         while i < len
-          ch[i].__vanish_recursive
+          snapshot[i].__vanish_recursive
           i += 1
         end
       end
@@ -274,10 +275,11 @@ module Zenoo
     def update_children
       ch = @children
       return unless ch
+      snapshot = ch.dup
       i = 0
-      len = ch.length
+      len = snapshot.length
       while i < len
-        c = ch[i]
+        c = snapshot[i]
         c.update unless c.vanished?
         i += 1
       end
@@ -1240,10 +1242,11 @@ module Zenoo
     def draw_children
       ch = @children
       return unless ch
+      snapshot = ch.dup
       i = 0
-      len = ch.length
+      len = snapshot.length
       while i < len
-        c = ch[i]
+        c = snapshot[i]
         c.draw unless c.vanished?
         i += 1
       end
