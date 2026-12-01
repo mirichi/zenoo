@@ -805,8 +805,6 @@ module Zenoo
         wt.scale_y = p_sy * @scale_y
         wt.angle = (p_sx * p_sy < 0.0) ? (p_wt.angle - @angle) : (p_wt.angle + @angle)
       else
-        wt.x = @x
-        wt.y = @y
         wt.pivot_x = @x + (@pivot_x - @anchor_x) * w
         wt.pivot_y = @y + (@pivot_y - @anchor_y) * h
         wt.scale_x = @scale_x
@@ -822,13 +820,27 @@ module Zenoo
         wt.cos = Math.cos(rad)
         wt.sin = Math.sin(rad)
       end
+
+      unless @parent
+        lx = (@anchor_x - @pivot_x) * w
+        ly = (@anchor_y - @pivot_y) * h
+        if (lx.abs < 0.0001 && ly.abs < 0.0001) || (wt.angle == 0.0 && @scale_x == 1.0 && @scale_y == 1.0)
+          wt.x = @x
+          wt.y = @y
+        else
+          slx = lx * @scale_x
+          sly = ly * @scale_y
+          wt.x = wt.pivot_x + slx * wt.cos - sly * wt.sin
+          wt.y = wt.pivot_y + slx * wt.sin + sly * wt.cos
+        end
+      end
     end
 
     # 親の変換をすべて合成したワールド空間での X 座標を返します。
     #
     # - 戻り値: `Float`
     def world_x
-      if @parent
+      if @parent || ((@anchor_x != @pivot_x || @anchor_y != @pivot_y) && (@angle != 0.0 || @scale_x != 1.0 || @scale_y != 1.0))
         update_world_transform if world_dirty?
         @world_transform.x
       else
@@ -840,7 +852,7 @@ module Zenoo
     #
     # - 戻り値: `Float`
     def world_y
-      if @parent
+      if @parent || ((@anchor_x != @pivot_x || @anchor_y != @pivot_y) && (@angle != 0.0 || @scale_x != 1.0 || @scale_y != 1.0))
         update_world_transform if world_dirty?
         @world_transform.y
       else

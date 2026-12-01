@@ -592,18 +592,18 @@ class ZeroGravityDemo
   def apply_constraints(mx, my)
     # 1. マウスドラッグ拘束 (掴んだ点をマウスカーソルへ追従・トルク回転)
     if @drag_mode == :move && @active_item && @drag_anchor
-      @active_item.constrain_point(mx, my, anchor: @drag_anchor, stiffness: 0.55, damping: 0.88)
+      @active_item.constrain_point(mx, my, offset: @drag_anchor, stiffness: 0.55, damping: 0.88)
     end
 
     # 2. 定常拘束群
     @constraints.each do |c|
       case c[:type]
       when :pin
-        c[:a].constrain_pin(c[:b], pivot: c[:pivot], anchor_a: c[:anchor_a], anchor_b: c[:anchor_b])
+        c[:a].constrain_pin(c[:b], point: c[:pivot], offset_a: c[:anchor_a], offset_b: c[:anchor_b])
       when :weld
         c[:a].constrain_weld(c[:b], offset: c[:offset], angle: c[:angle], stiffness: 1.0)
       when :distance
-        c[:a].constrain_distance(c[:b], length: c[:length], min: c[:min], max: c[:max], anchor_a: c[:anchor_a], anchor_b: c[:anchor_b])
+        c[:a].constrain_distance(c[:b], length: c[:length], min: c[:min], max: c[:max], offset_a: c[:anchor_a], offset_b: c[:anchor_b])
       end
     end
   end

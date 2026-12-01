@@ -776,11 +776,11 @@ module Zenoo
     # - `body` (`PhysicsSprite`, `Object`): 対象物体
     # - `tx` (`Float`): 目標ワールド X 座標（マウス X 等）
     # - `ty` (`Float`): 目標ワールド Y 座標（マウス Y 等）
-    # - `anchor` (`Array<Float>`, `nil`): 物体上のローカル接続点 `[lx, ly]`（省略時は重心 `[0, 0]`）
+    # - `offset` (`Array<Float>`, `nil`): 物体上のローカル接続点 `[lx, ly]`（ピクセル、省略時は重心 `[0, 0]`）
     # - `stiffness` (`Float`): 引っ張りの強さ（`0.0`〜`1.0`）
     # - `damping` (`Float`): 速度減衰率（`0.0`〜`1.0`）
     # - 戻り値: `Boolean` | `nil`
-    def self.constrain_point(body, tx, ty, anchor: nil, stiffness: 0.3, damping: 0.85)
+    def self.constrain_point(body, tx, ty, offset: nil, stiffness: 0.3, damping: 0.85)
       return nil unless body
 
       inv_m = inv_mass_of(body)
@@ -794,12 +794,12 @@ module Zenoo
       omega = body.omega.to_f
       angle = body.angle.to_f
 
-      # アンカー点の現在ワールド座標
+      # 接続点の現在ワールド座標
       rad = angle * DEG_TO_RAD
       c = Math.cos(rad)
       s = Math.sin(rad)
-      lx = anchor ? anchor[0].to_f : 0.0
-      ly = anchor ? anchor[1].to_f : 0.0
+      lx = offset ? offset[0].to_f : 0.0
+      ly = offset ? offset[1].to_f : 0.0
 
       rx = lx * c - ly * s
       ry = lx * s + ly * c
@@ -837,11 +837,11 @@ module Zenoo
     #
     # - `a` (`PhysicsSprite`, `Object`): 物体 A
     # - `b` (`PhysicsSprite`, `Object`, `Array<Float>`, `nil`): 物体 B（`nil` または `[x, y]` の場合は空間の固定点に結合）
-    # - `pivot` (`Array<Float>`, `nil`): ワールド結合点座標 `[px, py]`
-    # - `anchor_a` (`Array<Float>`, `nil`): 物体 A のローカル結合点 `[lx, ly]`
-    # - `anchor_b` (`Array<Float>`, `nil`): 物体 B のローカル結合点 `[lx, ly]`
+    # - `point` (`Array<Float>`, `nil`): ワールド結合点座標 `[px, py]`（ピクセル）
+    # - `offset_a` (`Array<Float>`, `nil`): 物体 A のローカル結合点 `[lx, ly]`（ピクセル）
+    # - `offset_b` (`Array<Float>`, `nil`): 物体 B のローカル結合点 `[lx, ly]`（ピクセル）
     # - 戻り値: `Boolean` | `nil`
-    def self.constrain_pin(a, b = nil, pivot: nil, anchor_a: nil, anchor_b: nil)
+    def self.constrain_pin(a, b = nil, point: nil, offset_a: nil, offset_b: nil)
       return nil unless a
 
       xa = a.x.to_f
@@ -854,9 +854,9 @@ module Zenoo
       ca = Math.cos(rad_a)
       sa = Math.sin(rad_a)
 
-      # anchor_a の決定: 指定があればそれ、無ければ重心 [0, 0]
-      lax = anchor_a ? anchor_a[0].to_f : 0.0
-      lay = anchor_a ? anchor_a[1].to_f : 0.0
+      # offset_a の決定: 指定があればそれ、無ければ重心 [0, 0]
+      lax = offset_a ? offset_a[0].to_f : 0.0
+      lay = offset_a ? offset_a[1].to_f : 0.0
 
       rax = lax * ca - lay * sa
       ray = lax * sa + lay * ca
@@ -865,8 +865,8 @@ module Zenoo
 
       is_fixed = b.nil? || b.is_a?(Array)
       if is_fixed
-        pbx = b.is_a?(Array) ? b[0].to_f : (pivot ? pivot[0].to_f : pax)
-        pby = b.is_a?(Array) ? b[1].to_f : (pivot ? pivot[1].to_f : pay)
+        pbx = b.is_a?(Array) ? b[0].to_f : (point ? point[0].to_f : pax)
+        pby = b.is_a?(Array) ? b[1].to_f : (point ? point[1].to_f : pay)
         vbx = 0.0
         vby = 0.0
         wb = 0.0
@@ -885,8 +885,8 @@ module Zenoo
         cb = Math.cos(rad_b)
         sb = Math.sin(rad_b)
 
-        lbx = anchor_b ? anchor_b[0].to_f : 0.0
-        lby = anchor_b ? anchor_b[1].to_f : 0.0
+        lbx = offset_b ? offset_b[0].to_f : 0.0
+        lby = offset_b ? offset_b[1].to_f : 0.0
 
         rbx = lbx * cb - lby * sb
         rby = lbx * sb + lby * cb
@@ -1108,10 +1108,10 @@ module Zenoo
     # - `length` (`Float`, `nil`): 目標固定距離（省略時は `min`/`max`、両方未指定なら現在の距離）
     # - `min` (`Float`, `nil`): 最小距離（伸縮ロッド用）
     # - `max` (`Float`, `nil`): 最大距離（ロープ・糸用）
-    # - `anchor_a` (`Array<Float>`, `nil`): 物体 A のローカル接続点 `[lx, ly]`
-    # - `anchor_b` (`Array<Float>`, `nil`): 物体 B のローカル接続点 `[lx, ly]`
+    # - `offset_a` (`Array<Float>`, `nil`): 物体 A のローカル接続点 `[lx, ly]`（ピクセル）
+    # - `offset_b` (`Array<Float>`, `nil`): 物体 B のローカル接続点 `[lx, ly]`（ピクセル）
     # - 戻り値: `Boolean` | `nil`
-    def self.constrain_distance(a, b, length: nil, min: nil, max: nil, anchor_a: nil, anchor_b: nil)
+    def self.constrain_distance(a, b, length: nil, min: nil, max: nil, offset_a: nil, offset_b: nil)
       return nil unless a && b
 
       xa = a.x.to_f
@@ -1119,7 +1119,7 @@ module Zenoo
       vax = a.vx.to_f
       vay = a.vy.to_f
       wa = a.omega.to_f
-      pax, pay = local_to_world(a, anchor_a ? anchor_a[0].to_f : 0.0, anchor_a ? anchor_a[1].to_f : 0.0)
+      pax, pay = local_to_world(a, offset_a ? offset_a[0].to_f : 0.0, offset_a ? offset_a[1].to_f : 0.0)
 
       is_fixed = b.is_a?(Array)
       if is_fixed
@@ -1136,7 +1136,7 @@ module Zenoo
         vbx = b.vx.to_f
         vby = b.vy.to_f
         wb = b.omega.to_f
-        pbx, pby = local_to_world(b, anchor_b ? anchor_b[0].to_f : 0.0, anchor_b ? anchor_b[1].to_f : 0.0)
+        pbx, pby = local_to_world(b, offset_b ? offset_b[0].to_f : 0.0, offset_b ? offset_b[1].to_f : 0.0)
       end
 
       dx = pbx - pax
@@ -1362,22 +1362,22 @@ module Zenoo
     #
     # - `tx` (`Float`): 目標ワールド X 座標
     # - `ty` (`Float`): 目標ワールド Y 座標
-    # - `anchor` (`Array<Float>`, `nil`): 自身のローカル接続点 `[lx, ly]`
+    # - `offset` (`Array<Float>`, `nil`): 自身のローカル接続点 `[lx, ly]`（ピクセル）
     # - `kwargs` (`Hash`): `Zenoo::Physics.constrain_point` に渡すオプション（`stiffness:`, `damping:`）
     # - 戻り値: `Boolean` | `nil`
-    def constrain_point(tx, ty, anchor: nil, **kwargs)
-      Physics.constrain_point(self, tx, ty, anchor: anchor, **kwargs)
+    def constrain_point(tx, ty, offset: nil, **kwargs)
+      Physics.constrain_point(self, tx, ty, offset: offset, **kwargs)
     end
 
     # 相手物体（または固定点）とのピン結合
     #
     # - `other` (`PhysicsSprite`, `Object`, `Array<Float>`, `nil`): 結合相手または固定座標 `[x, y]`
-    # - `pivot` (`Array<Float>`, `nil`): ワールド結合点 `[px, py]`
-    # - `anchor_a` (`Array<Float>`, `nil`): 自身のローカル結合点 `[lx, ly]`
-    # - `anchor_b` (`Array<Float>`, `nil`): 相手のローカル結合点 `[lx, ly]`
+    # - `point` (`Array<Float>`, `nil`): ワールド結合点 `[px, py]`（ピクセル）
+    # - `offset_a` (`Array<Float>`, `nil`): 自身のローカル結合点 `[lx, ly]`（ピクセル）
+    # - `offset_b` (`Array<Float>`, `nil`): 相手のローカル結合点 `[lx, ly]`（ピクセル）
     # - 戻り値: `Boolean` | `nil`
-    def constrain_pin(other = nil, pivot: nil, anchor_a: nil, anchor_b: nil)
-      Physics.constrain_pin(self, other, pivot: pivot, anchor_a: anchor_a, anchor_b: anchor_b)
+    def constrain_pin(other = nil, point: nil, offset_a: nil, offset_b: nil)
+      Physics.constrain_pin(self, other, point: point, offset_a: offset_a, offset_b: offset_b)
     end
 
     # 相手物体との完全固定 (溶接 / リジッド結合)
@@ -1397,11 +1397,11 @@ module Zenoo
     # - `length` (`Float`, `nil`): 目標固定距離
     # - `min` (`Float`, `nil`): 最小距離
     # - `max` (`Float`, `nil`): 最大距離
-    # - `anchor_a` (`Array<Float>`, `nil`): 自身のローカル接続点 `[lx, ly]`
-    # - `anchor_b` (`Array<Float>`, `nil`): 相手のローカル接続点 `[lx, ly]`
+    # - `offset_a` (`Array<Float>`, `nil`): 自身のローカル接続点 `[lx, ly]`（ピクセル）
+    # - `offset_b` (`Array<Float>`, `nil`): 相手のローカル接続点 `[lx, ly]`（ピクセル）
     # - 戻り値: `Boolean` | `nil`
-    def constrain_distance(other, length: nil, min: nil, max: nil, anchor_a: nil, anchor_b: nil)
-      Physics.constrain_distance(self, other, length: length, min: min, max: max, anchor_a: anchor_a, anchor_b: anchor_b)
+    def constrain_distance(other, length: nil, min: nil, max: nil, offset_a: nil, offset_b: nil)
+      Physics.constrain_distance(self, other, length: length, min: min, max: max, offset_a: offset_a, offset_b: offset_b)
     end
   end
 end
