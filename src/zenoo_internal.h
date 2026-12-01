@@ -88,5 +88,6 @@ void        zen__texture_release(ZenTexture* texture);
 // ------------------------------------------
 void zen__batch_shutdown(void);
 void zen__font_shutdown(void);
+void zen__font_release_retired_atlases(void);
 
 #endif // ZENOO_INTERNAL_H

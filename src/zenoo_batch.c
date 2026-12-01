@@ -11,6 +11,8 @@
 #include <math.h>
 #include "zenoo.h"
 
+extern void zen__font_release_retired_atlases(void);
+
 #define ZEN_MAX_PIPELINES    64
 #define ZEN_MAX_EXEC_DEPTH   32
 #define ZEN_LAYOUT_CAP       16
@@ -155,9 +157,10 @@ static int   s_sprite_color_staged = 0;
 static float s_tri_rgba[12];   /* c1(4), c2(4), c3(4) */
 
 /* Text Staging State */
-static float* s_text_floats = NULL;
-static int    s_text_glyphs = 0;
-static int    s_text_cap    = 0; /* in glyphs (1 glyph = 28 floats) */
+static float*     s_text_floats = NULL;
+static ZenImage** s_text_atlases = NULL;
+static int        s_text_glyphs = 0;
+static int        s_text_cap    = 0; /* in glyphs (1 glyph = 28 floats) */
 static float  s_txt_c[4];
 static float  s_txt_p0[4];
 static float  s_txt_p1[4];
@@ -1033,6 +1036,7 @@ void zen_batch_flush_screen(uint32_t default_bg_color) {
         s_vertex_used = 0;
         s_uniform_used = 0;
         s_uniform_staging_active = 0;
+        zen__font_release_retired_atlases();
     }
 }
 
@@ -1307,15 +1311,20 @@ void zen_batch_enqueue_triangle_grad(
 /* ==========================================
  * Fast C Text Staging & Commit
  * ========================================== */
-static float* alloc_staged_glyph(void) {
+static float* alloc_staged_glyph(ZenImage* atlas_img) {
     if (s_text_glyphs == s_text_cap) {
         int new_cap = s_text_cap == 0 ? 256 : s_text_cap * 2;
         float* grown = (float*)realloc(s_text_floats, (size_t)new_cap * 28u * sizeof(float));
         if (!grown) return NULL;
         s_text_floats = grown;
+        ZenImage** grown_atlases = (ZenImage**)realloc(s_text_atlases, (size_t)new_cap * sizeof(ZenImage*));
+        if (!grown_atlases) return NULL;
+        s_text_atlases = grown_atlases;
         s_text_cap = new_cap;
     }
-    return s_text_floats + (size_t)(s_text_glyphs++) * 28u;
+    int idx = s_text_glyphs++;
+    s_text_atlases[idx] = atlas_img;
+    return s_text_floats + (size_t)idx * 28u;
 }
 
 static int decode_utf8_char(const unsigned char** p) {
@@ -1388,7 +1397,7 @@ void zen_batch_stage_text_line(
                 gx = pen_x + g.x0;
                 gy = pen_y + g.y0;
             }
-            float* dst = alloc_staged_glyph();
+            float* dst = alloc_staged_glyph(zen_font_get_atlas_image());
             if (dst) {
                 dst[0]=gx; dst[1]=gy; dst[2]=g.x1 - g.x0; dst[3]=g.y1 - g.y0;
                 dst[4]=s_txt_c[0];  dst[5]=s_txt_c[1];  dst[6]=s_txt_c[2];  dst[7]=s_txt_c[3];
@@ -1417,7 +1426,7 @@ void zen_batch_stage_glyph(
     float gx, float gy, float gw, float gh,
     float is_bmp, float u0, float v0, float uw, float vh, int has_override
 ) {
-    float* dst = alloc_staged_glyph();
+    float* dst = alloc_staged_glyph(zen_font_get_atlas_image());
     if (!dst) return;
     dst[0]=gx; dst[1]=gy; dst[2]=gw; dst[3]=gh;
     if (has_override) {
@@ -1439,31 +1448,131 @@ int zen_batch_staged_glyph_count(void) {
     return s_text_glyphs;
 }
 
-void zen_batch_commit_text(ZenImage* atlas_image, ZenShader* shader, int blend, float z) {
-    if (s_text_glyphs <= 0) return;
-    int cnt = s_text_glyphs;
-    s_text_glyphs = 0;
+static int is_bitmap_shadow_glyph(const float* g) {
+    return g[21] > 0.5f && g[19] > 0.0f && (g[9] > 0.0f || g[10] != 0.0f || g[11] != 0.0f);
+}
 
-    uint32_t bytes = (uint32_t)cnt * 28u * (uint32_t)sizeof(float);
-    float* dst = NULL;
-    uint32_t off = alloc_vertex_bytes(bytes, &dst);
-    if (off == UINT32_MAX || !dst) return;
-    memcpy(dst, s_text_floats, bytes);
-    if (blend_uses_premultiplied_rgb(blend)) {
-        for (int i = 0; i < cnt; i++) {
-            dst[(size_t)i * 28u + 23u] = 1.0f;
-        }
-    }
+static void write_bmp_shadow_quad(
+    float* dst, const float* g, float ox, float oy, float alpha_scale, float premul_flag
+) {
+    dst[0] = g[0] + g[10] + ox;
+    dst[1] = g[1] + g[11] + oy;
+    dst[2] = g[2];
+    dst[3] = g[3];
+    dst[4] = g[16];
+    dst[5] = g[17];
+    dst[6] = g[18];
+    dst[7] = g[19] * alpha_scale;
+    memset(dst + 8, 0, 12u * sizeof(float));
+    dst[20] = g[20];
+    dst[21] = 1.0f;
+    dst[22] = g[22];
+    dst[23] = premul_flag;
+    dst[24] = g[24];
+    dst[25] = g[25];
+    dst[26] = g[26];
+    dst[27] = g[27];
+}
 
+static ZenImage* staged_glyph_atlas(int idx, ZenImage* fallback) {
+    ZenImage* img = s_text_atlases ? s_text_atlases[idx] : NULL;
+    return img ? img : fallback;
+}
+
+static void push_font_draw_cmd(uint32_t off, uint32_t bytes, int count, ZenImage* img, ZenShader* shader, int blend, float z) {
     ZenDrawCmd* cmd = push_cmd_slot(active_queue(), z);
     if (!cmd) return;
     cmd->pipeline_id = ZEN_PIPE_FONT;
     cmd->data_offset = off;
     cmd->data_bytes  = bytes;
-    cmd->count       = cnt;
-    cmd->image       = atlas_image;
+    cmd->count       = count;
+    cmd->image       = img;
     cmd->shader      = shader;
     cmd->blend       = blend;
+}
+
+void zen_batch_commit_text(ZenImage* atlas_image, ZenShader* shader, int blend, float z) {
+    if (s_text_glyphs <= 0) return;
+    int cnt = s_text_glyphs;
+    s_text_glyphs = 0;
+
+    int premul = blend_uses_premultiplied_rgb(blend);
+    float premul_flag = premul ? 1.0f : 0.0f;
+
+    int has_bmp_shadow = 0;
+    for (int i = 0; i < cnt; i++) {
+        if (is_bitmap_shadow_glyph(s_text_floats + (size_t)i * 28u)) {
+            has_bmp_shadow = 1;
+            break;
+        }
+    }
+
+    if (has_bmp_shadow) {
+        int run_start = 0;
+        while (run_start < cnt) {
+            ZenImage* run_atlas = staged_glyph_atlas(run_start, atlas_image);
+            int run_end = run_start + 1;
+            while (run_end < cnt && staged_glyph_atlas(run_end, atlas_image) == run_atlas) {
+                run_end++;
+            }
+
+            int shadow_cnt = 0;
+            for (int i = run_start; i < run_end; i++) {
+                const float* g = s_text_floats + (size_t)i * 28u;
+                if (is_bitmap_shadow_glyph(g)) {
+                    shadow_cnt += (g[9] > 0.0f) ? 4 : 1;
+                }
+            }
+
+            if (shadow_cnt > 0) {
+                uint32_t sbytes = (uint32_t)shadow_cnt * 28u * (uint32_t)sizeof(float);
+                float* sdst = NULL;
+                uint32_t soff = alloc_vertex_bytes(sbytes, &sdst);
+                if (soff != UINT32_MAX && sdst) {
+                    int widx = 0;
+                    for (int i = run_start; i < run_end; i++) {
+                        const float* g = s_text_floats + (size_t)i * 28u;
+                        if (!is_bitmap_shadow_glyph(g)) continue;
+                        if (g[9] > 0.0f) {
+                            float b = g[9] * 0.5f;
+                            write_bmp_shadow_quad(sdst + (size_t)(widx++) * 28u, g, -b, -b, 0.35f, premul_flag);
+                            write_bmp_shadow_quad(sdst + (size_t)(widx++) * 28u, g,  b, -b, 0.35f, premul_flag);
+                            write_bmp_shadow_quad(sdst + (size_t)(widx++) * 28u, g, -b,  b, 0.35f, premul_flag);
+                            write_bmp_shadow_quad(sdst + (size_t)(widx++) * 28u, g,  b,  b, 0.35f, premul_flag);
+                        } else {
+                            write_bmp_shadow_quad(sdst + (size_t)(widx++) * 28u, g, 0.0f, 0.0f, 1.0f, premul_flag);
+                        }
+                    }
+                    push_font_draw_cmd(soff, sbytes, shadow_cnt, run_atlas, shader, blend, z);
+                }
+            }
+            run_start = run_end;
+        }
+    }
+
+    int run_start = 0;
+    while (run_start < cnt) {
+        ZenImage* run_atlas = staged_glyph_atlas(run_start, atlas_image);
+        int run_end = run_start + 1;
+        while (run_end < cnt && staged_glyph_atlas(run_end, atlas_image) == run_atlas) {
+            run_end++;
+        }
+
+        int run_cnt = run_end - run_start;
+        uint32_t bytes = (uint32_t)run_cnt * 28u * (uint32_t)sizeof(float);
+        float* dst = NULL;
+        uint32_t off = alloc_vertex_bytes(bytes, &dst);
+        if (off != UINT32_MAX && dst) {
+            memcpy(dst, s_text_floats + (size_t)run_start * 28u, bytes);
+            if (premul) {
+                for (int i = 0; i < run_cnt; i++) {
+                    dst[(size_t)i * 28u + 23u] = 1.0f;
+                }
+            }
+            push_font_draw_cmd(off, bytes, run_cnt, run_atlas, shader, blend, z);
+        }
+        run_start = run_end;
+    }
 }
 
 /* ==========================================
@@ -1667,6 +1776,8 @@ void zen__batch_shutdown(void) {
 
     free(s_text_floats);
     s_text_floats = NULL;
+    free(s_text_atlases);
+    s_text_atlases = NULL;
     s_text_glyphs = 0;
     s_text_cap = 0;
 

@@ -1184,6 +1184,13 @@ module Zenoo
         new(RAW_PTR, ptr)
       end
 
+      def clone_voice
+        ptr = C.zen_sound_clone(@ptr)
+        return nil unless ptr
+
+        Native::Sound.new(RAW_PTR, ptr)
+      end
+
       def play
         C.zen_sound_play(@ptr)
         nil

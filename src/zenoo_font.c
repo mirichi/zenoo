@@ -45,6 +45,9 @@ static int s_atlas_x = 1;
 static int s_atlas_y = 1;
 static int s_atlas_row_h = 0;
 static unsigned int s_atlas_generation = 1;
+static ZenImage** s_retired_atlases = NULL;
+static int s_retired_atlas_count = 0;
+static int s_retired_atlas_cap = 0;
 static GlyphEntry* s_glyph_hash[HASH_TABLE_SIZE] = {0};
 static int s_next_font_id = 1;
 
@@ -60,12 +63,9 @@ static void clear_glyph_hash(void) {
     }
 }
 
-// アトラス初期化
-static void init_atlas_if_needed(void) {
-    if (s_atlas_image) return;
-
+static ZenImage* create_atlas_image(void) {
     ZenTexture* tex = zen_texture_create(ATLAS_WIDTH, ATLAS_HEIGHT);
-    if (!tex) return;
+    if (!tex) return NULL;
     tex->format = ZEN_IMAGE_FORMAT_R8;
 
     glBindTexture(GL_TEXTURE_2D, tex->id);
@@ -80,22 +80,62 @@ static void init_atlas_if_needed(void) {
     // 初期クリア (全ピクセルを外側 0 に初期化)
     unsigned char* clear_buf = (unsigned char*)calloc(1, ATLAS_WIDTH * ATLAS_HEIGHT);
     if (clear_buf) {
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, ATLAS_WIDTH, ATLAS_HEIGHT, GL_RED, GL_UNSIGNED_BYTE, clear_buf);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         free(clear_buf);
     }
 
-    s_atlas_image = (ZenImage*)calloc(1, sizeof(ZenImage));
-    if (!s_atlas_image) {
+    ZenImage* img = (ZenImage*)calloc(1, sizeof(ZenImage));
+    if (!img) {
         zen_texture_release(tex);
-        return;
+        return NULL;
     }
 
-    s_atlas_image->texture = tex;
-    s_atlas_image->x = 0;
-    s_atlas_image->y = 0;
-    s_atlas_image->width = ATLAS_WIDTH;
-    s_atlas_image->height = ATLAS_HEIGHT;
+    img->texture = tex;
+    img->x = 0;
+    img->y = 0;
+    img->width = ATLAS_WIDTH;
+    img->height = ATLAS_HEIGHT;
+    return img;
+}
 
+static void retire_current_atlas(void) {
+    if (!s_atlas_image || !s_atlas_owned_by_c) return;
+    if (s_retired_atlas_count == s_retired_atlas_cap) {
+        int new_cap = s_retired_atlas_cap == 0 ? 4 : s_retired_atlas_cap * 2;
+        ZenImage** grown = (ZenImage**)realloc(s_retired_atlases, (size_t)new_cap * sizeof(ZenImage*));
+        if (!grown) {
+            zen_image_destroy(s_atlas_image);
+            s_atlas_image = NULL;
+            s_atlas_owned_by_c = 0;
+            return;
+        }
+        s_retired_atlases = grown;
+        s_retired_atlas_cap = new_cap;
+    }
+    s_retired_atlases[s_retired_atlas_count++] = s_atlas_image;
+    s_atlas_image = NULL;
+    s_atlas_owned_by_c = 0;
+}
+
+void zen__font_release_retired_atlases(void) {
+    for (int i = 0; i < s_retired_atlas_count; i++) {
+        if (s_retired_atlases[i]) {
+            zen_image_destroy(s_retired_atlases[i]);
+        }
+    }
+    s_retired_atlas_count = 0;
+}
+
+// アトラス初期化
+static void init_atlas_if_needed(void) {
+    if (s_atlas_image) return;
+
+    ZenImage* img = create_atlas_image();
+    if (!img) return;
+
+    s_atlas_image = img;
     s_atlas_owned_by_c = 1;
     s_atlas_x = 1;
     s_atlas_y = 1;
@@ -431,19 +471,27 @@ int zen_font_get_glyph(ZenFont* font, int codepoint, float font_size, int mode, 
             }
 
             if (s_atlas_y + pack_h + 1 >= ATLAS_HEIGHT) {
-                fprintf(stderr, "[Zenoo Font] Warning: Texture Atlas Full! Resetting atlas.\n");
+                fprintf(stderr, "[Zenoo Font] Warning: Texture Atlas Full! Rotating atlas.\n");
                 clear_glyph_hash();
                 s_atlas_generation++;
                 s_atlas_x = 1;
                 s_atlas_y = 1;
                 s_atlas_row_h = 0;
-                unsigned char* clear_buf = (unsigned char*)calloc(1, ATLAS_WIDTH * ATLAS_HEIGHT);
-                if (clear_buf) {
-                    glBindTexture(GL_TEXTURE_2D, s_atlas_image->texture->id);
-                    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-                    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, ATLAS_WIDTH, ATLAS_HEIGHT, GL_RED, GL_UNSIGNED_BYTE, clear_buf);
-                    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-                    free(clear_buf);
+
+                ZenImage* next_atlas = create_atlas_image();
+                if (next_atlas) {
+                    retire_current_atlas();
+                    s_atlas_image = next_atlas;
+                    s_atlas_owned_by_c = 1;
+                } else {
+                    unsigned char* clear_buf = (unsigned char*)calloc(1, ATLAS_WIDTH * ATLAS_HEIGHT);
+                    if (clear_buf) {
+                        glBindTexture(GL_TEXTURE_2D, s_atlas_image->texture->id);
+                        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+                        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, ATLAS_WIDTH, ATLAS_HEIGHT, GL_RED, GL_UNSIGNED_BYTE, clear_buf);
+                        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+                        free(clear_buf);
+                    }
                 }
             }
 
@@ -520,6 +568,10 @@ int zen_font_get_glyph(ZenFont* font, int codepoint, float font_size, int mode, 
 
 void zen__font_shutdown(void) {
     clear_glyph_hash();
+    zen__font_release_retired_atlases();
+    free(s_retired_atlases);
+    s_retired_atlases = NULL;
+    s_retired_atlas_cap = 0;
     if (s_atlas_image && s_atlas_owned_by_c) {
         zen_image_destroy(s_atlas_image);
     }

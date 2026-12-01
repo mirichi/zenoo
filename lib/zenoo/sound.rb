@@ -3,6 +3,8 @@
 module Zenoo
   # オーディオシステム制御モジュール
   module Audio
+    ONESHOT_CACHE_LIMIT = 64
+
     @bus_volumes = {
       master: 1.0,
       bgm: 1.0,
@@ -14,6 +16,7 @@ module Zenoo
     @audio_time = 0.0
     @audio_frame = 0
     @oneshot_cache = {}
+    @oneshot_keys = []
 
     class << self
       # オーディオ経過時間（秒）を返す
@@ -109,15 +112,41 @@ module Zenoo
       def __cached_oneshot(path, bus, stream, max_polyphony, min_interval, dedup_frame, polyphony_behavior)
         key = "#{path}:#{bus}:#{stream}"
         sound = @oneshot_cache[key]
-        unless sound
+        if sound
+          @oneshot_keys.delete(key)
+          @oneshot_keys << key
+        else
+          while @oneshot_keys.length >= ONESHOT_CACHE_LIMIT
+            evict_idx = nil
+            i = 0
+            len = @oneshot_keys.length
+            while i < len
+              cand = @oneshot_cache[@oneshot_keys[i]]
+              if cand.nil? || (!cand.playing? && !cand.paused?)
+                evict_idx = i
+                break
+              end
+              i += 1
+            end
+            break unless evict_idx
+            evict_key = @oneshot_keys.delete_at(evict_idx)
+            @oneshot_cache.delete(evict_key)
+          end
           sound = Sound.load(path, bus: bus, stream: stream)
           @oneshot_cache[key] = sound
+          @oneshot_keys << key
         end
         sound.max_polyphony = max_polyphony
         sound.min_interval = min_interval
         sound.dedup_frame = dedup_frame
         sound.polyphony_behavior = polyphony_behavior
         sound
+      end
+
+      # `Sound.play` のワンショット再生キャッシュを空にする
+      def clear_cache
+        @oneshot_cache.clear
+        @oneshot_keys.clear
       end
 
       # 再生中の全サウンドを一時停止
@@ -154,6 +183,10 @@ module Zenoo
 
       # オーディオサブシステムを終了しリソースを解放する
       def shutdown
+        @oneshot_cache.clear
+        @oneshot_keys.clear
+        @active_sounds.clear
+        @paused_sounds.clear
         Native::Audio.shutdown
       end
     end
@@ -234,8 +267,7 @@ module Zenoo
                max_polyphony: 3, min_interval: 0.03, dedup_frame: true,
                polyphony_behavior: :stop_oldest)
         sound = Audio.__cached_oneshot(path, bus, stream, max_polyphony, min_interval, dedup_frame, polyphony_behavior)
-        sound.volume = volume if volume != sound.volume
-        sound.play
+        sound.__play_oneshot(volume.to_f)
         sound
       end
 
@@ -251,7 +283,7 @@ module Zenoo
         packed = samples.is_a?(Array) ? samples.pack('e*') : samples
         native_sound = Native::Sound.load_pcm(packed, channels, sample_rate)
 
-        sound = new(native_sound)
+        sound = new(nil, native: native_sound)
         sound.bus = bus
         sound.max_polyphony = max_polyphony.nil? ? (bus.to_sym == :se ? 4 : nil) : max_polyphony
         sound.__set_pcm_data(packed, channels, sample_rate)
@@ -261,17 +293,20 @@ module Zenoo
 
     # サウンドインスタンスを生成する（通常は `Sound.load` や `Sound.from_pcm` を使用）
     #
-    # - `source` (`String`, `Native::Sound`): 音声ファイルパスまたはネイティブサウンドハンドル
+    # - `path` (`String`, `nil`): 音声ファイルパス
     # - `stream:` (`Boolean`): ファイル読み込み時にストリーミング再生を行うか
-    def initialize(source, stream: false)
-      if source.is_a?(String)
-        @path = source.to_s
+    # - `native:` (`Native::Sound`, `nil`): 内部生成済みのネイティブサウンドハンドル
+    def initialize(path = nil, stream: false, native: nil)
+      if native
+        @path = nil
+        @stream = false
+        @native = native
+      elsif path
+        @path = path.to_s
         @stream = !!stream
         @native = Native::Sound.load(@path, @stream)
       else
-        @path = nil
-        @stream = false
-        @native = source
+        raise ArgumentError, "Sound requires a file path or native handle"
       end
 
       @pcm_samples = nil
@@ -296,6 +331,7 @@ module Zenoo
       @voices = [@native]
       @voice_times = [0.0]
       @voice_frames = [0]
+      @voice_volumes = [1.0]
       @paused = false
       @paused_voices = []
     end
@@ -311,6 +347,11 @@ module Zenoo
     # - 戻り値: `self`
     def play
       __start_voice(check_cooldown: true, reset_fade: true)
+    end
+
+    # @api private
+    def __play_oneshot(voice_volume)
+      __start_voice(check_cooldown: true, reset_fade: true, voice_volume: voice_volume)
     end
 
     # 一時停止していた再生を途中位置から再開します。
@@ -424,7 +465,7 @@ module Zenoo
       self
     end
 
-    def __start_voice(check_cooldown:, reset_fade:)
+    def __start_voice(check_cooldown:, reset_fade:, voice_volume: 1.0)
       cur_frame = Audio.frame_count
       cur_time = Audio.time
 
@@ -441,9 +482,11 @@ module Zenoo
       end
 
       # 3. 再生ボイスの確保 (ポリフォニー制御)
-      voice = __acquire_voice(cur_time, cur_frame)
-      return self unless voice
+      idx = __acquire_voice_index(cur_time, cur_frame)
+      return self unless idx
 
+      voice = @voices[idx]
+      @voice_volumes[idx] = voice_volume.to_f
       @paused = false
       @paused_voices.clear
       @last_play_frame = cur_frame
@@ -453,7 +496,7 @@ module Zenoo
         @fade_volume = 1.0
       end
 
-      __update_voice_volume(voice)
+      __update_voice_volume_at(idx)
 
       # 再生中の場合は先頭へシークしてリトリガー
       voice.seek(0.0) if voice.playing?
@@ -494,17 +537,18 @@ module Zenoo
     # 実効音量の再計算と全ボイスへの反映
     def __update_volume
       bus_vol = (@bus == :master) ? 1.0 : Audio.bus_volume(@bus)
-      eff = @base_volume * bus_vol * @fade_volume
+      base_eff = @base_volume * bus_vol * @fade_volume
       i = 0
       while i < @voices.length
-        @voices[i].volume = eff
+        @voices[i].volume = base_eff * (@voice_volumes[i] || 1.0)
         i += 1
       end
     end
 
-    def __update_voice_volume(voice)
+    def __update_voice_volume_at(idx)
       bus_vol = (@bus == :master) ? 1.0 : Audio.bus_volume(@bus)
-      voice.volume = @base_volume * bus_vol * @fade_volume
+      v_vol = @voice_volumes[idx] || 1.0
+      @voices[idx].volume = @base_volume * v_vol * bus_vol * @fade_volume
     end
 
     # 再生中かどうか (いずれかのボイスが再生中であれば true)
@@ -779,13 +823,13 @@ module Zenoo
 
     private
 
-    # 同時発音数制御のためのボイス選択 / 拡張
-    def __acquire_voice(cur_time, cur_frame)
+    # 同時発音数制御のためのボイスインデックス選択 / 拡張
+    def __acquire_voice_index(cur_time, cur_frame)
       max_p = @max_polyphony
       if max_p.nil? || max_p <= 1
         @voice_times[0] = cur_time
         @voice_frames[0] = cur_frame
-        return @native
+        return 0
       end
 
       # 停止中のボイスを探す
@@ -794,7 +838,7 @@ module Zenoo
         unless @voices[i].playing?
           @voice_times[i] = cur_time
           @voice_frames[i] = cur_frame
-          return @voices[i]
+          return i
         end
         i += 1
       end
@@ -806,7 +850,8 @@ module Zenoo
           @voices << new_v
           @voice_times << cur_time
           @voice_frames << cur_frame
-          return new_v
+          @voice_volumes << 1.0
+          return @voices.length - 1
         end
       end
 
@@ -826,18 +871,17 @@ module Zenoo
           j += 1
         end
 
-        voice = @voices[oldest_idx]
-        voice.stop
+        @voices[oldest_idx].stop
         @voice_times[oldest_idx] = cur_time
         @voice_frames[oldest_idx] = cur_frame
-        voice
+        oldest_idx
       end
     end
 
     # ボイスプール用の同一サウンドインスタンス複製
     def __create_new_voice
       nv = if @path
-             Native::Sound.load(@path, @stream)
+             (@stream ? nil : @native.clone_voice) || Native::Sound.load(@path, @stream)
            elsif @pcm_samples
              if @pcm_samples.is_a?(Array)
                Native::Sound.load_pcm(@pcm_samples.pack('e*'), @pcm_channels, @pcm_sample_rate)
@@ -850,7 +894,8 @@ module Zenoo
       return nil unless nv
 
       # 基本パラメータの同期
-      nv.volume = @native.volume
+      bus_vol = (@bus == :master) ? 1.0 : Audio.bus_volume(@bus)
+      nv.volume = @base_volume * bus_vol * @fade_volume
       nv.pitch = @native.pitch
       nv.pan = @native.pan
       nv.looping = @native.looping?

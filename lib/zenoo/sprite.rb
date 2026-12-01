@@ -145,6 +145,45 @@ module Zenoo
 
     EMPTY_CHILDREN = [].freeze
 
+    # 階層描画時のトップダウン継承コンテキスト（描画ツリー外では @inh_depth == 0）
+    @inh_depth = 0
+    @inh_parent = nil
+    @inh_cr = 1.0
+    @inh_cg = 1.0
+    @inh_cb = 1.0
+    @inh_ca = 1.0
+    @inh_z = 0.0
+    @inh_camera = true
+    @inh_blend_id = -1
+    @inh_shader = nil
+    @inh_uniforms = nil
+
+    def self.__inh_depth; @inh_depth; end
+    def self.__inh_parent; @inh_parent; end
+    def self.__inh_cr; @inh_cr; end
+    def self.__inh_cg; @inh_cg; end
+    def self.__inh_cb; @inh_cb; end
+    def self.__inh_ca; @inh_ca; end
+    def self.__inh_z; @inh_z; end
+    def self.__inh_camera; @inh_camera; end
+    def self.__inh_blend_id; @inh_blend_id; end
+    def self.__inh_shader; @inh_shader; end
+    def self.__inh_uniforms; @inh_uniforms; end
+
+    def self.__set_inh(depth, parent, cr, cg, cb, ca, z, cam, blend_id, shader, uniforms)
+      @inh_depth = depth
+      @inh_parent = parent
+      @inh_cr = cr
+      @inh_cg = cg
+      @inh_cb = cb
+      @inh_ca = ca
+      @inh_z = z
+      @inh_camera = cam
+      @inh_blend_id = blend_id
+      @inh_shader = shader
+      @inh_uniforms = uniforms
+    end
+
     def x; @x; end                     # X 座標（親がある場合は親からの相対座標）
     def y; @y; end                     # Y 座標（親がある場合は親からの相対座標）
     def z; @z; end                     # 描画 Z オーダー（大きいほど手前に描画）
@@ -159,7 +198,7 @@ module Zenoo
     def visible; @visible; end         # 描画の有効・無効 (`Boolean`)
     def image; @image; end             # 表示する画像 (`Image | nil`)
     def parent; @parent; end           # 親スプライト (`Sprite | nil`)
-    def blend; @blend; end             # 描画ブレンドモード (`:alpha`, `:add`, `:multiply` 等)
+    def blend; @blend; end             # 描画ブレンドモード (`:alpha`, `:add`, `:multiply` 等。`nil` で親から継承、ルート時は `:alpha`)
     def shader; @shader; end           # カスタムシェーダー (`Shader | nil`)
     def shader=(v); @shader = v; end   # カスタムシェーダーを設定します
     def uniforms; @uniforms; end       # シェーダーへ渡す uniform 変数ハッシュ (`Hash | nil`)
@@ -177,12 +216,12 @@ module Zenoo
     # - `anchor:` (`Symbol`, `Array<Numeric>`): 自分自身のどの点を `(x, y)` に配置するか（`:top_left`, `:center`, `:bottom_center` 等、デフォルト: `:center`）
     # - `pivot:` (`Symbol`, `Array<Numeric>`): 回転・拡大縮小の中心点（`:center`, `:bottom_center` 等、デフォルト: `:center`）
     # - `z:` (`Numeric`): 描画 Z オーダー（大きいほど手前、デフォルト: 0.0）
-    # - `blend:` (`Symbol`): ブレンドモード（`:alpha`, `:add`, `:multiply`, `:none`, `:premultiplied` 等、デフォルト: `:alpha`）
+    # - `blend:` (`Symbol`, `nil`): ブレンドモード（`:alpha`, `:add`, `:multiply`, `:none`, `:premultiplied` 等。`nil` で親から継承、ルート時は `:alpha`）
     # - `shader:` (`Shader`, `nil`): カスタムシェーダー
     # - `uniforms:` (`Hash`, `nil`): シェーダーへ渡す uniform 変数ハッシュ
     # - `camera:` (`Boolean`): カメラ変換を適用するか（デフォルト: `true`）
     # - `parent:` (`Sprite`, `nil`): 親スプライト（指定時は親の座標・回転・拡大率に追従する階層スプライトになります）
-    def initialize(x = 0.0, y = 0.0, image = nil, width: nil, height: nil, anchor: :center, pivot: :center, z: 0.0, blend: :alpha, shader: nil, uniforms: nil, camera: true, parent: nil)
+    def initialize(x = 0.0, y = 0.0, image = nil, width: nil, height: nil, anchor: :center, pivot: :center, z: 0.0, blend: nil, shader: nil, uniforms: nil, camera: true, parent: nil)
       @x = x.to_f
       @y = y.to_f
       @z = z ? z.to_f : 0.0
@@ -207,9 +246,9 @@ module Zenoo
       @cg = 1.0
       @cb = 1.0
       @ca = 1.0
-      @blend = blend || :alpha
+      @blend = blend
       @cached_blend = @blend
-      @blend_id = Backend.normalize_blend_mode(@blend)
+      @blend_id = @blend.nil? ? -1 : Backend.normalize_blend_mode(@blend)
       @shader = shader
       @uniforms = uniforms
       @camera = camera.nil? ? true : camera
@@ -559,7 +598,7 @@ module Zenoo
 
     # 描画ブレンドモードを設定します。
     #
-    # - `v` (`Symbol`, `Integer`, `nil`): ブレンドモード (`:alpha`, `:add`, `:multiply`, `:none`, `:premultiplied` 等)
+    # - `v` (`Symbol`, `Integer`, `nil`): ブレンドモード (`:alpha`, `:add`, `:multiply`, `:none`, `:premultiplied` 等。`nil` で親から継承)
     def blend=(v)
       @blend = v
       __sync_blend_cache(v)
@@ -595,7 +634,7 @@ module Zenoo
 
     def __sync_blend_cache(v)
       @cached_blend = v
-      @blend_id = Backend.normalize_blend_mode(v)
+      @blend_id = v.nil? ? -1 : Backend.normalize_blend_mode(v)
     end
 
     # 表示・非表示を設定します。
@@ -867,6 +906,29 @@ module Zenoo
       else
         @scale_y
       end
+    end
+
+    # 親の Z 値を合算したワールド空間での実効 Z オーダーを返します。
+    #
+    # - 戻り値: `Float`
+    def world_z
+      @parent ? (@parent.world_z + @z) : @z
+    end
+
+    # 親の不透明度を乗算したワールド空間での実効不透明度 (`0.0..255.0`) を返します。
+    #
+    # - 戻り値: `Float`
+    def world_alpha
+      __sync_alpha_cache(@alpha) unless @cached_alpha == @alpha
+      @parent ? (@parent.world_alpha * @alpha_f) : (@alpha_f * 255.0)
+    end
+
+    # 親を含めた階層全体として描画対象（非消滅かつ表示有効）かどうかを返します。
+    #
+    # - 戻り値: `Boolean`
+    def world_visible?
+      return false if @vanished || !@visible
+      @parent ? @parent.world_visible? : true
     end
 
     # ワールド回転角の余弦値 (`cos`) を返します。
@@ -1231,12 +1293,139 @@ module Zenoo
       end
     end
 
-    # 描画 (Window.draw へ委譲。子スプライトが存在する場合は再帰的に描画)
+    # 描画 (Window.draw へ委譲。子スプライトが存在する場合は親の視覚属性を伝搬しつつ再帰的に描画)
     def draw
       return if @vanished || !@visible
 
-      draw_self if @image
-      draw_children if @children
+      if @parent.nil? && @children.nil?
+        draw_self if @image
+        return
+      end
+
+      if @parent.nil?
+        p_cr = 1.0
+        p_cg = 1.0
+        p_cb = 1.0
+        p_ca = 1.0
+        p_z = 0.0
+        p_cam = true
+        p_blend_id = -1
+        p_shader = nil
+        p_uniforms = nil
+      elsif Sprite.__inh_depth > 0 && Sprite.__inh_parent.equal?(@parent)
+        p_cr = Sprite.__inh_cr
+        p_cg = Sprite.__inh_cg
+        p_cb = Sprite.__inh_cb
+        p_ca = Sprite.__inh_ca
+        p_z = Sprite.__inh_z
+        p_cam = Sprite.__inh_camera
+        p_blend_id = Sprite.__inh_blend_id
+        p_shader = Sprite.__inh_shader
+        p_uniforms = Sprite.__inh_uniforms
+      else
+        return unless world_visible?
+
+        saved_depth = Sprite.__inh_depth
+        saved_parent = Sprite.__inh_parent
+        saved_cr = Sprite.__inh_cr
+        saved_cg = Sprite.__inh_cg
+        saved_cb = Sprite.__inh_cb
+        saved_ca = Sprite.__inh_ca
+        saved_z = Sprite.__inh_z
+        saved_cam = Sprite.__inh_camera
+        saved_blend_id = Sprite.__inh_blend_id
+        saved_shader = Sprite.__inh_shader
+        saved_uniforms = Sprite.__inh_uniforms
+
+        @parent.__populate_inherited_from_ancestors
+        p_cr = Sprite.__inh_cr
+        p_cg = Sprite.__inh_cg
+        p_cb = Sprite.__inh_cb
+        p_ca = Sprite.__inh_ca
+        p_z = Sprite.__inh_z
+        p_cam = Sprite.__inh_camera
+        p_blend_id = Sprite.__inh_blend_id
+        p_shader = Sprite.__inh_shader
+        p_uniforms = Sprite.__inh_uniforms
+
+        Sprite.__set_inh(saved_depth, saved_parent, saved_cr, saved_cg, saved_cb, saved_ca, saved_z, saved_cam, saved_blend_id, saved_shader, saved_uniforms)
+      end
+
+      __sync_color_cache(@color) unless @cached_color.equal?(@color)
+      __sync_alpha_cache(@alpha) unless @cached_alpha == @alpha
+      __sync_blend_cache(@blend) unless @cached_blend.equal?(@blend)
+
+      eff_cr = p_cr * @cr
+      eff_cg = p_cg * @cg
+      eff_cb = p_cb * @cb
+      eff_ca = p_ca * (@ca * @alpha_f)
+      eff_z = p_z + @z
+      eff_cam = p_cam && @camera
+      eff_blend_id = (@blend_id >= 0) ? @blend_id : p_blend_id
+      eff_shader = @shader ? @shader : p_shader
+      eff_uniforms = @shader ? @uniforms : p_uniforms
+
+      __draw_self_with(eff_cr, eff_cg, eff_cb, eff_ca, eff_z, eff_cam, eff_blend_id, eff_shader, eff_uniforms) if @image
+
+      if @children
+        prev_depth = Sprite.__inh_depth
+        prev_parent = Sprite.__inh_parent
+        prev_cr = Sprite.__inh_cr
+        prev_cg = Sprite.__inh_cg
+        prev_cb = Sprite.__inh_cb
+        prev_ca = Sprite.__inh_ca
+        prev_z = Sprite.__inh_z
+        prev_cam = Sprite.__inh_camera
+        prev_blend_id = Sprite.__inh_blend_id
+        prev_shader = Sprite.__inh_shader
+        prev_uniforms = Sprite.__inh_uniforms
+
+        Sprite.__set_inh(prev_depth + 1, self, eff_cr, eff_cg, eff_cb, eff_ca, eff_z, eff_cam, eff_blend_id, eff_shader, eff_uniforms)
+        draw_children
+        Sprite.__set_inh(prev_depth, prev_parent, prev_cr, prev_cg, prev_cb, prev_ca, prev_z, prev_cam, prev_blend_id, prev_shader, prev_uniforms)
+      end
+    end
+
+    # @api private
+    def __populate_inherited_from_ancestors
+      if @parent
+        @parent.__populate_inherited_from_ancestors
+        p_cr = Sprite.__inh_cr
+        p_cg = Sprite.__inh_cg
+        p_cb = Sprite.__inh_cb
+        p_ca = Sprite.__inh_ca
+        p_z = Sprite.__inh_z
+        p_cam = Sprite.__inh_camera
+        p_blend_id = Sprite.__inh_blend_id
+        p_shader = Sprite.__inh_shader
+        p_uniforms = Sprite.__inh_uniforms
+      else
+        p_cr = 1.0
+        p_cg = 1.0
+        p_cb = 1.0
+        p_ca = 1.0
+        p_z = 0.0
+        p_cam = true
+        p_blend_id = -1
+        p_shader = nil
+        p_uniforms = nil
+      end
+
+      __sync_color_cache(@color) unless @cached_color.equal?(@color)
+      __sync_alpha_cache(@alpha) unless @cached_alpha == @alpha
+      __sync_blend_cache(@blend) unless @cached_blend.equal?(@blend)
+
+      eff_cr = p_cr * @cr
+      eff_cg = p_cg * @cg
+      eff_cb = p_cb * @cb
+      eff_ca = p_ca * (@ca * @alpha_f)
+      eff_z = p_z + @z
+      eff_cam = p_cam && @camera
+      eff_blend_id = (@blend_id >= 0) ? @blend_id : p_blend_id
+      eff_shader = @shader ? @shader : p_shader
+      eff_uniforms = @shader ? @uniforms : p_uniforms
+
+      Sprite.__set_inh(Sprite.__inh_depth, self, eff_cr, eff_cg, eff_cb, eff_ca, eff_z, eff_cam, eff_blend_id, eff_shader, eff_uniforms)
     end
 
     def draw_children
@@ -1253,6 +1442,14 @@ module Zenoo
     end
 
     def draw_self
+      __sync_color_cache(@color) unless @cached_color.equal?(@color)
+      __sync_alpha_cache(@alpha) unless @cached_alpha == @alpha
+      __sync_blend_cache(@blend) unless @cached_blend.equal?(@blend)
+      __draw_self_with(@cr, @cg, @cb, @ca * @alpha_f, @z, @camera, @blend_id, @shader, @uniforms)
+    end
+
+    # @api private
+    def __draw_self_with(eff_cr, eff_cg, eff_cb, eff_ca, eff_z, eff_cam, eff_blend_id, eff_shader, eff_uniforms)
       if @parent
         dx = world_pivot_x
         dy = world_pivot_y
@@ -1273,29 +1470,28 @@ module Zenoo
 
       anim_ox = animation_offset_x
       anim_oy = animation_offset_y
-      __sync_color_cache(@color) unless @cached_color.equal?(@color)
-      __sync_alpha_cache(@alpha) unless @cached_alpha == @alpha
       draw_w = (@width || @image.width).to_f
       draw_h = (@height || @image.height).to_f
 
       if @image.is_a?(Mesh)
+        mesh_blend = (eff_blend_id >= 0) ? eff_blend_id : nil
         Window.__draw_mesh_fast(
           dx, dy, @image, draw_w, draw_h,
           anc_x, anc_y, @pivot_x, @pivot_y,
           wsx, wsy, w_ang,
-          @cr, @cg, @cb, @ca * @alpha_f,
-          @blend, @shader, @uniforms,
-          @camera, @z, anim_ox, anim_oy
+          eff_cr, eff_cg, eff_cb, eff_ca,
+          mesh_blend, eff_shader, eff_uniforms,
+          eff_cam, eff_z, anim_ox, anim_oy
         )
       else
-        __sync_blend_cache(@blend) unless @cached_blend.equal?(@blend)
+        final_blend_id = (eff_blend_id >= 0) ? eff_blend_id : Zenoo::BlendMode::ALPHA
         Window.__draw_sprite_fast(
           dx, dy, draw_w, draw_h,
           anc_x, anc_y, @pivot_x, @pivot_y,
           wsx, wsy, w_ang,
-          @cr, @cg, @cb, @ca * @alpha_f,
-          @blend_id, @image, @shader || Window.default_sprite_shader, @uniforms,
-          @camera, @z, false, nil,
+          eff_cr, eff_cg, eff_cb, eff_ca,
+          final_blend_id, @image, eff_shader || Window.default_sprite_shader, eff_uniforms,
+          eff_cam, eff_z, false, nil,
           anim_ox, anim_oy
         )
       end

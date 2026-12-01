@@ -1201,6 +1201,13 @@ static VALUE cruby_zen_sound_load_file(VALUE self, VALUE arg0, VALUE arg1) {
     return (ret) ? ULL2NUM((unsigned long long)(uintptr_t)(ret)) : Qnil;
 }
 
+static VALUE cruby_zen_sound_clone(VALUE self, VALUE arg0) {
+    (void)self;
+    void* c_arg0 = NIL_P(arg0) ? NULL : (void*)(uintptr_t)NUM2ULL(arg0);
+    void* ret = (void*)(zen_sound_clone(c_arg0));
+    return (ret) ? ULL2NUM((unsigned long long)(uintptr_t)(ret)) : Qnil;
+}
+
 static VALUE cruby_zen_ffi_sound_load_pcm(VALUE self, VALUE arg0, VALUE arg1, VALUE arg2, VALUE arg3) {
     (void)self;
     VALUE s_arg0 = arg0; const void* c_arg0 = NULL;
@@ -2189,6 +2196,7 @@ void Init_zenoo(void) {
     rb_define_singleton_method(rb_mC, "zen_audio_set_master_volume", cruby_zen_audio_set_master_volume, 1);
     rb_define_singleton_method(rb_mC, "zen_audio_get_master_volume", cruby_zen_audio_get_master_volume, 0);
     rb_define_singleton_method(rb_mC, "zen_sound_load_file", cruby_zen_sound_load_file, 2);
+    rb_define_singleton_method(rb_mC, "zen_sound_clone", cruby_zen_sound_clone, 1);
     rb_define_singleton_method(rb_mC, "zen_ffi_sound_load_pcm", cruby_zen_ffi_sound_load_pcm, 4);
     rb_define_singleton_method(rb_mC, "zen_sound_play", cruby_zen_sound_play, 1);
     rb_define_singleton_method(rb_mC, "zen_sound_stop", cruby_zen_sound_stop, 1);

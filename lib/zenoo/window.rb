@@ -1834,10 +1834,11 @@ module Zenoo
 
       scale_ratio = Font::SDF_BASE_SIZE / f_size
       @_txt_scale_ratio = scale_ratio
-      p0_0 = outline_w * scale_ratio
-      p0_1 = s_blur * scale_ratio
-      p0_2 = s_dx * scale_ratio
-      p0_3 = s_dy * scale_ratio
+      param_scale = (eff_sdf == false) ? 1.0 : scale_ratio
+      p0_0 = outline_w * param_scale
+      p0_1 = s_blur * param_scale
+      p0_2 = s_dx * param_scale
+      p0_3 = s_dy * param_scale
       @_txt_p0_0 = p0_0
       @_txt_p0_1 = p0_1
       @_txt_p0_2 = p0_2

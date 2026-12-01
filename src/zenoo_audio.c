@@ -219,6 +219,30 @@ ZenSound* zen_sound_load_memory_pcm(const float* frames, int frame_count, int ch
     return s;
 }
 
+ZenSound* zen_sound_clone(const ZenSound* src) {
+    if (!src || !s_audio_initialized || src->is_data_source) {
+        return NULL;
+    }
+
+    ZenSound* s = (ZenSound*)zen__alloc(sizeof(ZenSound));
+    if (!s) {
+        return NULL;
+    }
+    s->is_data_source = 0;
+
+    ma_result res = ma_sound_init_copy(&s_engine, &src->sound, 0, NULL, &s->sound);
+    if (res != MA_SUCCESS) {
+        free(s);
+        return NULL;
+    }
+
+    if (src->has_loop_points) {
+        zen_sound_set_loop_points_pcm(s, src->loop_start_pcm, src->loop_end_pcm);
+    }
+
+    return s;
+}
+
 void zen_sound_destroy(ZenSound* sound) {
     if (!sound) {
         return;
