@@ -28,6 +28,7 @@ typedef struct ZenPipelineDef {
 
 typedef struct ZenDrawCmd {
     ZenImage*  target;
+    int        pass;
     float      z;
     int        order;
     int        pipeline_id;
@@ -59,11 +60,13 @@ typedef struct ZenDrawQueue {
     int         has_clear;
     uint32_t    clear_color;
     int         cleared_this_frame;
+    int         current_pass;
 } ZenDrawQueue;
 
 typedef struct ZenClipCtx {
     float        x, y, w, h;
     float        z;
+    int          has_z;
     ZenDrawQueue queue;
 } ZenClipCtx;
 
@@ -114,7 +117,7 @@ static uint32_t       s_uniform_cap   = 0;
 static uint32_t       s_uniform_staging_start = 0;
 static int            s_uniform_staging_active = 0;
 
-static ZenDrawQueue   s_screen_queue = { NULL, NULL, 0, 0, 0, 0, 1, 0, 0, 0 };
+static ZenDrawQueue   s_screen_queue = { NULL, NULL, 0, 0, 0, 0, 1, 0, 0, 0, 0 };
 
 static ZenDrawQueue*  s_target_queues = NULL;
 static int            s_target_count  = 0;
@@ -378,8 +381,10 @@ static ZenDrawQueue* queue_for_target(ZenImage* image, int create) {
 }
 
 static ZenDrawQueue* active_queue(void) {
-    if (s_clip_depth > s_clip_base) {
-        return &s_clip_stack[s_clip_depth - 1].queue;
+    for (int i = s_clip_depth - 1; i >= s_clip_base; i--) {
+        if (s_clip_stack[i].has_z) {
+            return &s_clip_stack[i].queue;
+        }
     }
     if (s_current_target) {
         return queue_for_target(s_current_target, 1);
@@ -420,6 +425,7 @@ static ZenDrawCmd* push_cmd_slot(ZenDrawQueue* q, float z) {
     ZenDrawCmd* cmd = &q->cmds[q->count];
     memset(cmd, 0, sizeof(*cmd));
     cmd->target = q->owner;
+    cmd->pass   = q->current_pass;
     cmd->z      = z;
     cmd->order  = q->count;
     if (s_clip_depth > s_clip_base) {
@@ -447,6 +453,8 @@ static ZenDrawCmd* push_cmd_slot(ZenDrawQueue* q, float z) {
 static int compare_draw_cmds(const void* pa, const void* pb) {
     const ZenDrawCmd* a = (const ZenDrawCmd*)pa;
     const ZenDrawCmd* b = (const ZenDrawCmd*)pb;
+    if (a->pass < b->pass) return -1;
+    if (a->pass > b->pass) return 1;
     if (a->z < b->z) return -1;
     if (a->z > b->z) return 1;
     if (a->order < b->order) return -1;
@@ -816,6 +824,7 @@ static void flush_queue(ZenDrawQueue* q, uint32_t default_bg_color) {
 
         q->count = 0;
         q->needs_z_sort = 0;
+        q->current_pass = 0;
         q->is_flushing = 0;
 
         zen_set_render_target(old_target);
@@ -834,6 +843,7 @@ static void flush_queue(ZenDrawQueue* q, uint32_t default_bg_color) {
 
         q->count = 0;
         q->needs_z_sort = 0;
+        q->current_pass = 0;
         q->is_flushing = 0;
     }
 }
@@ -843,6 +853,7 @@ static void flush_queue(ZenDrawQueue* q, uint32_t default_bg_color) {
  * ========================================== */
 void zen_batch_reset_frame(void) {
     s_screen_queue.cleared_this_frame = 0;
+    s_screen_queue.current_pass = 0;
     s_uniform_staging_active = 0;
     s_sprite_color_staged = 0;
     s_text_glyphs = 0;
@@ -894,7 +905,7 @@ ZenImage* zen_batch_get_active_gl_target(void) {
     return s_active_gl_target;
 }
 
-void zen_batch_push_clip(float x, float y, float w, float h, float z) {
+void zen_batch_push_clip(float x, float y, float w, float h, int has_z, float z) {
     if (s_clip_depth == s_clip_cap) {
         int new_cap = s_clip_cap == 0 ? 16 : s_clip_cap * 2;
         ZenClipCtx* grown = (ZenClipCtx*)realloc(s_clip_stack, (size_t)new_cap * sizeof(ZenClipCtx));
@@ -911,21 +922,25 @@ void zen_batch_push_clip(float x, float y, float w, float h, float z) {
     ctx->w = w;
     ctx->h = h;
     ctx->z = z;
+    ctx->has_z = has_z ? 1 : 0;
     ctx->queue.owner = s_current_target;
     ctx->queue.count = 0;
     ctx->queue.needs_z_sort = 0;
     ctx->queue.has_clear = 0;
     ctx->queue.auto_clear = 0;
     ctx->queue.is_flushing = 0;
+    ctx->queue.current_pass = 0;
 }
 
 void zen_batch_pop_clip(void) {
     if (s_clip_depth <= s_clip_base) return;
     ZenClipCtx* ctx = &s_clip_stack[--s_clip_depth];
+    if (!ctx->has_z) return;
     ZenDrawQueue* src = &ctx->queue;
     if (src->count <= 0) {
         src->count = 0;
         src->needs_z_sort = 0;
+        src->current_pass = 0;
         return;
     }
 
@@ -934,6 +949,7 @@ void zen_batch_pop_clip(void) {
     if (!parent) {
         src->count = 0;
         src->needs_z_sort = 0;
+        src->current_pass = 0;
         return;
     }
     if (ctx->z != 0.0f) {
@@ -948,6 +964,7 @@ void zen_batch_pop_clip(void) {
         if (!grown) {
             src->count = 0;
             src->needs_z_sort = 0;
+            src->current_pass = 0;
             return;
         }
         parent->cmds = grown;
@@ -956,6 +973,7 @@ void zen_batch_pop_clip(void) {
     for (int i = 0; i < src->count; i++) {
         ZenDrawCmd c = src->cmds[i];
         c.target = parent->owner;
+        c.pass   = parent->current_pass;
         c.z      = ctx->z;
         c.order  = parent->count;
         parent->cmds[parent->count++] = c;
@@ -965,12 +983,14 @@ void zen_batch_pop_clip(void) {
     }
     src->count = 0;
     src->needs_z_sort = 0;
+    src->current_pass = 0;
 }
 
 void zen_batch_clear_clips(void) {
     for (int i = 0; i < s_clip_depth; i++) {
         s_clip_stack[i].queue.count = 0;
         s_clip_stack[i].queue.needs_z_sort = 0;
+        s_clip_stack[i].queue.current_pass = 0;
     }
     s_clip_depth = 0;
     s_clip_base = 0;
@@ -1043,6 +1063,11 @@ void zen_batch_flush_screen(uint32_t default_bg_color) {
 void zen_batch_flush_active(uint32_t default_bg_color) {
     ZenDrawQueue* q = active_queue();
     if (q) flush_queue(q, default_bg_color);
+}
+
+void zen_batch_next_pass(void) {
+    ZenDrawQueue* q = active_queue();
+    if (q) q->current_pass++;
 }
 
 int zen_batch_last_draw_calls(void) {
@@ -1707,15 +1732,26 @@ void zen_snapshot_replay_to_active(const ZenSnapshot* snap) {
         q->cap = new_cap;
     }
 
+    int min_pass = snap->cmds[0].pass;
+    for (int i = 1; i < snap->count; i++) {
+        if (snap->cmds[i].pass < min_pass) min_pass = snap->cmds[i].pass;
+    }
+    int base_pass = q->current_pass;
+    int max_replayed_pass = base_pass;
+
     for (int i = 0; i < snap->count; i++) {
         ZenDrawCmd c = snap->cmds[i];
         c.target = q->owner;
+        c.pass   = base_pass + (c.pass - min_pass);
+        if (c.pass > max_replayed_pass) max_replayed_pass = c.pass;
+        if (q->count > 0 && c.pass < q->cmds[q->count - 1].pass) q->needs_z_sort = 1;
         c.order  = q->count;
         if (c.z != 0.0f) q->needs_z_sort = 1;
         if (c.data_bytes > 0) c.data_offset += base_voff;
         if (c.uniform_bytes > 0) c.uniform_offset += base_uoff;
         q->cmds[q->count++] = c;
     }
+    q->current_pass = max_replayed_pass;
     if (s_current_target) {
         register_pending_image(s_current_target);
     }

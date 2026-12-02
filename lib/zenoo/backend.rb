@@ -336,10 +336,14 @@ module Zenoo
       @clip_rects.last
     end
 
-    def self.push_clip(rect, z = 0.0)
+    def self.push_clip(rect, z = nil)
       r = [rect[0].to_f, rect[1].to_f, rect[2].to_f, rect[3].to_f]
       @clip_rects.push(r)
-      Native::C.zen_batch_push_clip(r[0], r[1], r[2], r[3], z.to_f)
+      if z.nil?
+        Native::C.zen_batch_push_clip(r[0], r[1], r[2], r[3], 0, 0.0)
+      else
+        Native::C.zen_batch_push_clip(r[0], r[1], r[2], r[3], 1, z.to_f)
+      end
       @clip_rects
     end
 
@@ -703,6 +707,11 @@ module Zenoo
         @screen_clear_color = actual
         Native::C.zen_batch_set_clear(color_to_uint32(actual) & 0xFFFFFFFF)
       end
+    end
+
+    def self.next_pass
+      Native::C.zen_batch_next_pass
+      nil
     end
 
     def self.flush_screen

@@ -267,8 +267,8 @@ module Zenoo
           elsif below == :freeze
             __replay_layer(i - 1)
           end
-          # 下の階層の描画をこの時点で GPU へ確定発行 (Z オーダーの完全分離・突き抜け防止)
-          q.flush
+          # 下の階層の描画と Z オーダーを論理分離（突き抜け防止・スナップショット保持）
+          Window.flush
           layer_start = q.queue_count
         end
         s.__tick
@@ -281,7 +281,7 @@ module Zenoo
         s = @stack[i]
         if i > 0 && s.__below != :hide
           __replay_layer(i - 1)
-          Backend.active_queue.flush
+          Window.flush
         end
         s.__replay
       end
@@ -289,6 +289,7 @@ module Zenoo
       def __draw_fade(ratio)
         return if ratio <= 0.0
         c = @fade_color
+        Window.flush
         Window.without_camera do
           Window.draw_rect(0.0, 0.0, Window.width.to_f, Window.height.to_f,
                            color: [c[0] * 255.0, c[1] * 255.0, c[2] * 255.0, c[3] * 255.0 * ratio],
@@ -549,7 +550,7 @@ module Zenoo
       draw_game
       __draw_all_sprites
       Window.camera = old_cam
-      Backend.active_queue.flush
+      Window.flush
     end
 
     def __run_ui_layer

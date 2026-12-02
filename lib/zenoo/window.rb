@@ -746,6 +746,14 @@ module Zenoo
       __sync_active_camera
     end
 
+    # 現在までに予約された描画コマンドと、以降の描画コマンドのあいだに Z ソートの区切り（パス境界）を設けます。
+    # `Tilemap` の `y_sort: true` など大きな Z 値を使うワールド描画のあとに呼ぶことで、
+    # 以降の HUD・UI を Z 値に関係なく確実に手前へ描画できます。
+    # キュー自体は破棄しないため、`Scene` の `below: :freeze` スナップショット等もそのまま維持されます。
+    def self.flush
+      Backend.next_pass
+    end
+
     # 現在描画に対してカメラが有効に適用されているかどうかを返します。
     #
     # - 戻り値: `Boolean`
@@ -808,16 +816,17 @@ module Zenoo
     # ビューポート・矩形クリッピングスコープ (glScissor & 遅延ディファード適用)
     # - local: false => 元の画面座標系のまま指定矩形外をクリップ (Ebitengine SubImage 風)
     # - local: true  => クリップ矩形の左上を (0, 0) とするローカル相対座標系 (UI ウィンドウ用)
-    # - z: Float     => クリップ全体の親キューにおける Z レベル。クリップ内部は独立して Z ソートされます。
+    # - z: nil       => 内部の描画コマンドの Z 値をそのまま維持して親キュー上でグローバルに Z ソート
+    # - z: Numeric   => クリップ内部を独立して Z ソートしたうえで親キューの指定 Z レベルへ隔離配置
     #
     # - `x` (`Numeric`): クリップ矩形の左上 X 座標
     # - `y` (`Numeric`): クリップ矩形の左上 Y 座標
     # - `w` (`Numeric`): クリップ矩形の幅
     # - `h` (`Numeric`): クリップ矩形の高さ
     # - `local:` (`Boolean`): `true` の場合、スコープ内の描画座標原点をクリップ矩形左上に設定（デフォルト: `false`）
-    # - `z:` (`Numeric`): 親描画キューにおける Z ソート順（デフォルト: `0.0`）
+    # - `z:` (`Numeric`, `nil`): 親描画キューにおける Z ソート順（デフォルト: `nil` で内部コマンドの Z を維持）
     # - 戻り値: `Array<Float>` `pop_clip_scope` に渡す復元用オフセット `[prev_ox, prev_oy]`
-    def self.push_clip_scope(x, y, w, h, local: false, z: 0.0)
+    def self.push_clip_scope(x, y, w, h, local: false, z: nil)
       prev_ox = @offset_x
       prev_oy = @offset_y
 
@@ -877,9 +886,9 @@ module Zenoo
     # - `w` (`Numeric`): クリップ矩形の幅
     # - `h` (`Numeric`): クリップ矩形の高さ
     # - `local:` (`Boolean`): `true` の場合、ブロック内の描画原点 `(0, 0)` をクリップ矩形左上にする（デフォルト: `false`）
-    # - `z:` (`Numeric`): 親描画キューにおける Z ソート順（デフォルト: `0.0`）
+    # - `z:` (`Numeric`, `nil`): 親描画キューにおける Z ソート順（デフォルト: `nil` で内部コマンドの Z を維持、数値指定時はその Z に隔離）
     # - `&block`: クリップ範囲内に描画を行うブロック
-    def self.clip(x, y, w, h, local: false, z: 0.0)
+    def self.clip(x, y, w, h, local: false, z: nil)
       prev_ox, prev_oy = push_clip_scope(x, y, w, h, local: local, z: z)
       yield
       pop_clip_scope(prev_ox, prev_oy)

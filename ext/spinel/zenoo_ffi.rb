@@ -273,7 +273,7 @@ module Zenoo
       ffi_func :zen_batch_pop_target, [], :void
       ffi_func :zen_batch_set_active_gl_target, [:ptr], :void
       ffi_func :zen_batch_get_active_gl_target, [], :ptr
-      ffi_func :zen_batch_push_clip, [:float, :float, :float, :float, :float], :void
+      ffi_func :zen_batch_push_clip, [:float, :float, :float, :float, :int, :float], :void
       ffi_func :zen_batch_pop_clip, [], :void
       ffi_func :zen_batch_clear_clips, [], :void
       ffi_func :zen_batch_has_pending_draws, [:ptr], :int
@@ -282,6 +282,7 @@ module Zenoo
       ffi_func :zen_batch_set_clear, [:uint32], :void
       ffi_func :zen_batch_flush_screen, [:uint32], :void
       ffi_func :zen_batch_flush_active, [:uint32], :void
+      ffi_func :zen_batch_next_pass, [], :void
       ffi_func :zen_batch_last_draw_calls, [], :int
       ffi_func :zen_batch_active_queue_count, [], :int
       ffi_func :zen_batch_screen_queue_count, [], :int
