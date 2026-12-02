@@ -583,69 +583,7 @@ class CoordsSimulator
       col_body   = @is_hit ? [255, 60, 80, 80]  : [60, 230, 160, 40]
       col_w_px   = @is_hit ? 3.0 : 2.0
 
-      if col.is_a?(Collision::Rect)
-        Window.draw_path do |c|
-          c.save
-          c.translate(col.center_x, col.center_y)
-          c.rotate(col.angle)
-          c.scale(col.scale_x, col.scale_y)
-          c.begin_path
-          if col.radius > 0.0
-            c.round_rect(-col.half_w, -col.half_h, col.width, col.height, col.radius)
-          else
-            c.rect(-col.half_w, -col.half_h, col.width, col.height)
-          end
-          c.fill(col_body)
-          c.stroke(col_border, col_w_px)
-          c.restore
-        end
-      elsif col.is_a?(Collision::Circle)
-        rx = col.radius_x * col.scale_x.abs
-        ry = col.radius_y * col.scale_y.abs
-        if (rx - ry).abs < 0.001
-          Window.draw_circle(col.center_x, col.center_y, rx,
-                            color: col_body,
-                            border_color: col_border,
-                            border_width: col_w_px)
-        else
-          Window.draw_path do |c|
-            c.save
-            c.begin_path
-            c.ellipse(col.center_x, col.center_y, rx, ry, col.angle)
-            c.close_path
-            c.fill(col_body)
-            c.stroke(col_border, col_w_px)
-            c.restore
-          end
-        end
-      elsif col.is_a?(Collision::Polygon)
-        col.update_cache if col.dirty?
-        verts = col.local_vertices
-        v_len = verts ? verts.length : 0
-        if v_len > 0
-          Window.draw_path do |c|
-            c.save
-            c.translate(col.center_x, col.center_y)
-            c.rotate(col.angle)
-            c.scale(col.scale_x, col.scale_y)
-            c.begin_path
-            vi = 0
-            while vi < v_len
-              v = verts[vi]
-              if vi == 0
-                c.move_to(v[0], v[1])
-              else
-                c.line_to(v[0], v[1])
-              end
-              vi += 1
-            end
-            c.close_path
-            c.fill(col_body)
-            c.stroke(col_border, col_w_px)
-            c.restore
-          end
-        end
-      end
+      sp.draw_collider(color: col_body, border_color: col_border, border_width: col_w_px)
 
       # 6. Collider At マーカー & Offset 矢印 (Sprite上At目標点 〜 Collider中心)
       cos_v = Math.cos(rad)
@@ -693,7 +631,7 @@ class CoordsSimulator
     # 10. マウス追従コライダー (検査円)
     m_body   = @is_hit ? [255, 60, 80, 180]  : [255, 190, 60, 140]
     m_border = @is_hit ? [255, 255, 255, 255] : [255, 230, 100, 255]
-    Window.draw_circle(mx, my, @mouse_circle.radius, color: m_body, border_color: m_border, border_width: 3.0)
+    @mouse_circle.draw_debug(color: m_body, border_color: m_border, border_width: 3.0)
     # 照準芯
     Window.draw_circle(mx, my, 4, color: [255, 255, 255, 255])
 

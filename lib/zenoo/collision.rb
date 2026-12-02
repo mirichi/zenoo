@@ -120,6 +120,9 @@ module Zenoo
 
     # 幾何形状の基底クラス (ポリモーフィック静的型解決用共通インターフェース)
     class Shape
+      DEFAULT_DEBUG_COLOR        = [0, 255, 180, 40].freeze
+      DEFAULT_DEBUG_BORDER_COLOR = [0, 255, 180, 220].freeze
+
       def anchor_x; @anchor_x; end # 単体配置時の正規化 X 基準 (`0.0..1.0`)
       def anchor_y; @anchor_y; end # 単体配置時の正規化 Y 基準 (`0.0..1.0`)
       def pivot_x; @pivot_x; end   # 回転・拡大縮小の正規化 X 支点 (`0.0..1.0`)
@@ -509,6 +512,52 @@ module Zenoo
         self.center_x = cx
         self.center_y = cy
       end
+
+      # コライダー形状をデバッグ可視化描画します（サブクラスで実装）。
+      #
+      # - `color:` (`Symbol`, `Array`, `Integer`, `Color`, `nil`): 塗りつぶし色
+      # - `border_color:` (`Symbol`, `Array`, `Integer`, `Color`, `nil`): 枠線色
+      # - `border_width:` (`Numeric`): 枠線幅（ピクセル）
+      # - `camera:` (`Boolean`): カメラ適用の有無
+      # - `z:` (`Numeric`): 描画深度 Z
+      def draw_debug(color: DEFAULT_DEBUG_COLOR, border_color: DEFAULT_DEBUG_BORDER_COLOR, border_width: 1.5, camera: true, z: 0.0)
+        nil
+      end
+
+      private
+
+      def draw_debug_polygon(verts, color, border_color, border_width, camera, z)
+        len = verts ? verts.length : 0
+        return if len < 3
+
+        if color
+          p0 = verts[0]
+          i = 1
+          while i < len - 1
+            p1 = verts[i]
+            p2 = verts[i + 1]
+            Window.draw_triangle(
+              p0[0], p0[1], p1[0], p1[1], p2[0], p2[1],
+              color: color, camera: camera, z: z
+            )
+            i += 1
+          end
+        end
+
+        bw = border_width.to_f
+        if border_color && bw > 0.0
+          i = 0
+          while i < len
+            a = verts[i]
+            b = verts[(i + 1) % len]
+            Window.draw_line(
+              a[0], a[1], b[0], b[1],
+              color: border_color, width: bw, cap: :round, camera: camera, z: z
+            )
+            i += 1
+          end
+        end
+      end
     end
 
     # 円 / 楕円 (楕円は不等半径・不等スケールの Circle として包含)
@@ -740,6 +789,22 @@ module Zenoo
         @_support[1] = @center_y + (@m10 * lpx + @m11 * lpy)
         @_support
       end
+
+      # 円 / 楕円コライダーをデバッグ描画します。
+      def draw_debug(color: DEFAULT_DEBUG_COLOR, border_color: DEFAULT_DEBUG_BORDER_COLOR, border_width: 1.5, camera: true, z: 0.0)
+        update_cache if dirty?
+        rx = @is_true_circle ? @effective_radius : (radius_x * scale_x.abs)
+        ry = @is_true_circle ? @effective_radius : (radius_y * scale_y.abs)
+        Window.draw_circle(
+          @center_x, @center_y, rx, ry,
+          angle: angle,
+          color: color,
+          border_color: border_color,
+          border_width: border_width,
+          camera: camera,
+          z: z
+        )
+      end
     end
 
     # 点
@@ -834,6 +899,14 @@ module Zenoo
         @_support[0] = center_x
         @_support[1] = center_y
         @_support
+      end
+
+      # 点コライダーをデバッグ描画します。
+      def draw_debug(color: DEFAULT_DEBUG_COLOR, border_color: DEFAULT_DEBUG_BORDER_COLOR, border_width: 1.5, camera: true, z: 0.0)
+        update_cache if dirty?
+        dot_col = border_color || color
+        return unless dot_col
+        Window.draw_circle(@center_x, @center_y, 3.0, color: dot_col, camera: camera, z: z)
       end
     end
 
@@ -1086,6 +1159,43 @@ module Zenoo
         @_dirty_world_verts = false
         @_world_vertices
       end
+
+      # 矩形 / OBB / 角丸矩形コライダーをデバッグ描画します。
+      def draw_debug(color: DEFAULT_DEBUG_COLOR, border_color: DEFAULT_DEBUG_BORDER_COLOR, border_width: 1.5, camera: true, z: 0.0)
+        update_cache if dirty?
+        sx = scale_x.abs
+        sy = scale_y.abs
+        if @is_rounded && (sx - sy).abs > 0.0001
+          max_s = sx > sy ? sx : sy
+          bw = border_width.to_f
+          Window.draw_path(camera: camera, z: z) do |c|
+            c.save
+            c.translate(@center_x, @center_y)
+            c.rotate(angle)
+            c.scale(scale_x, scale_y)
+            c.begin_path
+            c.round_rect(-@half_w, -@half_h, width, height, @radius)
+            c.fill(color) if color
+            c.stroke(border_color, max_s > 0.0001 ? (bw / max_s) : bw) if border_color && bw > 0.0
+            c.restore
+          end
+          return
+        end
+        w = width * sx
+        h = height * sy
+        rad = @is_rounded ? (@radius * sx) : 0.0
+        Window.draw_rect(
+          @center_x - w * 0.5, @center_y - h * 0.5, w, h,
+          angle: angle,
+          pivot: :center,
+          radius: rad,
+          color: color,
+          border_color: border_color,
+          border_width: border_width,
+          camera: camera,
+          z: z
+        )
+      end
     end
 
     # 凸多角形 (Convex Polygon: 回転・不等スケーリング対応)
@@ -1331,6 +1441,12 @@ module Zenoo
         @_world_vertices.pop while @_world_vertices.length > len
         @_dirty_world_verts = false
         @_world_vertices
+      end
+
+      # 凸多角形コライダーをデバッグ描画します。
+      def draw_debug(color: DEFAULT_DEBUG_COLOR, border_color: DEFAULT_DEBUG_BORDER_COLOR, border_width: 1.5, camera: true, z: 0.0)
+        update_cache if dirty?
+        draw_debug_polygon(world_vertices, color, border_color, border_width, camera, z)
       end
     end
 

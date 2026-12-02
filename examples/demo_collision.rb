@@ -14,8 +14,6 @@ class ShapeItem
   def name=(v); @name = v; end
   def shape; @shape; end
   def shape=(v); @shape = v; end
-  def type; @type; end
-  def type=(v); @type = v; end
   def init_x; @init_x; end
   def init_x=(v); @init_x = v; end
   def init_y; @init_y; end
@@ -25,10 +23,9 @@ class ShapeItem
   def hit; @hit; end
   def hit=(v); @hit = v; end
 
-  def initialize(name, shape, type)
+  def initialize(name, shape)
     @name = name
     @shape = shape
-    @type = type
     @init_x = shape.x
     @init_y = shape.y
     @init_angle = shape.angle
@@ -75,25 +72,25 @@ class CollisionPlayground
   def create_items
     [
       # 1. 回転矩形 (OBB)
-      ShapeItem.new("OBB (Rotated Rect)", Collision.rect(220, 220, 140, 80, angle: 25), :rect),
+      ShapeItem.new("OBB (Rotated Rect)", Collision.rect(220, 220, 140, 80, angle: 25)),
 
       # 2. 真円 (Circle)
-      ShapeItem.new("Circle", Collision.circle(470, 220, 50), :circle),
+      ShapeItem.new("Circle", Collision.circle(470, 220, 50)),
 
       # 3. 楕円状の円 (Rotated Circle: rx != ry)
-      ShapeItem.new("Ellipse", Collision.circle(730, 220, 75, 35, angle: 30), :ellipse),
+      ShapeItem.new("Ellipse", Collision.circle(730, 220, 75, 35, angle: 30)),
 
       # 4. 角丸矩形 (Rounded Rect)
-      ShapeItem.new("Rounded Rect", Collision.rect(1000, 220, 130, 80, radius: 20, angle: 10), :rounded_rect),
+      ShapeItem.new("Rounded Rect", Collision.rect(1000, 220, 130, 80, radius: 20, angle: 10)),
 
       # 5. 不等スケール角丸矩形 (Scaled Rounded Rect)
-      ShapeItem.new("Scaled Rounded Rect", Collision.rect(220, 470, 110, 70, radius: 18, angle: -15, scale_x: 1.4, scale_y: 0.8), :rounded_rect),
+      ShapeItem.new("Scaled Rounded Rect", Collision.rect(220, 470, 110, 70, radius: 18, angle: -15, scale_x: 1.4, scale_y: 0.8)),
 
       # 6. セグメント (Segment: 両端が半円)
-      ShapeItem.new("Segment (Round Ends)", Collision.segment(420, 440, 560, 520, 25), :rounded_rect),
+      ShapeItem.new("Segment (Round Ends)", Collision.segment(420, 440, 560, 520, 25)),
 
       # 7. 太線 (Line: 端面が直角の OBB)
-      ShapeItem.new("Line (Flat Ends)", Collision.line(690, 460, 850, 510, 36), :rect),
+      ShapeItem.new("Line (Flat Ends)", Collision.line(690, 460, 850, 510, 36)),
 
       # 8. 凸五角形 (Polygon)
       ShapeItem.new(
@@ -104,8 +101,7 @@ class CollisionPlayground
           [30.0, 42.0],
           [-30.0, 42.0],
           [-48.0, -15.0]
-        ], x: 1020, y: 470, angle: 15),
-        :polygon
+        ], x: 1020, y: 470, angle: 15)
       ),
 
       # 9. 三角形 (Polygon)
@@ -115,8 +111,7 @@ class CollisionPlayground
           [0.0, -50.0],
           [45.0, 35.0],
           [-45.0, 35.0]
-        ], x: 600, y: 340, angle: 45),
-        :polygon
+        ], x: 600, y: 340, angle: 45)
       )
     ]
   end
@@ -253,84 +248,7 @@ class CollisionPlayground
 
     border_w = (is_active || item.hit) ? 3.0 : 1.5
 
-    case item.type
-    when :circle
-      c = item.shape
-      Window.draw_circle(c.center_x, c.center_y, c.effective_radius, color: body_col, border_color: border_col, border_width: border_w)
-
-    when :ellipse
-      el = item.shape
-      Window.draw_path do |c|
-        c.begin_path
-        c.ellipse(el.center_x, el.center_y, el.radius_x * el.scale_x, el.radius_y * el.scale_y, el.angle)
-        c.close_path
-        c.fill(body_col)
-        c.stroke(border_col, border_w)
-      end
-
-    when :rect
-      r = item.shape
-      sx = r.scale_x.abs
-      sy = r.scale_y.abs
-      max_s = sx > sy ? sx : sy
-      Window.draw_path do |c|
-        c.save
-        c.translate(r.center_x, r.center_y)
-        c.rotate(r.angle)
-        c.scale(r.scale_x, r.scale_y)
-        c.begin_path
-        c.rect(-r.width * 0.5, -r.height * 0.5, r.width, r.height)
-        c.fill(body_col)
-        c.stroke(border_col, border_w / max_s)
-        c.restore
-      end
-
-    when :rounded_rect
-      r = item.shape
-      sx = r.scale_x.abs
-      sy = r.scale_y.abs
-      max_s = sx > sy ? sx : sy
-      Window.draw_path do |c|
-        c.save
-        c.translate(r.center_x, r.center_y)
-        c.rotate(r.angle)
-        c.scale(r.scale_x, r.scale_y)
-        c.begin_path
-        c.round_rect(-r.width * 0.5, -r.height * 0.5, r.width, r.height, r.radius)
-        c.fill(body_col)
-        c.stroke(border_col, border_w / max_s)
-        c.restore
-      end
-
-    when :polygon
-      poly = item.shape
-      sx = poly.scale_x.abs
-      sy = poly.scale_y.abs
-      max_s = sx > sy ? sx : sy
-      verts = poly.local_vertices
-      v_len = verts.length
-      Window.draw_path do |c|
-        c.save
-        c.translate(poly.center_x, poly.center_y)
-        c.rotate(poly.angle)
-        c.scale(poly.scale_x, poly.scale_y)
-        c.begin_path
-        vi = 0
-        while vi < v_len
-          v = verts[vi]
-          if vi == 0
-            c.move_to(v[0], v[1])
-          else
-            c.line_to(v[0], v[1])
-          end
-          vi += 1
-        end
-        c.close_path
-        c.fill(body_col)
-        c.stroke(border_col, border_w / max_s)
-        c.restore
-      end
-    end
+    item.shape.draw_debug(color: body_col, border_color: border_col, border_width: border_w)
 
     label_y = item.shape.center_y + item.shape.bounding_radius + 8
     label_y = 705 if label_y > 705

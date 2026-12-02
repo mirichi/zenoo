@@ -1092,6 +1092,50 @@ module Zenoo
       @collider_shape
     end
 
+    # 設定されているコライダー形状をデバッグ可視化描画します（`recursive: true` で子スプライトも再帰描画）。
+    #
+    # - `color:` (`Symbol`, `Array`, `Integer`, `Color`, `nil`): 塗りつぶし色
+    # - `border_color:` (`Symbol`, `Array`, `Integer`, `Color`, `nil`): 枠線色
+    # - `border_width:` (`Numeric`): 枠線幅（ピクセル）
+    # - `camera:` (`Boolean`, `nil`): カメラ適用の有無（`nil` の場合は親継承含む `world_camera?`）
+    # - `z:` (`Numeric`, `nil`): 描画深度 Z（`nil` の場合は親加算含む `world_z`）
+    # - `recursive:` (`Boolean`): 子スプライトのコライダーも再帰描画するか（デフォルト: `true`）
+    def draw_collider(color: Collision::Shape::DEFAULT_DEBUG_COLOR,
+                      border_color: Collision::Shape::DEFAULT_DEBUG_BORDER_COLOR,
+                      border_width: 1.5,
+                      camera: nil,
+                      z: nil,
+                      recursive: true)
+      return if @vanished
+      if (col = self.collider)
+        eff_cam = camera.nil? ? world_camera? : camera
+        eff_z = z.nil? ? world_z : z
+        col.draw_debug(
+          color: color,
+          border_color: border_color,
+          border_width: border_width,
+          camera: eff_cam,
+          z: eff_z
+        )
+      end
+      if recursive && (ch = @children)
+        i = 0
+        len = ch.length
+        while i < len
+          c = ch[i]
+          c.draw_collider(
+            color: color,
+            border_color: border_color,
+            border_width: border_width,
+            camera: camera,
+            z: z,
+            recursive: true
+          ) unless c.vanished?
+          i += 1
+        end
+      end
+    end
+
     # 衝突判定 (自分自身または子スプライトのいずれかが other と衝突しているか)
     #
     # - `other` (`Sprite`, `Collision::Shape`, `Tilemap`, `nil`): 判定対象
@@ -1532,6 +1576,43 @@ module Zenoo
         end
       else
         sprites.draw if !sprites.vanished?
+      end
+    end
+
+    # 単一または配列スプライトのコライダーを一括デバッグ描画します。
+    #
+    # - `sprites` (`Sprite`, `Array<Sprite>`, `nil`): 描画対象（`vanished?` な要素はスキップ）
+    # - `color:` (`Symbol`, `Array`, `Integer`, `Color`, `nil`): 塗りつぶし色
+    # - `border_color:` (`Symbol`, `Array`, `Integer`, `Color`, `nil`): 枠線色
+    # - `border_width:` (`Numeric`): 枠線幅（ピクセル）
+    # - `camera:` (`Boolean`, `nil`): カメラ適用の有無（`nil` の場合は各スプライトの `world_camera?`）
+    # - `z:` (`Numeric`, `nil`): 描画深度 Z（`nil` の場合は各スプライトの `world_z`）
+    # - `recursive:` (`Boolean`): 子スプライトのコライダーも再帰描画するか（デフォルト: `true`）
+    def self.draw_colliders(sprites = nil,
+                            color: Collision::Shape::DEFAULT_DEBUG_COLOR,
+                            border_color: Collision::Shape::DEFAULT_DEBUG_BORDER_COLOR,
+                            border_width: 1.5,
+                            camera: nil,
+                            z: nil,
+                            recursive: true)
+      return unless sprites
+      case sprites
+      when Array
+        i = 0
+        len = sprites.length
+        while i < len
+          sp = sprites[i]
+          sp.draw_collider(
+            color: color, border_color: border_color, border_width: border_width,
+            camera: camera, z: z, recursive: recursive
+          ) if sp && !sp.vanished?
+          i += 1
+        end
+      else
+        sprites.draw_collider(
+          color: color, border_color: border_color, border_width: border_width,
+          camera: camera, z: z, recursive: recursive
+        ) unless sprites.vanished?
       end
     end
 

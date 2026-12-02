@@ -1140,6 +1140,25 @@ module Zenoo
       end
     end
 
+    # レイヤー名 (Symbol/String) またはインデックス番号で Layer を削除
+    #
+    # - `name_or_index` (`Symbol`, `String`, `Integer`): レイヤー名または 0 始まりの登録インデックス（負のインデックスも可）
+    # - 戻り値: `Tilemap::Layer`, `nil`（見つからない場合は `nil`）
+    def remove_layer(name_or_index)
+      idx = if name_or_index.is_a?(Integer)
+              n = name_or_index < 0 ? (@layers.size + name_or_index) : name_or_index
+              (n >= 0 && n < @layers.size) ? n : nil
+            else
+              @layer_names.index(name_or_index.to_sym)
+            end
+      return nil unless idx
+
+      removed = @layers.delete_at(idx)
+      @layer_names.delete_at(idx)
+      refresh_size!
+      removed
+    end
+
     # 単一レイヤー互換: 先頭レイヤーの 2次元マップ配列を取得
     #
     # - 戻り値: `Array<Array<Integer, nil>>`, `nil`
@@ -1257,11 +1276,13 @@ module Zenoo
       len = @layers.size
       while i < len
         ly = @layers[i]
-        raw = ly.raw_at(col, row)
-        if raw && raw >= 0
-          return true if ly.solid
-          tid = raw & ID_MASK
-          return true if @tile_solids[tid]
+        if ly.visible
+          raw = ly.raw_at(col, row)
+          if raw && raw >= 0
+            return true if ly.solid
+            tid = raw & ID_MASK
+            return true if @tile_solids[tid]
+          end
         end
         i += 1
       end
@@ -1290,13 +1311,15 @@ module Zenoo
       len = @layers.size
       while i < len
         ly = @layers[i]
-        raw = ly.raw_at(col, row)
-        if raw && raw >= 0
-          lh = ly.height
-          max_h = lh if lh && lh > max_h
-          tid = raw & ID_MASK
-          th = @tile_heights[tid]
-          max_h = th if th && th > max_h
+        if ly.visible
+          raw = ly.raw_at(col, row)
+          if raw && raw >= 0
+            lh = ly.height
+            max_h = lh if lh && lh > max_h
+            tid = raw & ID_MASK
+            th = @tile_heights[tid]
+            max_h = th if th && th > max_h
+          end
         end
         i += 1
       end
@@ -1354,44 +1377,14 @@ module Zenoo
     # Sprite または Collision::Shape がマップの障害物タイルと接触しているか判定
     #
     # - `target` (`Sprite`, `Collision::Shape`, `nil`): 判定対象
+    # - `altitude:` (`Float`, `nil`): 対象の絶対高度。指定時は自分の高度より高い段差タイルも壁として衝突
+    # - `step_tolerance:` (`Float`): 乗り越え許容高度差（ピクセル、デフォルト: 2.0）
     # - 戻り値: `Boolean`
-    def collide?(target)
+    def collide?(target, altitude: nil, step_tolerance: 2.0)
       return false unless target
-      return target.collide?(self) if target.is_a?(Sprite)
+      return collide_sprite?(target, altitude, step_tolerance) if target.is_a?(Sprite)
       col_shape = target.respond_to?(:collider) ? target.collider : target
-      return false unless col_shape && col_shape.respond_to?(:center_x)
-
-      tw = @tile_width * @scale_x
-      th = @tile_height * @scale_y
-      return false if tw <= 0.0 || th <= 0.0
-
-      cx = col_shape.center_x
-      cy = col_shape.center_y
-      br = col_shape.bounding_radius
-
-      # コライダーの周囲のタイルインデックス範囲のみを抽出 (ブロードフェーズ)
-      min_c = [((cx - br - @x) / tw).floor, 0].max
-      max_c = [((cx + br - @x) / tw).floor, @cols - 1].min
-      min_r = [((cy - br - @y) / th).floor, 0].max
-      max_r = [((cy + br - @y) / th).floor, @rows - 1].min
-      return false if min_c > max_c || min_r > max_r
-
-      wall = prepare_wall_rect(tw, th)
-      r = min_r
-      while r <= max_r
-        c = min_c
-        while c <= max_c
-          if solid_cell?(c, r)
-            wall.x = @x + c * tw
-            wall.y = @y + r * th
-            wall.update_cache
-            return true if Collision.check(col_shape, wall)
-          end
-          c += 1
-        end
-        r += 1
-      end
-      false
+      collide_shape?(col_shape, altitude, step_tolerance)
     end
 
     # --------------------------------------------------------------------------
@@ -1551,18 +1544,79 @@ module Zenoo
     #
     # - `x:` (`Numeric`, `nil`): 描画原点 X 座標の上書き（省略時は `self.x`）
     # - `y:` (`Numeric`, `nil`): 描画原点 Y 座標の上書き（省略時は `self.y`）
-    # - `z:` (`Numeric`, `nil`): 基準 Z オーダーの上書き（省略時は `self.z + layer.z`）
+    # - `z:` (`Numeric`, `nil`): 基準 Z オーダーの上書き（省略時は `self.z + layer.z`、指定時は `z + layer.z`）
     # - `camera:` (`Boolean`, `nil`): カメラ適用の有無（省略時は `self.camera`）
     def draw(x: nil, y: nil, z: nil, camera: nil)
       i = 0
       len = @layers.size
       while i < len
-        @layers[i].draw(x: x, y: y, z: z, camera: camera)
+        ly = @layers[i]
+        layer_z = z.nil? ? nil : (z.to_f + ly.z)
+        ly.draw(x: x, y: y, z: layer_z, camera: camera)
         i += 1
       end
     end
 
     private
+
+    def collide_sprite?(sprite, altitude, step_tolerance)
+      return false if sprite.vanished?
+      if (col = sprite.collider)
+        return true if collide_shape?(col, altitude, step_tolerance)
+      end
+      if (ch = sprite.children)
+        i = 0
+        len = ch.length
+        while i < len
+          c = ch[i]
+          return true if !c.vanished? && collide_sprite?(c, altitude, step_tolerance)
+          i += 1
+        end
+      end
+      false
+    end
+
+    def collide_shape?(col_shape, altitude, step_tolerance)
+      return false unless col_shape && col_shape.respond_to?(:center_x)
+
+      tw = @tile_width * @scale_x
+      th = @tile_height * @scale_y
+      return false if tw <= 0.0 || th <= 0.0
+
+      cx = col_shape.center_x
+      cy = col_shape.center_y
+      br = col_shape.bounding_radius
+
+      check_elevation = !altitude.nil?
+      cur_alt = altitude.to_f
+      step_tol = step_tolerance.to_f
+
+      # コライダーの周囲のタイルインデックス範囲のみを抽出 (ブロードフェーズ)
+      min_c = [((cx - br - @x) / tw).floor, 0].max
+      max_c = [((cx + br - @x) / tw).floor, @cols - 1].min
+      min_r = [((cy - br - @y) / th).floor, 0].max
+      max_r = [((cy + br - @y) / th).floor, @rows - 1].min
+      return false if min_c > max_c || min_r > max_r
+
+      wall = prepare_wall_rect(tw, th)
+      r = min_r
+      while r <= max_r
+        c = min_c
+        while c <= max_c
+          is_solid = solid_cell?(c, r)
+          is_elev_wall = check_elevation && height_cell(c, r) > (cur_alt + step_tol)
+          if is_solid || is_elev_wall
+            wall.x = @x + c * tw
+            wall.y = @y + r * th
+            wall.update_cache
+            return true if Collision.check(col_shape, wall)
+          end
+          c += 1
+        end
+        r += 1
+      end
+      false
+    end
 
     def compute_max_tall_tile_rows
       return 0 if @tile_height <= 0 || !@tiles.is_a?(Array)

@@ -272,25 +272,9 @@ Window.loop(1280, 720, "Zenoo - Articulated Sprite & Hierarchical Collision Demo
 
   # コライダー幾何形状の可視化デバッグ描画 (トグル [C])
   if @show_colliders
-    # ターゲットコライダー
-    @targets.each do |t|
-      col = t.collider
-      Window.draw_circle(col.center_x, col.center_y, col.radius * t.world_scale_x,
-                        color: [255, 160, 40, 30], border_color: [255, 180, 50, 200], border_width: 1.5)
-    end
-
-    # 剣のコライダー (矩形)
-    s_col = @sword.collider
-    Window.draw_rect(s_col.center_x - s_col.half_w * @sword.world_scale_x,
-                     s_col.center_y - s_col.half_h * @sword.world_scale_y,
-                     s_col.width * @sword.world_scale_x, s_col.height * @sword.world_scale_y,
-                     angle: s_col.angle,
-                     color: [255, 50, 100, 40], border_color: [255, 80, 140, 240], border_width: 1.5)
-
-    # シールドのコライダー (円)
-    sh_col = @shield.collider
-    Window.draw_circle(sh_col.center_x, sh_col.center_y, sh_col.radius * @shield.world_scale_x,
-                      color: [0, 200, 255, 40], border_color: [0, 240, 255, 240], border_width: 1.5)
+    Sprite.draw_colliders(@targets, color: [255, 160, 40, 30], border_color: [255, 180, 50, 200])
+    @sword.draw_collider(color: [255, 50, 100, 40], border_color: [255, 80, 140, 240], recursive: false)
+    @shield.draw_collider(color: [0, 200, 255, 40], border_color: [0, 240, 255, 240], recursive: false)
   end
 
   # UI / ガイド表示

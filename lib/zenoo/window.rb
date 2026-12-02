@@ -1701,17 +1701,21 @@ module Zenoo
         base_x = (x.to_f * cz) + cam_ox
         base_y = (y.to_f * cz) + cam_oy
         f_size = size.to_f * cz
+        txt_zoom = cz
       else
         base_x = x.to_f
         base_y = y.to_f
         f_size = size.to_f
+        txt_zoom = 1.0
       end
       f_size = 24.0 if f_size <= 0.0
 
       metrics = target_font.metrics(f_size)
       ascent = metrics[:ascent]
-      __prepare_text_draw(f_size, color, weight, outline_width, outline_color,
-                          shadow_blur, shadow_color, shadow_dx, shadow_dy, sdf)
+      __prepare_text_draw(f_size, color, weight,
+                          outline_width.to_f * txt_zoom, outline_color,
+                          shadow_blur.to_f * txt_zoom, shadow_color,
+                          shadow_dx.to_f * txt_zoom, shadow_dy.to_f * txt_zoom, sdf)
 
       Backend.begin_text
 
@@ -1844,6 +1848,7 @@ module Zenoo
       scale_ratio = Font::SDF_BASE_SIZE / f_size
       @_txt_scale_ratio = scale_ratio
       param_scale = (eff_sdf == false) ? 1.0 : scale_ratio
+      @_txt_param_scale = param_scale
       p0_0 = outline_w * param_scale
       p0_1 = s_blur * param_scale
       p0_2 = s_dx * param_scale
@@ -1937,7 +1942,7 @@ module Zenoo
       has_override = (color_changed || out_w_changed || out_c_changed || weight_changed) ? 1 : 0
       if has_override == 1
         cur_color = color_changed ? Backend.normalize_color(ctx.color) : @_txt_color
-        cur_out_w = out_w_changed ? (ctx.outline_width.to_f * @_txt_scale_ratio) : @_txt_p0_0
+        cur_out_w = out_w_changed ? (ctx.outline_width.to_f * @_txt_param_scale) : @_txt_p0_0
         cur_out_c = out_c_changed ? Backend.normalize_color(ctx.outline_color) : @_txt_outline_c
         cur_w = weight_changed ? ctx.weight.to_f : @_txt_weight
         Backend.set_glyph_override(

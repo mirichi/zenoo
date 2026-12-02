@@ -129,7 +129,7 @@ Window.loop(1024, 640, "Zenoo 2D Mesh Deformation & 2-Stream Instancing Demo") d
   trail_points.pop
 
   # 中心線に沿って太さ 36px、末端に向かって細く (taper: true) & 透明に減衰 (fade: true)
-  trail_mesh.set_ribbon(trail_points, width: 36.0, fade: true, taper: [1.0, 0.05])
+  trail_mesh.set_ribbon(trail_points, width: 36.0, fade: true, taper: true)
   trail_mesh.draw(0, 0)
   Window.draw_circle(head_x, head_y, 8, color: :white)
 

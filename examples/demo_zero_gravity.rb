@@ -176,94 +176,28 @@ class PhysicsBody < PhysicsSprite
     border_col = is_active ? [255, 240, 90, 255] : (is_hover ? [255, 255, 255, 255] : @border_color)
     border_w = (is_active || @hit) ? 2.5 : 1.5
 
+    @shape.draw_debug(color: body_col, border_color: border_col, border_width: border_w)
+
     case @type
     when :circle
-      c = @shape
-      Window.draw_circle(c.center_x, c.center_y, c.effective_radius, color: body_col, border_color: border_col, border_width: border_w)
-      # スピン可視化マーク
       rad = @angle * (Math::PI / 180.0)
-      mx = c.center_x + Math.cos(rad) * (c.effective_radius * 0.7)
-      my = c.center_y + Math.sin(rad) * (c.effective_radius * 0.7)
-      Window.draw_line(c.center_x, c.center_y, mx, my, color: [255, 255, 255, 180], width: 2)
-
+      len = @shape.effective_radius * 0.7
+      mx = @shape.center_x + Math.cos(rad) * len
+      my = @shape.center_y + Math.sin(rad) * len
+      Window.draw_line(@shape.center_x, @shape.center_y, mx, my, color: [255, 255, 255, 180], width: 2)
     when :ellipse
-      el = @shape
-      rx = el.radius_x * el.scale_x
-      ry = el.radius_y * el.scale_y
-      Window.draw_path do |c|
-        c.save
-        c.translate(el.center_x, el.center_y)
-        c.rotate(el.angle)
-        c.begin_path
-        c.ellipse(0, 0, rx, ry, 0.0)
-        c.close_path
-        c.fill(body_col)
-        c.stroke(border_col, border_w)
-        # 長軸に沿ったスピン可視化マーク線
-        c.begin_path
-        c.move_to(0, 0)
-        c.line_to(rx * 0.7, 0)
-        c.stroke([255, 255, 255, 180], 2)
-        c.restore
-      end
-
+      rad = @shape.angle * (Math::PI / 180.0)
+      len = @shape.radius_x * @shape.scale_x.abs * 0.7
+      mx = @shape.center_x + Math.cos(rad) * len
+      my = @shape.center_y + Math.sin(rad) * len
+      Window.draw_line(@shape.center_x, @shape.center_y, mx, my, color: [255, 255, 255, 180], width: 2)
     when :rect
-      r = @shape
-      Window.draw_path do |c|
-        c.save
-        c.translate(r.center_x, r.center_y)
-        c.rotate(r.angle)
-        c.scale(r.scale_x, r.scale_y)
-        c.begin_path
-        c.rect(-r.width * 0.5, -r.height * 0.5, r.width, r.height)
-        c.fill(body_col)
-        c.stroke(border_col, border_w)
-        # 対角スピンガイド線
-        c.move_to(-r.width * 0.25, 0)
-        c.line_to(r.width * 0.25, 0)
-        c.stroke([255, 255, 255, 120], 1.5)
-        c.restore
-      end
-
-    when :rounded_rect
-      r = @shape
-      Window.draw_path do |c|
-        c.save
-        c.translate(r.center_x, r.center_y)
-        c.rotate(r.angle)
-        c.scale(r.scale_x, r.scale_y)
-        c.begin_path
-        c.round_rect(-r.width * 0.5, -r.height * 0.5, r.width, r.height, r.radius)
-        c.fill(body_col)
-        c.stroke(border_col, border_w)
-        c.restore
-      end
-
-    when :polygon
-      poly = @shape
-      verts = poly.local_vertices
-      v_len = verts.length
-      Window.draw_path do |c|
-        c.save
-        c.translate(poly.center_x, poly.center_y)
-        c.rotate(poly.angle)
-        c.scale(poly.scale_x, poly.scale_y)
-        c.begin_path
-        vi = 0
-        while vi < v_len
-          v = verts[vi]
-          if vi == 0
-            c.move_to(v[0], v[1])
-          else
-            c.line_to(v[0], v[1])
-          end
-          vi += 1
-        end
-        c.close_path
-        c.fill(body_col)
-        c.stroke(border_col, border_w)
-        c.restore
-      end
+      rad = @shape.angle * (Math::PI / 180.0)
+      half_len = @shape.width * @shape.scale_x.abs * 0.25
+      dx = Math.cos(rad) * half_len
+      dy = Math.sin(rad) * half_len
+      Window.draw_line(@shape.center_x - dx, @shape.center_y - dy, @shape.center_x + dx, @shape.center_y + dy,
+                       color: [255, 255, 255, 120], width: 1.5)
     end
   end
 end

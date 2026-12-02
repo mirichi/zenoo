@@ -157,30 +157,15 @@ Window.loop(1280, 720, "Zenoo - Sprite & Collision Synchronization Demo") do
   if @show_colliders
     # ターゲットコライダー
     @targets.each do |target|
-      col = target.collider
-      if col.is_a?(Collision::Circle)
-        Window.draw_circle(col.center_x, col.center_y, col.radius * target.scale_x,
-                          color: [0, 255, 180, 40],
-                          border_color: [0, 255, 180, 220],
-                          border_width: 1.5)
-      elsif col.is_a?(Collision::Rect)
-        Window.draw_rect(col.center_x - col.half_w * target.scale_x, col.center_y - col.half_h * target.scale_y,
-                         col.width * target.scale_x, col.height * target.scale_y,
-                         angle: col.angle,
-                         color: [255, 200, 0, 40],
-                         border_color: [255, 220, 50, 200],
-                         border_width: 1.5)
+      if target.collider.is_a?(Collision::Circle)
+        target.draw_collider(color: [0, 255, 180, 40], border_color: [0, 255, 180, 220])
+      else
+        target.draw_collider(color: [255, 200, 0, 40], border_color: [255, 220, 50, 200])
       end
     end
 
     # プレイヤーコライダー
-    p_col = @player.collider
-    Window.draw_rect(p_col.center_x - p_col.half_w * @player.scale_x, p_col.center_y - p_col.half_h * @player.scale_y,
-                     p_col.width * @player.scale_x, p_col.height * @player.scale_y,
-                     angle: p_col.angle,
-                     color: [0, 220, 255, 40],
-                     border_color: [0, 240, 255, 220],
-                     border_width: 1.5)
+    @player.draw_collider(color: [0, 220, 255, 40], border_color: [0, 240, 255, 220])
   end
 
   # UI / 情報表示

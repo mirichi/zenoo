@@ -86,65 +86,7 @@ module Zenoo
             is_selected = (sprite == @selected_object)
             border_col = is_selected ? COL_COL_SEL_BD : COL_COL_NORM_BD
             bg_col = is_selected ? COL_COL_SEL_BG : COL_COL_NORM_BG
-
-            case col.shape_type
-            when Zenoo::Collision::TYPE_CIRCLE
-              cx = col.center_x
-              cy = col.center_y
-              if col.is_true_circle
-                rx = ry = col.effective_radius
-              else
-                rx = col.radius_x * col.scale_x.abs
-                ry = col.radius_y * col.scale_y.abs
-              end
-              Window.draw_circle(cx, cy, rx, ry, angle: col.angle, color: bg_col, border_width: 1.5, border_color: border_col)
-            when Zenoo::Collision::TYPE_RECT
-              if col.is_rounded
-                cx = col.center_x
-                cy = col.center_y
-                w = col.width * col.scale_x.abs
-                h = col.height * col.scale_y.abs
-                Window.draw_rect(
-                  cx - w * 0.5, cy - h * 0.5, w, h,
-                  angle: col.angle,
-                  pivot: :center,
-                  color: bg_col,
-                  border_width: 1.5,
-                  border_color: border_col,
-                  radius: col.radius
-                )
-              elsif (verts = col.world_vertices)
-                draw_polygon_outline(verts, bg_col, border_col)
-              end
-            when Zenoo::Collision::TYPE_POLYGON
-              if (verts = col.world_vertices)
-                draw_polygon_outline(verts, bg_col, border_col)
-              end
-            when Zenoo::Collision::TYPE_POINT
-              Window.draw_circle(col.center_x, col.center_y, 3.0, color: border_col)
-            end
-          end
-        end
-
-        def draw_polygon_outline(verts, bg_col, border_col)
-          len = verts.length
-          return if len < 3
-
-          p0 = verts[0]
-          i = 1
-          while i < len - 1
-            p1 = verts[i]
-            p2 = verts[i + 1]
-            Window.draw_triangle(p0[0], p0[1], p1[0], p1[1], p2[0], p2[1], color: bg_col)
-            i += 1
-          end
-
-          i = 0
-          while i < len
-            a = verts[i]
-            b = verts[(i + 1) % len]
-            Window.draw_line(a[0], a[1], b[0], b[1], color: border_col, width: 1.5)
-            i += 1
+            col.draw_debug(color: bg_col, border_color: border_col, border_width: 1.5, camera: sprite.world_camera?)
           end
         end
 
