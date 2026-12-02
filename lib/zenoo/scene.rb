@@ -30,13 +30,15 @@ module Zenoo
   # 3. fade: フレーム数 を付けるだけでフェードアウト → 切り替え → フェードイン
   # 4. シーンごとの経過フレーム `frames` (覆われている間は止まる)
   #    → 遷移直後の誤入力防止や点滅演出がタイマー変数なしで書ける
-  # 5. 任意フック: enter (積まれた時) / leave (外された時) / resume (上が閉じて再開した時)
+  # 5. 任意フック: enter (積まれた時) / pause (上に積まれて隠れた時) / leave (外された時) / resume(result) (上が閉じて再開した時)
   # 6. クラスを作らずブロックだけでもシーンになる: Scene.push { ... }
   #
   # シーン操作はその場では反映されず、現在のフレームの call が終わった後に適用されます
   # (フレームの途中でスタックが変わって描画が欠ける事故を防ぐため)。
   # ====================================================================
   class Scene
+    NO_RESULT = Object.new.freeze
+
     # ------------------------------------------------------------------
     # 予約されたシーン操作
     # ------------------------------------------------------------------
@@ -46,13 +48,17 @@ module Zenoo
       def below; @below; end # `push` 時の下層シーンの振る舞い (`:freeze`, `:live`, `:hide`)
       def fade; @fade; end   # フェード遷移に要する合計フレーム数
       def color; @color; end # フェード幕の色 (`Color`, `Symbol`, `Array<Integer>`)
+      def result; @result; end           # `pop` 時に下のシーンへ渡す戻り値
+      def has_result?; @has_result; end  # `pop` 時に戻り値が明示指定されたかどうか
 
-      def initialize(kind, scene, below, fade, color = :black)
+      def initialize(kind, scene, below, fade, color = :black, result = nil, has_result = false)
         @kind = kind   # :change / :push / :pop
         @scene = scene
         @below = below
         @fade = fade.to_f
         @color = color
+        @result = result
+        @has_result = has_result
       end
     end
 
@@ -90,10 +96,15 @@ module Zenoo
 
       # 一番上のシーンを閉じる
       #
+      # - `result` (`Object`): 下のシーンの `resume(result)` へ渡す戻り値（省略時は引数なしで `resume` を呼び出し）
       # - `fade:` (`Numeric`): フェード遷移の合計フレーム数（デフォルト: 0）
       # - `color:` (`Color`, `Symbol`, `Array<Integer>`): フェード幕の色（デフォルト: `:black`）
-      def pop(fade: 0, color: :black)
-        __request(:pop, nil, :freeze, fade, color)
+      def pop(result = NO_RESULT, fade: 0, color: :black)
+        if result.equal?(NO_RESULT)
+          __request(:pop, nil, :freeze, fade, color)
+        else
+          __request(:pop, nil, :freeze, fade, color, result, true)
+        end
       end
 
       # 1 フレーム分の実行 (Window.loop の中で毎フレーム呼ぶ)
@@ -168,6 +179,7 @@ module Zenoo
           @fade_state = :out
           @fade_t = 0.0
           @fade_half = fade * 0.5
+          Input.cancel_touches
         else
           ops = @pending
           @pending = []
@@ -224,28 +236,40 @@ module Zenoo
       # ----------------------------------------------------------------
       # 内部処理
       # ----------------------------------------------------------------
-      def __request(kind, scene, below, fade, color)
-        @pending << Op.new(kind, scene, below, fade, color)
+      def __request(kind, scene, below, fade, color, result = nil, has_result = false)
+        @pending << Op.new(kind, scene, below, fade, color, result, has_result)
         nil
       end
 
       def __apply(ops)
+        return if ops.empty?
         ops.each do |op|
           case op.kind
           when :change
+            had_scenes = !@stack.empty?
             while (s = @stack.pop)
               s.leave
             end
+            Window.camera = nil if had_scenes
             __enter(op.scene, :freeze)
           when :push
+            prev_top = @stack.last
+            prev_top.pause if prev_top
             __enter(op.scene, op.below)
           when :pop
             s = @stack.pop
             s.leave if s
-            @stack.last.resume unless @stack.empty?
+            unless @stack.empty?
+              if op.has_result?
+                @stack.last.resume(op.result)
+              else
+                @stack.last.resume
+              end
+            end
           end
         end
         ops.clear
+        Input.cancel_touches
       end
 
       def __enter(scene, below)
@@ -319,11 +343,16 @@ module Zenoo
     # スタックに積まれた直後に 1 回呼ばれます。
     def enter; end   # スタックに積まれた時
 
+    # 上に別シーンが `push` されて覆われた直前に 1 回呼ばれます。
+    def pause; end   # 上にシーンが積まれて停止した時
+
     # スタックから外された直後に 1 回呼ばれます。
     def leave; end   # スタックから外された時
 
     # 上に積まれていた別シーンが `pop` され、再び最前面に戻った時に呼ばれます。
-    def resume; end  # 上のシーンが閉じて、再び一番上になった時
+    #
+    # - `result` (`Object`): `Scene.pop(result)` から渡された戻り値（省略時は `nil`）
+    def resume(result = nil); end  # 上のシーンが閉じて、再び一番上になった時
 
     # このシーンが動いた累計フレーム数 (初回の call で 1。覆われている間は増えない)
     #

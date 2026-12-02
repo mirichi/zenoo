@@ -902,6 +902,15 @@ module Zenoo
     # 描画 API 
     # ----------------------------------------------------
 
+    # 0..255 の alpha 値を 0.0..1.0 の乗算係数へ正規化（値域自動判別は行わない）
+    def self.__alpha_factor(alpha)
+      return 1.0 if alpha.nil? || alpha == 255
+      af = alpha.to_f / 255.0
+      af = 0.0 if af < 0.0
+      af = 1.0 if af > 1.0
+      af
+    end
+
     # SDF 角丸矩形描画 (アンチエイリアス・枠線・ドロップシャドウ・回転・画像マッピング対応)
     #
     # - `x` (`Numeric`): 左上X座標
@@ -909,6 +918,7 @@ module Zenoo
     # - `w` (`Numeric`): 幅
     # - `h` (`Numeric`): 高さ
     # - `color:` (`Symbol, Array, Integer, Color, nil`): 塗りつぶし色 (画像指定時は乗算色。省略時は塗りつぶしなし、画像指定時は `:white`)
+    # - `alpha:` (`Numeric`): 全体の不透明度 (`0..255`、デフォルト: `255`)
     # - `radius:` (`Numeric`): 角丸の半径 (ピクセル単位)
     # - `border_color:` (`Symbol, Array, Integer, Color, nil`): 枠線の色
     # - `border_width:` (`Numeric, nil`): 枠線の太さ (ピクセル単位、枠線色指定時のデフォルトは `1.0`)
@@ -922,6 +932,7 @@ module Zenoo
     # - `z:` (`Numeric`): Zオーダー (描画順、大きいほど手前)
     def self.draw_rect(x, y, w, h,
                        color: nil,
+                       alpha: 255,
                        radius: 0.0,
                        border_color: nil,
                        border_width: nil,
@@ -937,6 +948,7 @@ module Zenoo
 
       actual_color = color || (image ? :white : nil)
       c_color = Backend.normalize_color(actual_color)
+      af = __alpha_factor(alpha)
       b_mode = Backend.normalize_blend_mode(blend)
 
       cam = @active_camera
@@ -974,7 +986,7 @@ module Zenoo
         end
         x2 = ax + wf
         y2 = ay + hf
-        cr = c_color[0].to_f; cg = c_color[1].to_f; cb = c_color[2].to_f; ca = c_color[3].to_f
+        cr = c_color[0].to_f; cg = c_color[1].to_f; cb = c_color[2].to_f; ca = c_color[3].to_f * af
         Backend.enqueue_flat_rect(ax, ay, x2, y2, cr, cg, cb, ca, flat_primitive_shader, b_mode, z)
         return
       end
@@ -987,7 +999,7 @@ module Zenoo
       __enqueue_sdf_card(
         ax, ay, wf, hf, c_color, rad,
         border_color, border_width, shadow_blur, shadow_color, cur_zoom,
-        rot_rad, pv[0], pv[1], mode, image, b_mode, z
+        rot_rad, pv[0], pv[1], mode, image, b_mode, z, af
       )
     end
 
@@ -995,20 +1007,20 @@ module Zenoo
     def self.__enqueue_sdf_card(ax, ay, wf, hf, c_color, rad,
                                 border_color, border_width,
                                 shadow_blur, shadow_color, cur_zoom,
-                                rot_rad, pv_x, pv_y, mode, image, b_mode, z)
+                                rot_rad, pv_x, pv_y, mode, image, b_mode, z, alpha_f = 1.0)
       b_width = 0.0
       b0 = 0.0; b1 = 0.0; b2 = 0.0; b3 = 0.0
       if border_color
         b_width = (border_width || 1.0).to_f * cur_zoom
         bc = Backend.normalize_color(border_color)
-        b0 = bc[0].to_f; b1 = bc[1].to_f; b2 = bc[2].to_f; b3 = bc[3].to_f
+        b0 = bc[0].to_f; b1 = bc[1].to_f; b2 = bc[2].to_f; b3 = bc[3].to_f * alpha_f
       end
 
       s_blur = shadow_blur.to_f * cur_zoom
       s0 = 0.0; s1 = 0.0; s2 = 0.0; s3 = 0.0
       if s_blur > 0.0
         sc = Backend.normalize_color(shadow_color || DEFAULT_SHADOW_COLOR)
-        s0 = sc[0].to_f; s1 = sc[1].to_f; s2 = sc[2].to_f; s3 = sc[3].to_f
+        s0 = sc[0].to_f; s1 = sc[1].to_f; s2 = sc[2].to_f; s3 = sc[3].to_f * alpha_f
       end
 
       if image
@@ -1023,7 +1035,7 @@ module Zenoo
       end
 
       Backend.stage_card_colors(
-        c_color[0].to_f, c_color[1].to_f, c_color[2].to_f, c_color[3].to_f,
+        c_color[0].to_f, c_color[1].to_f, c_color[2].to_f, c_color[3].to_f * alpha_f,
         b0, b1, b2, b3,
         s0, s1, s2, s3
       )
@@ -1039,6 +1051,7 @@ module Zenoo
     # - `r` (`Numeric`): 円の半径 (`ry` 指定時はX軸の半径)
     # - `ry` (`Numeric, nil`): Y軸の半径 (省略時は `r` と同じ真円)
     # - `color:` (`Symbol, Array, Integer, Color, nil`): 塗りつぶし色 (画像指定時は乗算色。省略時は塗りつぶしなし、画像指定時は `:white`)
+    # - `alpha:` (`Numeric`): 全体の不透明度 (`0..255`、デフォルト: `255`)
     # - `border_color:` (`Symbol, Array, Integer, Color, nil`): 枠線の色
     # - `border_width:` (`Numeric, nil`): 枠線の太さ (ピクセル単位)
     # - `shadow_blur:` (`Numeric`): ドロップシャドウ・光彩のぼかし幅
@@ -1050,6 +1063,7 @@ module Zenoo
     # - `z:` (`Numeric`): Zオーダー (デフォルト: `0.0`)
     def self.draw_circle(x, y, r, ry = nil,
                         color: nil,
+                        alpha: 255,
                         border_color: nil,
                         border_width: nil,
                         shadow_blur: 0.0,
@@ -1068,6 +1082,7 @@ module Zenoo
         draw_rect(x.to_f - rxf, y.to_f - rxf, d, d,
                   radius: rxf,
                   color: color,
+                  alpha: alpha,
                   border_color: border_color,
                   border_width: border_width,
                   shadow_blur: shadow_blur,
@@ -1085,6 +1100,7 @@ module Zenoo
 
       actual_color = color || (image ? :white : nil)
       c_color = Backend.normalize_color(actual_color)
+      af = __alpha_factor(alpha)
       b_mode = Backend.normalize_blend_mode(blend)
 
       cam = @active_camera
@@ -1107,7 +1123,7 @@ module Zenoo
       __enqueue_sdf_card(
         ax, ay, wf, hf, c_color, 0.0,
         border_color, border_width, shadow_blur, shadow_color, cur_zoom,
-        rot_rad, 0.5, 0.5, mode, image, b_mode, z
+        rot_rad, 0.5, 0.5, mode, image, b_mode, z, af
       )
     end
 
@@ -1351,14 +1367,17 @@ module Zenoo
     # - `x2`, `y2` (`Numeric`): 頂点2の座標
     # - `x3`, `y3` (`Numeric`): 頂点3の座標
     # - `color:` (`Symbol, Array, Integer, Color`): 塗りつぶし色 または 3頂点分の色の配列 `[c1, c2, c3]`
+    # - `alpha:` (`Numeric`): 全体の不透明度 (`0..255`、デフォルト: `255`)
     # - `blend:` (`Symbol`): ブレンドモード (`:alpha`, `:add` 等)
     # - `camera:` (`Boolean`): カメラ適用有無 (デフォルト: `true`)
     # - `z:` (`Numeric`): Zオーダー (デフォルト: `0.0`)
     def self.draw_triangle(x1, y1, x2, y2, x3, y3,
                           color: :white,
+                          alpha: 255,
                           blend: :alpha,
                           camera: true,
                           z: 0.0)
+      af = __alpha_factor(alpha)
       b_mode = Backend.normalize_blend_mode(blend)
       cam = @active_camera
       if cam && camera
@@ -1380,16 +1399,16 @@ module Zenoo
         c2 = Backend.normalize_color(color[1])
         c3 = Backend.normalize_color(color[2])
         Backend.stage_tri_colors(
-          c1[0].to_f, c1[1].to_f, c1[2].to_f, c1[3].to_f,
-          c2[0].to_f, c2[1].to_f, c2[2].to_f, c2[3].to_f,
-          c3[0].to_f, c3[1].to_f, c3[2].to_f, c3[3].to_f
+          c1[0].to_f, c1[1].to_f, c1[2].to_f, c1[3].to_f * af,
+          c2[0].to_f, c2[1].to_f, c2[2].to_f, c2[3].to_f * af,
+          c3[0].to_f, c3[1].to_f, c3[2].to_f, c3[3].to_f * af
         )
         Backend.enqueue_triangle_grad(ax1, ay1, ax2, ay2, ax3, ay3, flat_primitive_shader, b_mode, z)
       else
         c = Backend.normalize_color(color)
         Backend.enqueue_triangle_flat(
           ax1, ay1, ax2, ay2, ax3, ay3,
-          c[0].to_f, c[1].to_f, c[2].to_f, c[3].to_f,
+          c[0].to_f, c[1].to_f, c[2].to_f, c[3].to_f * af,
           flat_primitive_shader, b_mode, z
         )
       end
@@ -1400,6 +1419,7 @@ module Zenoo
     # - `x1`, `y1` (`Numeric`): 始点の座標
     # - `x2`, `y2` (`Numeric`): 終点の座標
     # - `color:` (`Symbol, Array, Integer, Color, nil`): 線の色
+    # - `alpha:` (`Numeric`): 全体の不透明度 (`0..255`、デフォルト: `255`)
     # - `width:` (`Numeric`): 線の太さ (ピクセル単位、デフォルト: `1.0`)
     # - `cap:` (`Symbol`): 端点形状 (`:butt` [平ら], `:round` [丸端], `:square` [正方形])
     # - `border_color:` (`Symbol, Array, Integer, Color, nil`): 枠線の色
@@ -1411,6 +1431,7 @@ module Zenoo
     # - `z:` (`Numeric`): Zオーダー (デフォルト: `0.0`)
     def self.draw_line(x1, y1, x2, y2,
                       color: :white,
+                      alpha: 255,
                       width: 1.0,
                       cap: :butt,
                       border_color: nil,
@@ -1421,6 +1442,7 @@ module Zenoo
                       camera: true,
                       z: 0.0)
       actual_color = color || :white
+      af = __alpha_factor(alpha)
       b_mode = Backend.normalize_blend_mode(blend)
       cam = @active_camera
       if cam && camera
@@ -1488,20 +1510,20 @@ module Zenoo
       if border_color
         b_width = (border_width || 1.0).to_f * cur_zoom
         bc = Backend.normalize_color(border_color)
-        b0 = bc[0].to_f; b1 = bc[1].to_f; b2 = bc[2].to_f; b3 = bc[3].to_f
+        b0 = bc[0].to_f; b1 = bc[1].to_f; b2 = bc[2].to_f; b3 = bc[3].to_f * af
       end
 
       s_blur = shadow_blur.to_f * cur_zoom
       s0 = 0.0; s1 = 0.0; s2 = 0.0; s3 = 0.0
       if s_blur > 0.0
         sc = Backend.normalize_color(shadow_color || DEFAULT_SHADOW_COLOR)
-        s0 = sc[0].to_f; s1 = sc[1].to_f; s2 = sc[2].to_f; s3 = sc[3].to_f
+        s0 = sc[0].to_f; s1 = sc[1].to_f; s2 = sc[2].to_f; s3 = sc[3].to_f * af
       end
 
       mode = 0.0 # 角丸矩形モード (SDF)
 
       Backend.stage_card_colors(
-        c_color[0].to_f, c_color[1].to_f, c_color[2].to_f, c_color[3].to_f,
+        c_color[0].to_f, c_color[1].to_f, c_color[2].to_f, c_color[3].to_f * af,
         b0, b1, b2, b3,
         s0, s1, s2, s3
       )
@@ -1651,6 +1673,7 @@ module Zenoo
     # - `font:` (`Font, nil`): フォントオブジェクト (省略時は `Font.default`)
     # - `size:` (`Numeric`): フォントサイズ (ピクセル単位)
     # - `color:` (`Symbol, Array, Integer, Color`): 文字色
+    # - `alpha:` (`Numeric`): 全体の不透明度 (`0..255`、デフォルト: `255`)
     # - `align:` (`Symbol`): 水平方向のアライメント (`:left`, `:center`, `:right`)
     # - `valign:` (`Symbol`): 垂直方向のアライメント (`:top`, `:center`, `:bottom`, `:baseline`)
     # - `line_spacing:` (`Numeric, nil`): 行送り倍率 (省略時はフォントメトリクス準拠)
@@ -1670,6 +1693,7 @@ module Zenoo
                        font: nil,
                        size: 24,
                        color: :white,
+                       alpha: 255,
                        align: :left,
                        valign: :top,
                        line_spacing: nil,
@@ -1712,10 +1736,11 @@ module Zenoo
 
       metrics = target_font.metrics(f_size)
       ascent = metrics[:ascent]
+      af = __alpha_factor(alpha)
       __prepare_text_draw(f_size, color, weight,
                           outline_width.to_f * txt_zoom, outline_color,
                           shadow_blur.to_f * txt_zoom, shadow_color,
-                          shadow_dx.to_f * txt_zoom, shadow_dy.to_f * txt_zoom, sdf)
+                          shadow_dx.to_f * txt_zoom, shadow_dy.to_f * txt_zoom, sdf, af)
 
       Backend.begin_text
 
@@ -1803,7 +1828,8 @@ module Zenoo
     end
 
     def self.__prepare_text_draw(f_size, color, weight, outline_width, outline_color,
-                                 shadow_blur, shadow_color, shadow_dx, shadow_dy, sdf)
+                                 shadow_blur, shadow_color, shadow_dx, shadow_dy, sdf, alpha_f = 1.0)
+      @_txt_alpha_f = alpha_f
       txt_c = Backend.normalize_color(color)
       @_txt_color = txt_c
       @_txt_color_rgba = [
@@ -1864,12 +1890,12 @@ module Zenoo
       @_txt_inv_vp_scale = 1.0 / vp_scale
 
       Backend.set_text_color_outline(
-        txt_c[0].to_f, txt_c[1].to_f, txt_c[2].to_f, txt_c[3].to_f,
+        txt_c[0].to_f, txt_c[1].to_f, txt_c[2].to_f, txt_c[3].to_f * alpha_f,
         p0_0, p0_1, p0_2, p0_3,
-        out_c[0].to_f, out_c[1].to_f, out_c[2].to_f, out_c[3].to_f
+        out_c[0].to_f, out_c[1].to_f, out_c[2].to_f, out_c[3].to_f * alpha_f
       )
       Backend.set_text_shadow_weight(
-        shd_c[0].to_f, shd_c[1].to_f, shd_c[2].to_f, shd_c[3].to_f,
+        shd_c[0].to_f, shd_c[1].to_f, shd_c[2].to_f, shd_c[3].to_f * alpha_f,
         s_weight
       )
     end
@@ -1946,9 +1972,9 @@ module Zenoo
         cur_out_c = out_c_changed ? Backend.normalize_color(ctx.outline_color) : @_txt_outline_c
         cur_w = weight_changed ? ctx.weight.to_f : @_txt_weight
         Backend.set_glyph_override(
-          cur_color[0].to_f, cur_color[1].to_f, cur_color[2].to_f, cur_color[3].to_f,
+          cur_color[0].to_f, cur_color[1].to_f, cur_color[2].to_f, cur_color[3].to_f * @_txt_alpha_f,
           cur_out_w,
-          cur_out_c[0].to_f, cur_out_c[1].to_f, cur_out_c[2].to_f, cur_out_c[3].to_f,
+          cur_out_c[0].to_f, cur_out_c[1].to_f, cur_out_c[2].to_f, cur_out_c[3].to_f * @_txt_alpha_f,
           cur_w
         )
       end

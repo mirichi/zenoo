@@ -756,6 +756,31 @@ module Zenoo
       Native::Input.gamepad_button_release?(id.to_i, resolve_gamepad_button(button))
     end
 
+    # ゲームパッドのボタンが押された瞬間、または長押しによるリピートかどうかを返します。
+    #
+    # - `button` (`Symbol`, `Integer`): ボタン指定
+    # - `id` (`Integer`): ゲームパッド番号（デフォルト: 0）
+    # - `delay:` (`Integer`): 初回リピートまでの待機フレーム数（デフォルト: `DEFAULT_REPEAT_DELAY` = 24）
+    # - `interval:` (`Integer`): 以降のリピート間隔フレーム数（デフォルト: `DEFAULT_REPEAT_INTERVAL` = 6）
+    # - 戻り値: `Boolean`
+    def self.gamepad_button_repeat?(button, id = 0, delay: DEFAULT_REPEAT_DELAY, interval: DEFAULT_REPEAT_INTERVAL)
+      pad_id = id.to_i
+      return false if pad_id < 0
+      btn_code = resolve_gamepad_button(button)
+      __track_gamepad_id(pad_id)
+      return false unless Native::Input.gamepad_button_pressed?(pad_id, btn_code)
+
+      key = (pad_id << 8) | btn_code
+      held = @gamepad_hold_frames[key] || 0
+      return true if held == 0
+
+      dl = delay.to_i
+      dl = 1 if dl < 1
+      iv = interval.to_i
+      iv = 1 if iv < 1
+      held >= dl && ((held - dl) % iv) == 0
+    end
+
     # ゲームパッドの振動 (デュアルランブル)
     #
     # - `id` (`Integer`): ゲームパッド番号（デフォルト: 0）
@@ -858,8 +883,14 @@ module Zenoo
     # ==========================================
     # アクションマッピング API (Input Action Map)
     # ==========================================
+    DEFAULT_REPEAT_DELAY    = 24
+    DEFAULT_REPEAT_INTERVAL = 6
+    GAMEPAD_BUTTON_COUNT    = 15
+
     @actions = {}
     @action_prev_masks = {}
+    @action_hold_frames = {}
+    @gamepad_hold_frames = {}
     @tracked_gamepad_mask = 0xF
     @tracked_gamepad_ids = [0, 1, 2, 3]
     @virtual_pad = nil
@@ -946,7 +977,7 @@ module Zenoo
 
     # アクションの定義・追加登録
     # キーボード・ゲームパッド・マウス・アナログスティックを統一的な論理アクション名へ紐付けます。
-    # 同じ `name` に対して複数回呼び出すと、既存のバインドに追記されます。
+    # 同じ `name` に対して複数回呼び出すと、既定では既存のバインドに追記されます（`replace: true` で上書き再定義）。
     #
     # - `name` (`Symbol`): アクション名（例: `:jump`, `:ui_accept`）
     # - `keys:` (`Symbol`, `Array<Symbol>`, `nil`): キーボードのキー
@@ -954,8 +985,15 @@ module Zenoo
     # - `mouse:` (`Symbol`, `Integer`, `Array`, `nil`): マウスのボタン（`:left`, `:right`, `:middle`）
     # - `stick:` (`Symbol`, `nil`): スティック方向ショートカット（`:up`, `:down`, `:left`, `:right`）
     # - `axes:` (`Array<Array>`, `nil`): アナログ軸バインド `[axis_sym, direction, threshold]`
-    def self.define_action(name, keys: nil, gamepad: nil, mouse: nil, stick: nil, axes: nil)
-      act = (@actions[name.to_sym] ||= { keys: [], gamepad: [], mouse: [], axes: [] })
+    # - `replace:` (`Boolean`): `true` の場合、既存のバインドを破棄して新しく定義し直す（デフォルト: `false`）
+    def self.define_action(name, keys: nil, gamepad: nil, mouse: nil, stick: nil, axes: nil, replace: false)
+      sym = name.to_sym
+      if replace
+        @actions[sym] = { keys: [], gamepad: [], mouse: [], axes: [] }
+        @action_prev_masks.delete(sym)
+        @action_hold_frames.delete(sym)
+      end
+      act = (@actions[sym] ||= { keys: [], gamepad: [], mouse: [], axes: [] })
       if keys
         Array(keys).each do |k|
           pair = KEY_ALIASES[k]
@@ -1004,9 +1042,11 @@ module Zenoo
         sym = name.to_sym
         @actions.delete(sym)
         @action_prev_masks.delete(sym)
+        @action_hold_frames.delete(sym)
       else
         @actions.clear
         @action_prev_masks.clear
+        @action_hold_frames.clear
         __init_default_actions
       end
     end
@@ -1142,6 +1182,31 @@ module Zenoo
       cur = action_pressed?(sym, pad_id)
       prev = ((@action_prev_masks[sym] || 0) & bit) != 0
       !cur && prev
+    end
+
+    # アクションが押された瞬間、または長押しによるリピートかどうかを返します。
+    #
+    # - `name` (`Symbol`): 判定するアクション名
+    # - `id` (`Integer`): 対象ゲームパッド番号（デフォルト: 0）
+    # - `delay:` (`Integer`): 初回リピートまでの待機フレーム数（デフォルト: `DEFAULT_REPEAT_DELAY` = 24）
+    # - `interval:` (`Integer`): 以降のリピート間隔フレーム数（デフォルト: `DEFAULT_REPEAT_INTERVAL` = 6）
+    # - 戻り値: `Boolean`
+    def self.action_repeat?(name, id = 0, delay: DEFAULT_REPEAT_DELAY, interval: DEFAULT_REPEAT_INTERVAL)
+      pad_id = id.to_i
+      return false if pad_id < 0
+      sym = name.to_sym
+      __track_gamepad_id(pad_id)
+      return false unless action_pressed?(sym, pad_id)
+
+      holds = @action_hold_frames[sym]
+      held = holds ? (holds[pad_id] || 0) : 0
+      return true if held == 0
+
+      dl = delay.to_i
+      dl = 1 if dl < 1
+      iv = interval.to_i
+      iv = 1 if iv < 1
+      held >= dl && ((held - dl) % iv) == 0
     end
 
     def self.__axis_active?(ax_def, pad_id)
@@ -1367,13 +1432,40 @@ module Zenoo
       ids = @tracked_gamepad_ids
       id_len = ids.length
       mask = 0
+      holds = (@action_hold_frames[sym] ||= {})
       j = 0
       while j < id_len
         pid = ids[j]
-        mask |= (1 << pid) if __raw_action_pressed?(sym, pid)
+        if __raw_action_pressed?(sym, pid)
+          mask |= (1 << pid)
+          holds[pid] = (holds[pid] || 0) + 1
+        else
+          holds.delete(pid)
+        end
         j += 1
       end
       @action_prev_masks[sym] = mask
+    end
+
+    def self.__update_gamepad_hold_frames
+      ids = @tracked_gamepad_ids
+      id_len = ids.length
+      j = 0
+      while j < id_len
+        pid = ids[j]
+        base = pid << 8
+        btn = 0
+        while btn < GAMEPAD_BUTTON_COUNT
+          key = base | btn
+          if Native::Input.gamepad_button_pressed?(pid, btn)
+            @gamepad_hold_frames[key] = (@gamepad_hold_frames[key] || 0) + 1
+          else
+            @gamepad_hold_frames.delete(key)
+          end
+          btn += 1
+        end
+        j += 1
+      end
     end
 
     # 毎フレーム末尾でアクション状態を更新 (Window.__update_step から自動呼出し)
@@ -1385,6 +1477,7 @@ module Zenoo
       @action_prev_masks.each_key do |sym|
         __update_action_prev_mask(sym) unless @actions.key?(sym) || @vpad_actions_cur.key?(sym)
       end
+      __update_gamepad_hold_frames
     end
 
     # デフォルトの組み込みアクション初期化

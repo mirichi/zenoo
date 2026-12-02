@@ -346,10 +346,10 @@ module Zenoo
 
         accept = Input.key_push?(:enter) || Input.key_push?(:space) || Input.key_push?(:z) || Input.gamepad_button_push?(:a)
         cancel = Input.key_push?(:escape) || Input.key_push?(:x) || Input.gamepad_button_push?(:b)
-        up     = Input.action_push?(:ui_up)    || (Input.key_repeat?(:up)    && !Input.key_push?(:up))
-        down   = Input.action_push?(:ui_down)  || (Input.key_repeat?(:down)  && !Input.key_push?(:down))
-        left   = Input.action_push?(:ui_left)  || (Input.key_repeat?(:left)  && !Input.key_push?(:left))
-        right  = Input.action_push?(:ui_right) || (Input.key_repeat?(:right) && !Input.key_push?(:right))
+        up     = Input.action_repeat?(:ui_up)
+        down   = Input.action_repeat?(:ui_down)
+        left   = Input.action_repeat?(:ui_left)
+        right  = Input.action_repeat?(:ui_right)
         dx = (right ? 1 : 0) - (left ? 1 : 0)
         dy = (down ? 1 : 0) - (up ? 1 : 0)
 
