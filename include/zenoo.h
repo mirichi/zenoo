@@ -249,6 +249,11 @@ int    zen_get_char_queue(uint32_t* buffer, int max_count);
 int    zen_get_char(void);
 void   zen_push_char(unsigned int codepoint);
 void   zen_set_ime_position(int x, int y);
+const char* zen_get_ime_text(void);
+int         zen_get_ime_cursor(void);
+int         zen_get_ime_length(void);
+int         zen_is_ime_composing(void);
+void        zen_set_ime_composition(const char* text, int cursor, int length);
 
 // タッチ入力 (生イベントキュー)
 #define ZEN_TOUCH_QUEUE_MAX 128

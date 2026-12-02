@@ -572,6 +572,39 @@ static VALUE cruby_zen_set_ime_position(VALUE self, VALUE arg0, VALUE arg1) {
     return Qnil;
 }
 
+static VALUE cruby_zen_get_ime_text(VALUE self) {
+    (void)self;
+    const char* ret = zen_get_ime_text();
+    return (ret) ? rb_utf8_str_new_cstr(ret) : Qnil;
+}
+
+static VALUE cruby_zen_get_ime_cursor(VALUE self) {
+    (void)self;
+    int ret = zen_get_ime_cursor();
+    return INT2NUM(ret);
+}
+
+static VALUE cruby_zen_get_ime_length(VALUE self) {
+    (void)self;
+    int ret = zen_get_ime_length();
+    return INT2NUM(ret);
+}
+
+static VALUE cruby_zen_is_ime_composing(VALUE self) {
+    (void)self;
+    int ret = zen_is_ime_composing();
+    return INT2NUM(ret);
+}
+
+static VALUE cruby_zen_set_ime_composition(VALUE self, VALUE arg0, VALUE arg1, VALUE arg2) {
+    (void)self;
+    VALUE s_arg0 = arg0; const char* c_arg0 = NIL_P(s_arg0) ? NULL : StringValueCStr(s_arg0);
+    int c_arg1 = NUM2INT(arg1);
+    int c_arg2 = NUM2INT(arg2);
+    zen_set_ime_composition(c_arg0, c_arg1, c_arg2);
+    return Qnil;
+}
+
 static VALUE cruby_zen_push_touch(VALUE self, VALUE arg0, VALUE arg1, VALUE arg2, VALUE arg3) {
     (void)self;
     int c_arg0 = NUM2INT(arg0);
@@ -2125,6 +2158,11 @@ void Init_zenoo(void) {
     rb_define_singleton_method(rb_mC, "zen_vibrate", cruby_zen_vibrate, 1);
     rb_define_singleton_method(rb_mC, "zen_get_char", cruby_zen_get_char, 0);
     rb_define_singleton_method(rb_mC, "zen_set_ime_position", cruby_zen_set_ime_position, 2);
+    rb_define_singleton_method(rb_mC, "zen_get_ime_text", cruby_zen_get_ime_text, 0);
+    rb_define_singleton_method(rb_mC, "zen_get_ime_cursor", cruby_zen_get_ime_cursor, 0);
+    rb_define_singleton_method(rb_mC, "zen_get_ime_length", cruby_zen_get_ime_length, 0);
+    rb_define_singleton_method(rb_mC, "zen_is_ime_composing", cruby_zen_is_ime_composing, 0);
+    rb_define_singleton_method(rb_mC, "zen_set_ime_composition", cruby_zen_set_ime_composition, 3);
     rb_define_singleton_method(rb_mC, "zen_push_touch", cruby_zen_push_touch, 4);
     rb_define_singleton_method(rb_mC, "zen_get_touch_count", cruby_zen_get_touch_count, 0);
     rb_define_singleton_method(rb_mC, "zen_get_touch_event_id", cruby_zen_get_touch_event_id, 1);

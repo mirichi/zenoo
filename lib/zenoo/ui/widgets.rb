@@ -23,18 +23,18 @@ module Zenoo
 
     # 水平区切り線
     class Divider < Widget
-      def color; @color; end         # 区切り線の色 (`nil` の場合は `theme.border_normal`)
-      def color=(v); @color = v; end # 区切り線の色を設定します
+      def color; @line_color; end         # 区切り線の色 (`nil` の場合は `theme.border_normal`)
+      def color=(v); @line_color = v; end # 区切り線の色を設定します
 
       def initialize(x = 0.0, y = 0.0, width: 200.0, height: 8.0, color: nil, **opts)
-        @color = color
+        @line_color = color
         super(x, y, width: width, height: height, interactive: false, **opts)
       end
 
       def draw_self
         th = theme
         ry = (screen_top + screen_height * 0.5).floor
-        Zenoo::Window.draw_rect(screen_left, ry, screen_width, 1.0, color: @color || th.border_normal, camera: false, z: @z)
+        ui_draw_rect(screen_left, ry, screen_width, 1.0, color: @line_color || th.border_normal)
       end
     end
 
@@ -91,7 +91,7 @@ module Zenoo
         bw = has_border ? @border_width : 0.0
 
         if @bg_color
-          Zenoo::Window.draw_rect(rx, ry, rw, rh, radius: @radius, color: @bg_color, camera: false, z: @z)
+          ui_draw_rect(rx, ry, rw, rh, radius: @radius, color: @bg_color)
         end
 
         if (img = @source_image)
@@ -121,51 +121,58 @@ module Zenoo
             inner_rad = [@radius - bw, 0.0].max
             img_rad = (@fit == :stretch) ? inner_rad : [inner_rad, dw * 0.5, dh * 0.5].min
             if @fit == :center && (dw > ax_w || dh > ax_h)
-              prev_ox, prev_oy = Zenoo::Window.push_clip_scope(ix, iy, ax_w, ax_h, local: false, z: @z)
-              Zenoo::Window.draw_rect(dx, dy, dw, dh, radius: img_rad, color: @tint || :white, image: img, camera: false, z: @z)
+              prev_ox, prev_oy = ui_push_clip(ix, iy, ax_w, ax_h)
+              ui_draw_rect(dx, dy, dw, dh, radius: img_rad, color: @tint || :white, image: img)
               Zenoo::Window.pop_clip_scope(prev_ox, prev_oy)
             else
-              Zenoo::Window.draw_rect(dx, dy, dw, dh, radius: img_rad, color: @tint || :white, image: img, camera: false, z: @z)
+              ui_draw_rect(dx, dy, dw, dh, radius: img_rad, color: @tint || :white, image: img)
             end
           end
         end
 
         if has_border
-          Zenoo::Window.draw_rect(rx, ry, rw, rh, radius: @radius, color: nil,
-                                  border_width: @border_width, border_color: @border_color, camera: false, z: @z)
+          ui_draw_rect(rx, ry, rw, rh, radius: @radius, color: nil,
+                       border_width: @border_width, border_color: @border_color)
         end
       end
     end
 
     # 単一行テキストラベル
     class Label < Widget
-      def text; @text; end           # 表示するテキスト文字列
-      def text=(v); @text = v; end   # 表示するテキスト文字列を設定します
-      def color; @color; end         # テキスト色 (`nil` の場合は `theme.text_color`)
-      def color=(v); @color = v; end # テキスト色を設定します
+      def text; @text; end                 # 表示するテキスト文字列
+      def color; @label_color; end         # テキスト色 (`nil` の場合は `theme.text_color`)
+      def color=(v); @label_color = v; end # テキスト色を設定します
 
       def initialize(text = "", x = 0.0, y = 0.0, width: nil, height: nil, size: nil, color: nil, **opts)
-        @text  = text.to_s
-        @size  = size ? size.to_i : nil
-        @color = color
+        @text        = text.to_s
+        @size        = size ? size.to_i : nil
+        @label_color = color
         super(x, y, width: width, height: height, interactive: false, **opts)
       end
 
+      def text=(v)
+        s = v.to_s
+        return if @text == s
+        @text = s
+        @parent.mark_layout_dirty! if @width.nil? && @parent.is_a?(Widget)
+      end
+
       def font_size = @size || theme.font_size
-      def width     = @width || Font.default.text_width(@text, font_size)
+      def width     = @width || ui_font.text_width(@text, font_size)
       def height    = @height || (font_size + 4.0)
 
       def draw_self
         return if @text.empty?
         th = theme
-        Zenoo::Window.draw_text(screen_left, screen_top + screen_height * 0.5, @text,
-                                size: font_size, color: @color || th.text_color, valign: :center, camera: false, z: @z)
+        ui_draw_text(screen_left, screen_top + screen_height * 0.5, @text,
+                     size: font_size, color: @label_color || th.text_color, valign: :center)
       end
     end
 
     # プッシュボタン
     class Button < Widget
       include Clickable
+      include Focusable
       def label; @label; end         # ボタン中央に表示するラベル文字列
       def label=(v); @label = v; end # ボタンのラベル文字列を設定します
       def active; @active; end       # アクティブ（強調選択）状態かどうか (`Boolean`)
@@ -180,6 +187,7 @@ module Zenoo
 
       def active? = !!@active
       def collider_radius = theme.radius
+      def on_ui_accept = (trigger_click!; true)
 
       def draw_self
         th = theme
@@ -199,9 +207,9 @@ module Zenoo
         ty = screen_top
         rw = screen_width
         rh = screen_height
-        Zenoo::Window.draw_rect(lx, ty, rw, rh,
-                                radius: th.radius, color: bg, border_width: 1.0, border_color: bd,
-                                angle: ang, pivot: [@pivot_x, @pivot_y], camera: false, z: @z)
+        ui_draw_rect(lx, ty, rw, rh,
+                     radius: th.radius, color: bg, border_width: 1.0, border_color: bd,
+                     angle: ang, pivot: [@pivot_x, @pivot_y])
         cx = lx + rw * 0.5
         cy = ty + rh * 0.5 + py
         if ang != 0.0 && (@pivot_x != 0.5 || @pivot_y != 0.5)
@@ -215,14 +223,15 @@ module Zenoo
           cx = pv_x + dx * cos_a - dy * sin_a
           cy = pv_y + dx * sin_a + dy * cos_a
         end
-        Zenoo::Window.draw_text(cx, cy, @label, size: th.font_size, color: th.text_color,
-                                align: :center, valign: :center, camera: false, z: @z)
+        ui_draw_text(cx, cy, @label, size: th.font_size, color: th.text_color, align: :center, valign: :center)
+        draw_focus_ring(lx, ty, rw, rh, radius: th.radius) if focused?
       end
     end
 
     # トグル系ウィジェットの共通基底
     class ToggleBase < Widget
       include Clickable
+      include Focusable
       def label; @label; end         # トグル横に表示するラベル文字列
       def label=(v); @label = v; end # ラベル文字列を設定します
       def checked; @checked; end     # 現在の ON/OFF チェック状態 (`Boolean`)
@@ -239,6 +248,7 @@ module Zenoo
         @checked = !!val
       end
       def on_change(&block) = (@on_change_proc = block; self)
+      def on_ui_accept = (trigger_click!; true)
 
       def trigger_click!
         self.checked = !@checked
@@ -258,15 +268,16 @@ module Zenoo
         rad = [th.radius, 4.0].min
         bd = hovered? ? th.border_hover : (@checked ? th.accent_color : th.border_normal)
         bg = hovered? ? th.bg_hover : th.track_bg
-        Zenoo::Window.draw_rect(lx, ty, box_sz, box_sz, radius: rad, color: bg, border_width: 1.0, border_color: bd, camera: false, z: @z)
+        ui_draw_rect(lx, ty, box_sz, box_sz, radius: rad, color: bg, border_width: 1.0, border_color: bd)
         if @checked
           pad = 3.5 * sy
           inner_sz = [box_sz - pad * 2.0, 2.0].max
-          Zenoo::Window.draw_rect(lx + pad, ty + pad, inner_sz, inner_sz, radius: [rad - 1.5, 1.5].max, color: th.accent_color, camera: false, z: @z)
+          ui_draw_rect(lx + pad, ty + pad, inner_sz, inner_sz, radius: [rad - 1.5, 1.5].max, color: th.accent_color)
         end
         unless @label.empty?
-          Zenoo::Window.draw_text(lx + box_sz + 7.0, screen_top + screen_height * 0.5, @label, size: th.font_size, color: th.text_color, valign: :center, camera: false, z: @z)
+          ui_draw_text(lx + box_sz + 7.0, screen_top + screen_height * 0.5, @label, size: th.font_size, color: th.text_color, valign: :center)
         end
+        draw_focus_ring(lx, ty, box_sz, box_sz, radius: rad) if focused?
       end
     end
 
@@ -306,23 +317,25 @@ module Zenoo
           (off_c[2] + (on_c[2] - off_c[2]) * @knob_t).round
         ]
         bd = hovered? ? th.border_hover : (@checked ? th.accent_color : th.border_normal)
-        Zenoo::Window.draw_rect(lx, ty, sw_w, sw_h, radius: rad, color: bg, border_width: 1.0, border_color: bd, camera: false, z: @z)
+        ui_draw_rect(lx, ty, sw_w, sw_h, radius: rad, color: bg, border_width: 1.0, border_color: bd)
 
         knob_r = [rad - 3.0 * sy, 3.0].max
         knob_x = lx + rad + @knob_t * (sw_w - sw_h)
         knob_col = @checked ? [255, 255, 255] : (hovered? ? th.text_color : th.text_muted)
-        Zenoo::Window.draw_circle(knob_x, ty + rad, knob_r, color: knob_col, camera: false, z: @z)
+        ui_draw_circle(knob_x, ty + rad, knob_r, color: knob_col)
 
         unless @label.empty?
-          Zenoo::Window.draw_text(lx + sw_w + 8.0 * sx, screen_top + screen_height * 0.5, @label,
-                                  size: th.font_size, color: th.text_color, valign: :center, camera: false, z: @z)
+          ui_draw_text(lx + sw_w + 8.0 * sx, screen_top + screen_height * 0.5, @label,
+                       size: th.font_size, color: th.text_color, valign: :center)
         end
+        draw_focus_ring(lx, ty, sw_w, sw_h, radius: rad) if focused?
       end
     end
 
-    # 同一親内のグループ排他選択ラジオボタン
+    # 同一ステージ内のグループ排他選択ラジオボタン
     class RadioButton < Widget
       include Clickable
+      include Focusable
       def label; @label; end           # ラジオボタン横に表示するラベル文字列
       def label=(v); @label = v; end   # ラベル文字列を設定します
       def checked; @checked; end       # 現在選択されているかどうか (`Boolean`)
@@ -341,25 +354,19 @@ module Zenoo
         @on_change_proc = block
         super(x, y, width: width || 120.0, height: height, **opts)
         if width.nil?
-          tw = @label.empty? ? 0.0 : Font.default.text_width(@label, theme.font_size)
+          tw = @label.empty? ? 0.0 : ui_font.text_width(@label, theme.font_size)
           self.width = 24.0 + tw + 8.0
         end
       end
 
       def checked? = @checked
       def on_change(&block) = (@on_change_proc = block; self)
+      def on_ui_accept = (trigger_click!; true)
 
       def trigger_click!
         unless @checked
-          if @parent && (ch = @parent.children)
-            i = 0
-            len = ch.length
-            while i < len
-              sib = ch[i]
-              sib.checked = false if sib.is_a?(RadioButton) && !sib.equal?(self) && sib.group == @group
-              i += 1
-            end
-          end
+          scope_root = (!@group.nil? && (st = stage)) ? st : @parent
+          clear_group_siblings(scope_root) if scope_root
           @checked = true
           @on_change_proc&.call(@value.nil? ? true : @value)
         end
@@ -375,12 +382,31 @@ module Zenoo
 
         bd = hovered? ? th.border_hover : (@checked ? th.accent_color : th.border_normal)
         bg = hovered? ? th.bg_hover : th.track_bg
-        Zenoo::Window.draw_circle(cx, cy, r, color: bg, border_width: 1.0, border_color: bd, camera: false, z: @z)
-        Zenoo::Window.draw_circle(cx, cy, r * 0.5, color: th.accent_color, camera: false, z: @z) if @checked
+        ui_draw_circle(cx, cy, r, color: bg, border_width: 1.0, border_color: bd)
+        ui_draw_circle(cx, cy, r * 0.5, color: th.accent_color) if @checked
+        ui_draw_circle(cx, cy, r + 2.5, border_width: 1.5, border_color: th.accent_hover) if focused?
 
         unless @label.empty?
-          Zenoo::Window.draw_text(screen_left + r * 2.0 + 7.0, cy, @label,
-                                  size: th.font_size, color: th.text_color, valign: :center, camera: false, z: @z)
+          ui_draw_text(screen_left + r * 2.0 + 7.0, cy, @label,
+                       size: th.font_size, color: th.text_color, valign: :center)
+        end
+      end
+
+      private
+
+      def clear_group_siblings(node)
+        ch = node.children
+        return unless ch
+        i = 0
+        len = ch.length
+        while i < len
+          c = ch[i]
+          if c.is_a?(RadioButton) && !c.equal?(self) && c.group == @group
+            c.checked = false
+          elsif !@group.nil? && c.children
+            clear_group_siblings(c)
+          end
+          i += 1
         end
       end
     end
@@ -431,14 +457,14 @@ module Zenoo
         rh = screen_height
         rad = th.radius
 
-        Zenoo::Window.draw_rect(rx, ry, rw, rh, radius: rad, color: @bg_color || th.track_bg,
-                                border_width: 1.0, border_color: th.track_border, camera: false, z: @z)
+        ui_draw_rect(rx, ry, rw, rh, radius: rad, color: @bg_color || th.track_bg,
+                     border_width: 1.0, border_color: th.track_border)
 
         r = ratio
         fw = (rw - 2.0) * r
         if fw > 1.0
-          Zenoo::Window.draw_rect(rx + 1.0, ry + 1.0, fw, [rh - 2.0, 1.0].max,
-                                  radius: [rad - 1.0, 1.0].max, color: @fill_color || th.accent_color, camera: false, z: @z)
+          ui_draw_rect(rx + 1.0, ry + 1.0, fw, [rh - 2.0, 1.0].max,
+                       radius: [rad - 1.0, 1.0].max, color: @fill_color || th.accent_color)
         end
 
         txt = if @label
@@ -449,8 +475,8 @@ module Zenoo
                 nil
               end
         if txt && !txt.empty?
-          Zenoo::Window.draw_text(rx + rw * 0.5, ry + rh * 0.5, txt,
-                                  size: [th.font_size - 1, 10].max, color: th.text_color, align: :center, valign: :center, camera: false, z: @z)
+          ui_draw_text(rx + rw * 0.5, ry + rh * 0.5, txt,
+                       size: [th.font_size - 1, 10].max, color: th.text_color, align: :center, valign: :center)
         end
       end
     end
@@ -458,6 +484,7 @@ module Zenoo
     # スライダー共通基底
     class SliderBase < Widget
       include Draggable
+      include Focusable
       def step; @step; end         # 値の刻み幅 (`nil` で連続値)
       def step=(v); @step = v; end # 値の刻み幅を設定します
       def value; @value; end       # 現在の値
@@ -500,11 +527,14 @@ module Zenoo
       def on_change(&block) = (@on_change_proc = block; self)
 
       def value=(v)
-        nv = snap_value(UI.clamp_f(v, @min, @max))
-        if nv != @value
-          @value = nv
-          @on_change_proc&.call(@value)
-        end
+        @value = snap_value(UI.clamp_f(v, @min, @max))
+      end
+
+      def on_ui_step(dx, _dy)
+        return false if dx == 0
+        delta = @step || ((@max - @min) * 0.05)
+        set_value_from_user(@value + dx * delta)
+        true
       end
 
       def on_pointer_down(mx, my)
@@ -518,6 +548,14 @@ module Zenoo
       end
 
       private
+
+      def set_value_from_user(v)
+        nv = snap_value(UI.clamp_f(v, @min, @max))
+        if nv != @value
+          @value = nv
+          @on_change_proc&.call(@value)
+        end
+      end
 
       def snap_value(v)
         return v unless @step && @step > 0.0
@@ -545,7 +583,7 @@ module Zenoo
       def update_value_from_x(mx)
         tx, tw = track_rect_bounds
         ratio = UI.clamp_f((mx - tx) / [tw, 1.0].max, 0.0, 1.0)
-        self.value = @min + (@max - @min) * ratio
+        set_value_from_user(@min + (@max - @min) * ratio)
       end
     end
 
@@ -584,25 +622,26 @@ module Zenoo
         val_str = format_value
 
         unless @label.empty?
-          Zenoo::Window.draw_text(lx, ty + rh * 0.5, @label, size: th.font_size, color: th.text_muted, valign: :center, camera: false, z: @z)
+          ui_draw_text(lx, ty + rh * 0.5, @label, size: th.font_size, color: th.text_muted, valign: :center)
         end
 
         bd = (hovered? || dragging?) ? th.border_hover : th.track_border
-        Zenoo::Window.draw_rect(tx, bar_y, tw_s, bar_h_s, radius: rad, color: th.track_bg, border_width: 1.0, border_color: bd, camera: false, z: @z)
+        ui_draw_rect(tx, bar_y, tw_s, bar_h_s, radius: rad, color: th.track_bg, border_width: 1.0, border_color: bd)
 
         fill_w = tw_s * ratio
         if fill_w > 1.0
           fill_col = (hovered? || dragging?) ? th.accent_hover : th.accent_color
-          Zenoo::Window.draw_rect(tx, bar_y, fill_w, bar_h_s, radius: rad, color: fill_col, camera: false, z: @z)
+          ui_draw_rect(tx, bar_y, fill_w, bar_h_s, radius: rad, color: fill_col)
         end
 
         if tw_s > 8.0
           kx = UI.clamp_f(tx + fill_w, tx + 2.0, tx + tw_s - 2.0)
-          Zenoo::Window.draw_line(kx, bar_y + 2.0, kx, bar_y + bar_h_s - 2.0, color: [245, 250, 255, 220], width: 2.0, camera: false, z: @z)
+          ui_draw_line(kx, bar_y + 2.0, kx, bar_y + bar_h_s - 2.0, color: [245, 250, 255, 220], width: 2.0)
         end
 
-        Zenoo::Window.draw_text(tx + tw_s - 6.0, ty + rh * 0.5, val_str,
-                                size: [th.font_size - 1, 10].max, color: th.text_color, align: :right, valign: :center, camera: false, z: @z)
+        ui_draw_text(tx + tw_s - 6.0, ty + rh * 0.5, val_str,
+                     size: [th.font_size - 1, 10].max, color: th.text_color, align: :right, valign: :center)
+        draw_focus_ring(tx, bar_y, tw_s, bar_h_s, radius: rad) if focused?
       end
     end
 
@@ -627,20 +666,22 @@ module Zenoo
         ratio = value_ratio
         val_str = format_value
 
-        Zenoo::Window.draw_text(lx, ty, @label, size: th.font_size - 1, color: th.text_color, camera: false, z: @z)
-        Zenoo::Window.draw_text(lx + rw, ty, val_str, size: th.font_size - 1, color: th.accent_hover, align: :right, camera: false, z: @z)
+        ui_draw_text(lx, ty, @label, size: th.font_size - 1, color: th.text_color)
+        ui_draw_text(lx + rw, ty, val_str, size: th.font_size - 1, color: th.accent_hover, align: :right)
 
         track_y = ty + (th.font_size + 7.0) * sy
         bar_h = 7.0 * sy
-        Zenoo::Window.draw_rect(lx, track_y, rw, bar_h, radius: 3.5, color: th.track_bg, border_width: 1, border_color: th.track_border, camera: false, z: @z)
-        Zenoo::Window.draw_rect(lx, track_y, rw * ratio, bar_h, radius: 3.5, color: th.accent_color, camera: false, z: @z)
+        ui_draw_rect(lx, track_y, rw, bar_h, radius: 3.5, color: th.track_bg, border_width: 1, border_color: th.track_border)
+        ui_draw_rect(lx, track_y, rw * ratio, bar_h, radius: 3.5, color: th.accent_color)
         knob_col = (hovered? || dragging?) ? th.accent_hover : th.text_color
-        Zenoo::Window.draw_circle(lx + rw * ratio, track_y + bar_h * 0.5, 6.5 * sy, color: knob_col, camera: false, z: @z)
+        ui_draw_circle(lx + rw * ratio, track_y + bar_h * 0.5, 6.5 * sy, color: knob_col)
+        draw_focus_ring(lx, track_y - 2.0, rw, bar_h + 4.0, radius: 4.0) if focused?
       end
     end
 
     # [-] / [+] ボタン付き数値ステッパー
     class Spinner < Widget
+      include Focusable
       def label; @label; end           # ラベル文字列
       def label=(v); @label = v; end   # ラベル文字列を設定します
       def min; @min; end               # 最小値 (`nil` で下限なし)
@@ -671,11 +712,13 @@ module Zenoo
       def on_change(&block) = (@on_change_proc = block; self)
 
       def value=(val)
-        nv = clamp_val(val)
-        if nv != @value
-          @value = nv
-          @on_change_proc&.call(@value)
-        end
+        @value = clamp_val(val)
+      end
+
+      def on_ui_step(dx, _dy)
+        return false if dx == 0
+        set_value_from_user(@value + dx * @step)
+        true
       end
 
       def set_default_collider
@@ -708,9 +751,9 @@ module Zenoo
         super
         part = hit_part(mx)
         if part == :minus
-          self.value = @value - @step
+          set_value_from_user(@value - @step)
         elsif part == :plus
-          self.value = @value + @step
+          set_value_from_user(@value + @step)
         end
       end
 
@@ -721,24 +764,33 @@ module Zenoo
         rh = screen_height
 
         unless @label.empty?
-          Zenoo::Window.draw_text(lx, ty + rh * 0.5, @label, size: th.font_size, color: th.text_muted, valign: :center, camera: false, z: @z)
+          ui_draw_text(lx, ty + rh * 0.5, @label, size: th.font_size, color: th.text_muted, valign: :center)
         end
 
-        _cx, _cw, btn_w, minus_x, plus_x, val_x, val_w = ctrl_screen_layout
+        cx, _cw, btn_w, minus_x, plus_x, val_x, val_w = ctrl_screen_layout
         rad = th.radius
 
-        Zenoo::Window.draw_rect(val_x, ty, val_w, rh, radius: [rad - 1.0, 2.0].max,
-                                color: th.track_bg, border_width: 1.0, border_color: th.track_border, camera: false, z: @z)
+        ui_draw_rect(val_x, ty, val_w, rh, radius: [rad - 1.0, 2.0].max,
+                     color: th.track_bg, border_width: 1.0, border_color: th.track_border)
         fmt = @format || (@value.is_a?(Float) ? "%.2f" : "%d")
         val_str = sprintf(fmt, @value)
-        Zenoo::Window.draw_text(val_x + val_w * 0.5, ty + rh * 0.5, val_str,
-                                size: th.font_size, color: th.text_color, align: :center, valign: :center, camera: false, z: @z)
+        ui_draw_text(val_x + val_w * 0.5, ty + rh * 0.5, val_str,
+                     size: th.font_size, color: th.text_color, align: :center, valign: :center)
 
         draw_step_button(th, minus_x, ty, btn_w, rh, rad, "-", @hover_part == :minus)
         draw_step_button(th, plus_x,  ty, btn_w, rh, rad, "+", @hover_part == :plus)
+        draw_focus_ring(cx, ty, plus_x + btn_w - cx, rh, radius: rad) if focused?
       end
 
       private
+
+      def set_value_from_user(val)
+        nv = clamp_val(val)
+        if nv != @value
+          @value = nv
+          @on_change_proc&.call(@value)
+        end
+      end
 
       def clamp_val(val)
         v = val
@@ -780,18 +832,18 @@ module Zenoo
       end
 
       def draw_step_button(th, bx, by, bw, bh, rad, glyph, hov)
-        Zenoo::Window.draw_rect(bx, by, bw, bh, radius: rad,
-                                color: hov ? th.bg_hover : th.bg_normal,
-                                border_width: 1.0, border_color: hov ? th.border_hover : th.border_normal,
-                                camera: false, z: @z)
-        Zenoo::Window.draw_text(bx + bw * 0.5, by + bh * 0.5, glyph,
-                                size: th.font_size, color: hov ? [255, 255, 255] : th.text_color,
-                                align: :center, valign: :center, camera: false, z: @z)
+        ui_draw_rect(bx, by, bw, bh, radius: rad,
+                     color: hov ? th.bg_hover : th.bg_normal,
+                     border_width: 1.0, border_color: hov ? th.border_hover : th.border_normal)
+        ui_draw_text(bx + bw * 0.5, by + bh * 0.5, glyph,
+                     size: th.font_size, color: hov ? [255, 255, 255] : th.text_color,
+                     align: :center, valign: :center)
       end
     end
 
     # ポップアップ選択リスト付きドロップダウン
     class Dropdown < Widget
+      include Focusable
       def label; @label; end                 # ラベル文字列
       def label=(v); @label = v; end         # ラベル文字列を設定します
       def items; @items; end                 # 選択肢文字列の配列 (`Array<String>`)
@@ -843,6 +895,46 @@ module Zenoo
       def on_pointer_down(_mx, _my)
         super
         popup_open? ? close_popup! : open_popup! unless @items.empty?
+      end
+
+      def on_ui_accept
+        return false if @items.empty?
+        if popup_open?
+          @hover_item_idx = @selected_index if @hover_item_idx.nil? && @selected_index >= 0
+          idx = @hover_item_idx
+          if idx && idx >= 0 && idx < @items.length
+            old = @selected_index
+            @selected_index = idx
+            close_popup!
+            @on_change_proc&.call(@selected_index, selected_item) if @selected_index != old
+          else
+            close_popup!
+          end
+        else
+          open_popup!
+          @hover_item_idx = @selected_index >= 0 ? @selected_index : 0
+        end
+        true
+      end
+
+      def on_ui_cancel
+        return false unless popup_open?
+        close_popup!
+        true
+      end
+
+      def on_ui_step(_dx, dy)
+        return false unless popup_open? && dy != 0 && !@items.empty?
+        base = @hover_item_idx.nil? ? (@selected_index >= 0 ? @selected_index : 0) : @hover_item_idx
+        ni = UI.clamp_i(base + dy, 0, @items.length - 1)
+        @hover_item_idx = ni
+        if ni < @scroll_index
+          @scroll_index = ni
+        elsif ni >= @scroll_index + @max_items
+          @scroll_index = ni - @max_items + 1
+        end
+        clamp_scroll!
+        true
       end
 
       def on_popup_open
@@ -902,40 +994,41 @@ module Zenoo
 
         bg = (hovered? || is_open) ? th.bg_hover : th.bg_normal
         bd = is_open ? th.accent_color : (hovered? ? th.border_hover : th.border_normal)
-        Zenoo::Window.draw_rect(rx, ry, rw, rh, radius: th.radius, color: bg, border_width: 1.0, border_color: bd, camera: false, z: @z)
+        ui_draw_rect(rx, ry, rw, rh, radius: th.radius, color: bg, border_width: 1.0, border_color: bd)
 
         tx = rx + 8.0
         ty = ry + rh * 0.5
         sel_str = (selected_item || "").to_s
         if @label.empty?
-          Zenoo::Window.draw_text(tx, ty, sel_str, size: th.font_size, color: th.text_color, valign: :center, camera: false, z: @z) unless sel_str.empty?
+          ui_draw_text(tx, ty, sel_str, size: th.font_size, color: th.text_color, valign: :center) unless sel_str.empty?
         else
           prefix = "#{@label}: "
-          Zenoo::Window.draw_text(tx, ty, prefix, size: th.font_size, color: th.text_muted, valign: :center, camera: false, z: @z)
-          pw = Font.default.text_width(prefix, th.font_size)
-          Zenoo::Window.draw_text(tx + pw, ty, sel_str, size: th.font_size, color: th.text_color, valign: :center, camera: false, z: @z) unless sel_str.empty?
+          ui_draw_text(tx, ty, prefix, size: th.font_size, color: th.text_muted, valign: :center)
+          pw = ui_font.text_width(prefix, th.font_size)
+          ui_draw_text(tx + pw, ty, sel_str, size: th.font_size, color: th.text_color, valign: :center) unless sel_str.empty?
         end
 
         ax = rx + rw - 14.0
         ay = ty
         acol = (hovered? || is_open) ? th.accent_hover : th.text_muted
         if is_open
-          Zenoo::Window.draw_triangle(ax, ay + 2.5, ax + 8.0, ay + 2.5, ax + 4.0, ay - 2.5, color: acol, camera: false, z: @z)
+          ui_draw_triangle(ax, ay + 2.5, ax + 8.0, ay + 2.5, ax + 4.0, ay - 2.5, color: acol)
         else
-          Zenoo::Window.draw_triangle(ax, ay - 2.5, ax + 8.0, ay - 2.5, ax + 4.0, ay + 2.5, color: acol, camera: false, z: @z)
+          ui_draw_triangle(ax, ay - 2.5, ax + 8.0, ay - 2.5, ax + 4.0, ay + 2.5, color: acol)
         end
+        draw_focus_ring(rx, ry, rw, rh, radius: th.radius) if focused?
       end
 
       def draw_popup
         return if @items.empty?
         th = theme
         px, py, pw, ph, item_h, pad, vis_count = compute_popup_layout
-        pop_z = 9000.0
+        pop_z = ui_z + 9000.0
 
-        Zenoo::Window.draw_rect(px, py, pw, ph,
-                                radius: th.radius + 1.0, color: th.win_bg,
-                                border_width: 1.5, border_color: th.accent_color,
-                                shadow_blur: 10.0, shadow_color: [0, 0, 0, 160], camera: false, z: pop_z)
+        ui_draw_rect(px, py, pw, ph,
+                     radius: th.radius + 1.0, color: th.win_bg,
+                     border_width: 1.5, border_color: th.accent_color,
+                     shadow_blur: 10.0, shadow_color: [0, 0, 0, 160], z: pop_z)
 
         has_scroll = @items.length > @max_items
         item_w = pw - pad * 2.0 - (has_scroll ? 7.0 : 0.0)
@@ -949,15 +1042,15 @@ module Zenoo
 
           if is_sel || is_hov
             col = is_hov ? th.bg_hover : th.bg_active
-            Zenoo::Window.draw_rect(px + pad, iy, item_w, item_h, radius: [th.radius - 1.0, 2.0].max, color: col, camera: false, z: pop_z + 1.0)
+            ui_draw_rect(px + pad, iy, item_w, item_h, radius: [th.radius - 1.0, 2.0].max, color: col, z: pop_z + 1.0)
           end
           if is_sel
-            Zenoo::Window.draw_rect(px + pad + 2.0, iy + 3.0, 3.0, item_h - 6.0, radius: 1.5, color: th.accent_color, camera: false, z: pop_z + 2.0)
+            ui_draw_rect(px + pad + 2.0, iy + 3.0, 3.0, item_h - 6.0, radius: 1.5, color: th.accent_color, z: pop_z + 2.0)
           end
 
           tcol = (is_sel || is_hov) ? [255, 255, 255] : th.text_color
-          Zenoo::Window.draw_text(px + pad + 9.0, iy + item_h * 0.5, @items[idx],
-                                  size: th.font_size, color: tcol, valign: :center, camera: false, z: pop_z + 2.0)
+          ui_draw_text(px + pad + 9.0, iy + item_h * 0.5, @items[idx],
+                       size: th.font_size, color: tcol, valign: :center, z: pop_z + 2.0)
           row += 1
         end
 
@@ -969,7 +1062,7 @@ module Zenoo
           max_s = @items.length - @max_items
           ratio = max_s > 0 ? (@scroll_index.to_f / max_s) : 0.0
           thumb_y = track_y + (track_h - thumb_h) * ratio
-          Zenoo::Window.draw_rect(track_x, thumb_y, 3.0, thumb_h, radius: 1.5, color: th.accent_color, camera: false, z: pop_z + 2.0)
+          ui_draw_rect(track_x, thumb_y, 3.0, thumb_h, radius: 1.5, color: th.accent_color, z: pop_z + 2.0)
         end
       end
 
@@ -1028,10 +1121,16 @@ module Zenoo
       def placeholder=(v); @placeholder = v; end # プレースホルダ文字列を設定します
       def text; @text; end                 # 入力中のテキスト文字列
       def cursor_pos; @cursor_pos; end     # 現在のキャレット位置（文字インデックス）
+      def max_length; @max_length; end     # 最大文字数制限 (`nil` で無制限)
+      def password; @password; end         # パスワード伏字表示フラグ (`Boolean`)
+      def password=(v); @password = !!v; end # パスワード伏字表示フラグを設定します
+      def ime_text; @ime_text; end         # IME で変換中の未確定文字列
 
       def initialize(text = "", x = 0.0, y = 0.0, width: 220.0, height: nil,
-                     label: "", label_width: nil, placeholder: "", **opts, &block)
-        @text              = text.to_s.dup
+                     label: "", label_width: nil, placeholder: "", max_length: nil, password: false, **opts, &block)
+        @max_length        = (max_length && max_length.to_i > 0) ? max_length.to_i : nil
+        @password          = !!password
+        @text              = clamp_text_length(text.to_s).dup
         @label             = label.to_s
         @label_width       = label_width ? label_width.to_f : nil
         @placeholder       = placeholder.to_s
@@ -1039,18 +1138,31 @@ module Zenoo
         @sel_anchor        = nil
         @dragging_sel      = false
         @scroll_x          = 0.0
+        @ime_text          = ""
+        @ime_cursor        = 0
+        @ime_length        = 0
         @blink_start_frame = UI.frame
         @on_change_proc    = block
         @on_submit_proc    = nil
         super(x, y, width: width, height: height, **opts)
       end
 
+      def captures_text_input? = true
       def cursor_shape = :ibeam
       def on_change(&block) = (@on_change_proc = block; self)
       def on_submit(&block) = (@on_submit_proc = block; self)
 
+      def max_length=(val)
+        @max_length = (val && val.to_i > 0) ? val.to_i : nil
+        if @max_length && @text.length > @max_length
+          @text = @text[0...@max_length] || ""
+          @cursor_pos = UI.clamp_i(@cursor_pos, 0, @text.length)
+          @sel_anchor = nil
+        end
+      end
+
       def text=(val)
-        @text = val.to_s.dup
+        @text = clamp_text_length(val.to_s).dup
         @cursor_pos = UI.clamp_i(@cursor_pos, 0, @text.length)
         @sel_anchor = nil
         @scroll_x = 0.0 if @text.empty?
@@ -1110,20 +1222,28 @@ module Zenoo
       def on_blur
         @sel_anchor = nil
         @dragging_sel = false
+        @ime_text = ""
+        @ime_cursor = 0
+        @ime_length = 0
         Input.set_ime_position(-1, -1)
       end
 
       def on_focused_update
         return unless @enabled
 
-        bx, by, bw, bh, = box_screen_rect
-        f_font, f_size = text_font_and_size
-        caret_ox = f_font.text_width(@text[0...@cursor_pos] || "", f_size)
-        ensure_caret_visible_with(caret_ox, bw)
-        pad_x = 8.0 * world_scale_x
-        abs_ime_x = bx + pad_x + caret_ox - @scroll_x + Zenoo::Window.__offset_x
-        abs_ime_y = by + bh + 2.0 + Zenoo::Window.__offset_y
-        Input.set_ime_position(abs_ime_x, abs_ime_y)
+        if @password
+          @ime_text = ""
+          @ime_cursor = 0
+          @ime_length = 0
+          ime_busy = false
+          Input.set_ime_position(-1, -1)
+        else
+          ime_str = Input.ime_text
+          @ime_text = ime_str
+          @ime_cursor = UI.clamp_i(Input.ime_cursor, 0, ime_str.length)
+          @ime_length = UI.clamp_i(Input.ime_length, 0, ime_str.length - @ime_cursor)
+          ime_busy = !ime_str.empty? || Input.ime_composing?
+        end
 
         ctrl_down = Input.key_pressed?(:left_control) || Input.key_pressed?(:right_control) ||
                     Input.key_pressed?(:left_super) || Input.key_pressed?(:right_super)
@@ -1132,77 +1252,6 @@ module Zenoo
         reset_blink = false
         text_changed = false
 
-        if ctrl_down && Input.key_push?(:v)
-          clip = Input.clipboard
-          if clip && !clip.empty?
-            clip = clip.gsub(/[\r\n\t]+/, " ")
-            replace_selection(clip)
-            reset_blink = true
-            text_changed = true
-          end
-        elsif ctrl_down && Input.key_push?(:c)
-          Input.clipboard = has_selection? ? selected_text : @text
-        elsif ctrl_down && Input.key_push?(:x)
-          if has_selection?
-            Input.clipboard = selected_text
-            delete_selection!
-            text_changed = true
-          else
-            Input.clipboard = @text
-            unless @text.empty?
-              @text = String.new
-              @cursor_pos = 0
-              text_changed = true
-            end
-          end
-          reset_blink = true
-        elsif ctrl_down && Input.key_push?(:a)
-          @sel_anchor = 0
-          @cursor_pos = @text.length
-          reset_blink = true
-        elsif Input.key_repeat?(:backspace)
-          if delete_selection!
-            reset_blink = true
-            text_changed = true
-          elsif @cursor_pos > 0
-            @text.slice!(@cursor_pos - 1)
-            @cursor_pos -= 1
-            reset_blink = true
-            text_changed = true
-          end
-        elsif Input.key_repeat?(:delete)
-          if delete_selection!
-            reset_blink = true
-            text_changed = true
-          elsif @cursor_pos < @text.length
-            @text.slice!(@cursor_pos)
-            reset_blink = true
-            text_changed = true
-          end
-        elsif Input.key_repeat?(:left)
-          move_caret_left(shift_down)
-          reset_blink = true
-        elsif Input.key_repeat?(:right)
-          move_caret_right(shift_down)
-          reset_blink = true
-        elsif Input.key_push?(:home)
-          shift_down ? (@sel_anchor ||= @cursor_pos) : (@sel_anchor = nil)
-          @cursor_pos = 0
-          reset_blink = true
-        elsif Input.key_push?(:end)
-          shift_down ? (@sel_anchor ||= @cursor_pos) : (@sel_anchor = nil)
-          @cursor_pos = @text.length
-          reset_blink = true
-        elsif Input.key_push?(:enter)
-          t = @text.dup
-          @on_submit_proc&.call(t)
-          blur!
-          return
-        elsif Input.key_push?(:escape)
-          blur!
-          return
-        end
-
         unless ctrl_down
           chars = Input.input_chars
           i = 0
@@ -1210,68 +1259,198 @@ module Zenoo
           while i < len
             ch = chars[i]
             if ch.ord >= 32
-              replace_selection(ch)
-              reset_blink = true
-              text_changed = true
+              if replace_selection(ch)
+                reset_blink = true
+                text_changed = true
+              end
             end
             i += 1
           end
         end
 
-        @blink_start_frame = UI.frame if reset_blink
+        unless ime_busy
+          if ctrl_down && Input.key_push?(:v)
+            clip = Input.clipboard
+            if clip && !clip.empty?
+              clip = clip.gsub(/[\r\n\t]+/, " ")
+              if replace_selection(clip)
+                reset_blink = true
+                text_changed = true
+              end
+            end
+          elsif ctrl_down && Input.key_push?(:c)
+            Input.clipboard = (has_selection? ? selected_text : @text) unless @password
+          elsif ctrl_down && Input.key_push?(:x)
+            if has_selection?
+              Input.clipboard = selected_text unless @password
+              delete_selection!
+              text_changed = true
+            else
+              Input.clipboard = @text unless @password
+              unless @text.empty?
+                @text = String.new
+                @cursor_pos = 0
+                text_changed = true
+              end
+            end
+            reset_blink = true
+          elsif ctrl_down && Input.key_push?(:a)
+            @sel_anchor = 0
+            @cursor_pos = @text.length
+            reset_blink = true
+          elsif Input.key_repeat?(:backspace)
+            if delete_selection!
+              reset_blink = true
+              text_changed = true
+            elsif @cursor_pos > 0
+              @text.slice!(@cursor_pos - 1)
+              @cursor_pos -= 1
+              reset_blink = true
+              text_changed = true
+            end
+          elsif Input.key_repeat?(:delete)
+            if delete_selection!
+              reset_blink = true
+              text_changed = true
+            elsif @cursor_pos < @text.length
+              @text.slice!(@cursor_pos)
+              reset_blink = true
+              text_changed = true
+            end
+          elsif Input.key_repeat?(:left)
+            move_caret_left(shift_down)
+            reset_blink = true
+          elsif Input.key_repeat?(:right)
+            move_caret_right(shift_down)
+            reset_blink = true
+          elsif Input.key_push?(:home)
+            shift_down ? (@sel_anchor ||= @cursor_pos) : (@sel_anchor = nil)
+            @cursor_pos = 0
+            reset_blink = true
+          elsif Input.key_push?(:end)
+            shift_down ? (@sel_anchor ||= @cursor_pos) : (@sel_anchor = nil)
+            @cursor_pos = @text.length
+            reset_blink = true
+          elsif Input.key_push?(:enter)
+            t = @text.dup
+            @on_submit_proc&.call(t)
+            blur!
+            Input.consume_keyboard!
+            return
+          elsif Input.key_push?(:escape)
+            blur!
+            Input.consume_keyboard!
+            return
+          end
+        end
+
+        bx, by, bw, bh, = box_screen_rect
+        f_font, f_size = text_font_and_size
+        disp = display_text
+        pre = disp[0...@cursor_pos] || ""
+        post = disp[@cursor_pos..-1] || ""
+        pre_w = f_font.text_width(pre, f_size)
+        has_ime = !@password && !@ime_text.empty?
+        ime_c0_w = has_ime ? f_font.text_width(@ime_text[0...@ime_cursor] || "", f_size) : 0.0
+        total_disp = has_ime ? "#{pre}#{@ime_text}#{post}" : disp
+        ensure_caret_visible_with(pre_w + ime_c0_w, bw, total_text: total_disp)
+
+        unless @password
+          pad_x = 8.0 * world_scale_x
+          abs_ime_x = bx + pad_x + pre_w + ime_c0_w - @scroll_x + Zenoo::Window.__offset_x
+          abs_ime_y = by + bh + 2.0 + Zenoo::Window.__offset_y
+          Input.set_ime_position(abs_ime_x, abs_ime_y)
+        end
+
+        @blink_start_frame = UI.frame if reset_blink || ime_busy
         if text_changed
-          ensure_caret_visible
           t = @text.dup
           @on_change_proc&.call(t)
-        elsif reset_blink
-          ensure_caret_visible
         end
+        Input.consume_keyboard!
       end
 
       def draw_self
         th = theme
         unless @label.empty?
-          Zenoo::Window.draw_text(screen_left, screen_top + screen_height * 0.5, @label,
-                                  size: th.font_size, color: th.text_muted, valign: :center, camera: false, z: @z)
+          ui_draw_text(screen_left, screen_top + screen_height * 0.5, @label,
+                       size: th.font_size, color: th.text_muted, valign: :center)
         end
 
         bx, by, bw, bh, rad = box_screen_rect
         is_foc = focused?
         bd = is_foc ? th.accent_color : (hovered? ? th.border_hover : th.track_border)
         bd_w = is_foc ? 1.5 : 1.0
-        Zenoo::Window.draw_rect(bx, by, bw, bh, radius: rad, color: th.track_bg,
-                                border_width: bd_w, border_color: bd, camera: false, z: @z)
+        ui_draw_rect(bx, by, bw, bh, radius: rad, color: th.track_bg,
+                     border_width: bd_w, border_color: bd)
 
         f_font, f_size = text_font_and_size
-        caret_ox = f_font.text_width(@text[0...@cursor_pos] || "", f_size)
-        ensure_caret_visible_with(caret_ox, bw)
+        disp = display_text
+        has_ime = is_foc && !@password && !@ime_text.empty?
         pad_x = 8.0 * world_scale_x
-        text_x = bx + pad_x - @scroll_x
         text_cy = by + bh * 0.5
 
-        prev_ox, prev_oy = Zenoo::Window.push_clip_scope(bx + 2.0, by + 1.0, [bw - 4.0, 0.0].max, [bh - 2.0, 0.0].max, local: false, z: @z)
-        if is_foc && (rng = selection_range)
-          s_x0 = f_font.text_width(@text[0...rng[0]] || "", f_size)
-          s_x1 = f_font.text_width(@text[0...rng[1]] || "", f_size)
-          sel_h = [f_size.to_f + 4.0, bh - 4.0].min
-          Zenoo::Window.draw_rect(text_x + s_x0, by + (bh - sel_h) * 0.5, [s_x1 - s_x0, 1.0].max, sel_h,
-                                  color: [72, 152, 242, 110], camera: false, z: @z)
-        end
+        if has_ime
+          pre = disp[0...@cursor_pos] || ""
+          post = disp[@cursor_pos..-1] || ""
+          pre_w = f_font.text_width(pre, f_size)
+          ime_w = f_font.text_width(@ime_text, f_size)
+          ime_c0_w = f_font.text_width(@ime_text[0...@ime_cursor] || "", f_size)
+          ime_c1_w = @ime_length > 0 ? f_font.text_width(@ime_text[0...(@ime_cursor + @ime_length)] || "", f_size) : ime_c0_w
+          ensure_caret_visible_with(pre_w + ime_c1_w, bw, total_text: "#{pre}#{@ime_text}#{post}")
+          text_x = bx + pad_x - @scroll_x
 
-        if @text.empty? && !@placeholder.empty?
-          Zenoo::Window.draw_text(text_x, text_cy, @placeholder, size: f_size, color: [120, 132, 155],
-                                  valign: :center, camera: false, z: @z)
-        elsif !@text.empty?
-          Zenoo::Window.draw_text(text_x, text_cy, @text, size: f_size, color: th.text_color,
-                                  valign: :center, camera: false, z: @z)
-        end
+          prev_ox, prev_oy = ui_push_clip(bx + 2.0, by + 1.0, [bw - 4.0, 0.0].max, [bh - 2.0, 0.0].max)
+          ui_draw_text(text_x, text_cy, pre, size: f_size, color: th.text_color, valign: :center, font: f_font) unless pre.empty?
 
-        if is_foc && (((UI.frame - @blink_start_frame) % 60) < 30)
-          caret_h = [f_size.to_f + 4.0, bh - 4.0].min
-          Zenoo::Window.draw_rect(text_x + caret_ox, by + (bh - caret_h) * 0.5, 1.5, caret_h,
-                                  color: th.accent_hover, camera: false, z: @z)
+          ime_x = text_x + pre_w
+          ui_draw_rect(ime_x, by + 3.0, [ime_w, 2.0].max, [bh - 6.0, 2.0].max, color: [72, 152, 242, 36])
+          ui_draw_rect(ime_x, by + bh - 4.0, [ime_w, 2.0].max, 1.5, color: [180, 200, 235, 210])
+
+          if @ime_length > 0 && ime_c1_w > ime_c0_w
+            seg_x = ime_x + ime_c0_w
+            seg_w = ime_c1_w - ime_c0_w
+            ui_draw_rect(seg_x, by + 3.0, seg_w, [bh - 6.0, 2.0].max, color: [72, 152, 242, 95])
+            ui_draw_rect(seg_x, by + bh - 4.5, seg_w, 2.5, color: th.accent_hover)
+          end
+
+          ui_draw_text(ime_x, text_cy, @ime_text, size: f_size, color: [255, 255, 255], valign: :center, font: f_font)
+          ui_draw_text(ime_x + ime_w, text_cy, post, size: f_size, color: th.text_color, valign: :center, font: f_font) unless post.empty?
+
+          if @ime_length == 0 && (((UI.frame - @blink_start_frame) % 60) < 30)
+            caret_h = [f_size.to_f + 4.0, bh - 4.0].min
+            ui_draw_rect(ime_x + ime_c0_w, by + (bh - caret_h) * 0.5, 1.5, caret_h, color: th.accent_hover)
+          end
+          Zenoo::Window.pop_clip_scope(prev_ox, prev_oy)
+        else
+          caret_ox = f_font.text_width(disp[0...@cursor_pos] || "", f_size)
+          ensure_caret_visible_with(caret_ox, bw)
+          text_x = bx + pad_x - @scroll_x
+
+          prev_ox, prev_oy = ui_push_clip(bx + 2.0, by + 1.0, [bw - 4.0, 0.0].max, [bh - 2.0, 0.0].max)
+          if is_foc && (rng = selection_range)
+            s_x0 = f_font.text_width(disp[0...rng[0]] || "", f_size)
+            s_x1 = f_font.text_width(disp[0...rng[1]] || "", f_size)
+            sel_h = [f_size.to_f + 4.0, bh - 4.0].min
+            ui_draw_rect(text_x + s_x0, by + (bh - sel_h) * 0.5, [s_x1 - s_x0, 1.0].max, sel_h,
+                         color: [72, 152, 242, 110])
+          end
+
+          if @text.empty? && !@placeholder.empty?
+            ui_draw_text(text_x, text_cy, @placeholder, size: f_size, color: [120, 132, 155],
+                         valign: :center, font: f_font)
+          elsif !disp.empty?
+            ui_draw_text(text_x, text_cy, disp, size: f_size, color: th.text_color,
+                         valign: :center, font: f_font)
+          end
+
+          if is_foc && (((UI.frame - @blink_start_frame) % 60) < 30)
+            caret_h = [f_size.to_f + 4.0, bh - 4.0].min
+            ui_draw_rect(text_x + caret_ox, by + (bh - caret_h) * 0.5, 1.5, caret_h,
+                         color: th.accent_hover)
+          end
+          Zenoo::Window.pop_clip_scope(prev_ox, prev_oy)
         end
-        Zenoo::Window.pop_clip_scope(prev_ox, prev_oy)
       end
 
       private
@@ -1295,7 +1474,15 @@ module Zenoo
       def text_font_and_size
         f_size = (theme.font_size.to_f * world_scale_y).round
         f_size = 8 if f_size < 8
-        [Font.default, f_size]
+        [ui_font, f_size]
+      end
+
+      def clamp_text_length(str)
+        (@max_length && str.length > @max_length) ? (str[0...@max_length] || "") : str
+      end
+
+      def display_text
+        @password ? ("*" * @text.length) : @text
       end
 
       def has_selection?
@@ -1322,9 +1509,17 @@ module Zenoo
       end
 
       def replace_selection(str)
-        delete_selection!
-        @text.insert(@cursor_pos, str)
-        @cursor_pos += str.length
+        deleted = delete_selection!
+        ins = str
+        if @max_length
+          avail = @max_length - @text.length
+          return deleted if avail <= 0
+          ins = str[0...avail] || "" if str.length > avail
+        end
+        return deleted if ins.empty?
+        @text.insert(@cursor_pos, ins)
+        @cursor_pos += ins.length
+        true
       end
 
       def move_caret_left(shift_down)
@@ -1354,15 +1549,16 @@ module Zenoo
       def ensure_caret_visible
         _bx, _by, bw, _bh, = box_screen_rect
         f_font, f_size = text_font_and_size
-        caret_ox = f_font.text_width(@text[0...@cursor_pos] || "", f_size)
+        disp = display_text
+        caret_ox = f_font.text_width(disp[0...@cursor_pos] || "", f_size)
         ensure_caret_visible_with(caret_ox, bw)
       end
 
-      def ensure_caret_visible_with(caret_ox, bw)
+      def ensure_caret_visible_with(caret_ox, bw, total_text: nil)
         pad_x = 8.0 * world_scale_x
         avail_w = [bw - pad_x * 2.0 - 2.0, 10.0].max
         f_font, f_size = text_font_and_size
-        total_w = f_font.text_width(@text, f_size)
+        total_w = f_font.text_width(total_text || display_text, f_size)
         max_scroll = [total_w - avail_w, 0.0].max
         if caret_ox < @scroll_x
           @scroll_x = caret_ox
@@ -1377,13 +1573,14 @@ module Zenoo
         pad_x = 8.0 * world_scale_x
         click_x = mx - (bx + pad_x - @scroll_x)
         f_font, f_size = text_font_and_size
+        disp = display_text
 
-        best_idx = @text.length
+        best_idx = disp.length
         accum_w = 0.0
         idx = 0
-        len = @text.length
+        len = disp.length
         while idx < len
-          char_w = f_font.text_width(@text[idx], f_size)
+          char_w = f_font.text_width(disp[idx], f_size)
           if click_x < accum_w + char_w * 0.5
             best_idx = idx
             break
@@ -1397,6 +1594,7 @@ module Zenoo
 
     # タブ切り替えバー
     class Tabs < Widget
+      include Focusable
       def items; @items; end                   # タブ項目の文字列配列 (`Array<String>`)
       def selected_index; @selected_index; end # 現在選択中のタブインデックス（0始まり）
 
@@ -1440,6 +1638,16 @@ module Zenoo
         end
       end
 
+      def on_ui_step(dx, _dy)
+        return false if dx == 0 || @items.empty?
+        ni = UI.clamp_i(@selected_index + dx, 0, @items.length - 1)
+        if ni != @selected_index
+          @selected_index = ni
+          @on_change_proc&.call(@selected_index, selected_item)
+        end
+        true
+      end
+
       def draw_self
         rx = screen_left
         ry = screen_top
@@ -1448,8 +1656,8 @@ module Zenoo
         th = theme
         rad = th.radius
 
-        Zenoo::Window.draw_rect(rx, ry, rw, rh, radius: rad, color: th.track_bg,
-                                border_width: 1.0, border_color: th.track_border, camera: false, z: @z)
+        ui_draw_rect(rx, ry, rw, rh, radius: rad, color: th.track_bg,
+                     border_width: 1.0, border_color: th.track_border)
         return if @items.empty? || rw <= 0.0
 
         count = @items.length
@@ -1462,19 +1670,20 @@ module Zenoo
 
           if is_sel || is_hov
             bg = is_sel ? th.bg_active : th.bg_hover
-            Zenoo::Window.draw_rect(tx + 2.0, ry + 2.0, [tab_w - 4.0, 2.0].max, [rh - 4.0, 2.0].max,
-                                    radius: [rad - 1.0, 2.0].max, color: bg, camera: false, z: @z)
+            ui_draw_rect(tx + 2.0, ry + 2.0, [tab_w - 4.0, 2.0].max, [rh - 4.0, 2.0].max,
+                         radius: [rad - 1.0, 2.0].max, color: bg)
           end
           if is_sel
-            Zenoo::Window.draw_rect(tx + 5.0, ry + rh - 3.5, [tab_w - 10.0, 2.0].max, 2.0,
-                                    radius: 1.0, color: th.accent_color, camera: false, z: @z)
+            ui_draw_rect(tx + 5.0, ry + rh - 3.5, [tab_w - 10.0, 2.0].max, 2.0,
+                         radius: 1.0, color: th.accent_color)
           end
 
           tcol = is_sel ? [255, 255, 255] : (is_hov ? th.text_color : th.text_muted)
-          Zenoo::Window.draw_text(tx + tab_w * 0.5, ry + rh * 0.5, @items[i],
-                                  size: [th.font_size - 1, 10].max, color: tcol, align: :center, valign: :center, camera: false, z: @z)
+          ui_draw_text(tx + tab_w * 0.5, ry + rh * 0.5, @items[i],
+                       size: [th.font_size - 1, 10].max, color: tcol, align: :center, valign: :center)
           i += 1
         end
+        draw_focus_ring(rx, ry, rw, rh, radius: rad) if focused?
       end
 
       private
@@ -1489,6 +1698,7 @@ module Zenoo
 
     # 行選択・スクロール対応テーブル
     class Table < Widget
+      include Focusable
       COL_HDR_BG   = [32, 38, 52].freeze
       COL_HDR_TXT  = [178, 194, 222].freeze
       COL_ROW_EVEN = [255, 255, 255, 9].freeze
@@ -1583,6 +1793,17 @@ module Zenoo
         end
       end
 
+      def on_ui_step(_dx, dy)
+        return false if !@selectable || dy == 0 || @rows.empty?
+        ni = @selected_index.nil? ? (dy > 0 ? 0 : @rows.length - 1) : UI.clamp_i(@selected_index + dy, 0, @rows.length - 1)
+        if ni != @selected_index
+          @selected_index = ni
+          ensure_row_visible(ni)
+          @on_change_proc&.call(@selected_index, @rows[@selected_index])
+        end
+        true
+      end
+
       def draw_self
         th = theme
         sx = world_scale_x
@@ -1590,12 +1811,12 @@ module Zenoo
         tx, ty, tw, th_b, rad, header_h, body_x, body_y, body_w, body_h, scroll_w = table_metrics
 
         unless @label.empty?
-          Zenoo::Window.draw_text(screen_left, screen_top + 10.0 * sy, @label,
-                                  size: [th.font_size - 1, 10].max, color: th.text_muted, valign: :center, camera: false, z: @z)
+          ui_draw_text(screen_left, screen_top + 10.0 * sy, @label,
+                       size: [th.font_size - 1, 10].max, color: th.text_muted, valign: :center)
         end
 
-        Zenoo::Window.draw_rect(tx, ty, tw, th_b, radius: rad, color: th.track_bg,
-                                border_width: 1.0, border_color: th.track_border, camera: false, z: @z)
+        ui_draw_rect(tx, ty, tw, th_b, radius: rad, color: th.track_bg,
+                     border_width: 1.0, border_color: th.track_border)
 
         col_names, col_widths = resolve_columns(body_w)
         draw_header(tx + 2.0 * sx, ty + 2.0 * sy, tw - 4.0 * sx, header_h, col_names, col_widths, sy)
@@ -1604,7 +1825,7 @@ module Zenoo
         row_h = @item_height * sy
         f_size = [(th.font_size - 2) * sy, 10].max.round
 
-        prev_ox, prev_oy = Zenoo::Window.push_clip_scope(body_x, body_y, body_w, body_h, local: false, z: @z)
+        prev_ox, prev_oy = ui_push_clip(body_x, body_y, body_w, body_h)
         if !@rows.empty? && body_h > 0.0
           first_idx = [(@scroll_y / row_h).floor, 0].max
           last_idx  = [((@scroll_y + body_h) / row_h).ceil, @rows.length - 1].min
@@ -1625,9 +1846,10 @@ module Zenoo
           thumb_h = [body_h * (body_h / [total_h, 1.0].max), 16.0].max
           ratio = max_s > 0.0 ? (@scroll_y / max_s) : 0.0
           thumb_y = body_y + (body_h - thumb_h) * ratio
-          Zenoo::Window.draw_rect(track_x, thumb_y, [scroll_w - 4.0, 3.0].max, thumb_h,
-                                  radius: 2.0, color: th.accent_color, camera: false, z: @z)
+          ui_draw_rect(track_x, thumb_y, [scroll_w - 4.0, 3.0].max, thumb_h,
+                       radius: 2.0, color: th.accent_color)
         end
+        draw_focus_ring(tx, ty, tw, th_b, radius: rad) if focused?
       end
 
       private
@@ -1667,6 +1889,20 @@ module Zenoo
         _tx, _ty, _tw, _th_b, _rad, _hh, _bx, _by, _bw, body_h, = table_metrics
         total_h = @rows.length * (@item_height * world_scale_y)
         [total_h - body_h, 0.0].max
+      end
+
+      def ensure_row_visible(idx)
+        return if idx.nil? || idx < 0 || idx >= @rows.length
+        _tx, _ty, _tw, _th_b, _rad, _hh, _bx, _by, _bw, body_h, = table_metrics
+        row_h = @item_height * world_scale_y
+        row_top = idx * row_h
+        row_bot = row_top + row_h
+        if row_top < @scroll_y
+          @scroll_y = row_top
+        elsif row_bot > @scroll_y + body_h
+          @scroll_y = row_bot - body_h
+        end
+        @scroll_y = UI.clamp_f(@scroll_y, 0.0, max_scroll_y)
       end
 
       def row_index_at(mx, my)
@@ -1716,8 +1952,8 @@ module Zenoo
       end
 
       def draw_header(hx, hy, hw, hh, col_names, col_widths, sy)
-        Zenoo::Window.draw_rect(hx, hy, hw, hh, radius: 2.0, color: COL_HDR_BG, camera: false, z: @z)
-        Zenoo::Window.draw_rect(hx, hy + hh - 1.0, hw, 1.0, color: COL_SEP, camera: false, z: @z)
+        ui_draw_rect(hx, hy, hw, hh, radius: 2.0, color: COL_HDR_BG)
+        ui_draw_rect(hx, hy + hh - 1.0, hw, 1.0, color: COL_SEP)
 
         f_size = [11 * sy, 9].max.round
         cx = hx
@@ -1726,8 +1962,8 @@ module Zenoo
         while i < len
           cw = col_widths[i]
           txt = truncate_to_width(col_names[i], cw - 10.0, f_size)
-          Zenoo::Window.draw_text(cx + 5.0, hy + hh * 0.5, txt, size: f_size, color: COL_HDR_TXT, valign: :center, camera: false, z: @z)
-          Zenoo::Window.draw_rect(cx + cw - 1.0, hy + 2.0, 1.0, [hh - 4.0, 1.0].max, color: COL_SEP, camera: false, z: @z) if i < len - 1
+          ui_draw_text(cx + 5.0, hy + hh * 0.5, txt, size: f_size, color: COL_HDR_TXT, valign: :center)
+          ui_draw_rect(cx + cw - 1.0, hy + 2.0, 1.0, [hh - 4.0, 1.0].max, color: COL_SEP) if i < len - 1
           cx += cw
           i += 1
         end
@@ -1735,12 +1971,12 @@ module Zenoo
 
       def draw_row(th, rx, ry, rw, rh, row_data, col_widths, is_sel, is_hov, is_even, f_size)
         if is_sel
-          Zenoo::Window.draw_rect(rx, ry, rw, rh, radius: 2.0, color: th.bg_active, camera: false, z: @z)
-          Zenoo::Window.draw_rect(rx + 1.0, ry + 2.0, 2.5, [rh - 4.0, 2.0].max, radius: 1.0, color: th.accent_color, camera: false, z: @z)
+          ui_draw_rect(rx, ry, rw, rh, radius: 2.0, color: th.bg_active)
+          ui_draw_rect(rx + 1.0, ry + 2.0, 2.5, [rh - 4.0, 2.0].max, radius: 1.0, color: th.accent_color)
         elsif is_hov
-          Zenoo::Window.draw_rect(rx, ry, rw, rh, radius: 2.0, color: th.bg_hover, camera: false, z: @z)
+          ui_draw_rect(rx, ry, rw, rh, radius: 2.0, color: th.bg_hover)
         elsif is_even
-          Zenoo::Window.draw_rect(rx, ry, rw, rh, radius: 2.0, color: COL_ROW_EVEN, camera: false, z: @z)
+          ui_draw_rect(rx, ry, rw, rh, radius: 2.0, color: COL_ROW_EVEN)
         end
 
         cx = rx
@@ -1752,8 +1988,8 @@ module Zenoo
           val_col = value_color(th, val, is_sel || is_hov)
           val_str = val.is_a?(String) ? val : (val.nil? ? "nil" : val.to_s)
           txt = truncate_to_width(val_str, cw - 10.0, f_size)
-          Zenoo::Window.draw_text(cx + 6.0, ry + rh * 0.5, txt, size: f_size, color: val_col, valign: :center, camera: false, z: @z)
-          Zenoo::Window.draw_rect(cx + cw - 1.0, ry + 1.0, 1.0, [rh - 2.0, 1.0].max, color: COL_SEP, camera: false, z: @z) if i < len - 1
+          ui_draw_text(cx + 6.0, ry + rh * 0.5, txt, size: f_size, color: val_col, valign: :center)
+          ui_draw_rect(cx + cw - 1.0, ry + 1.0, 1.0, [rh - 2.0, 1.0].max, color: COL_SEP) if i < len - 1
           cx += cw
           i += 1
         end
@@ -1776,7 +2012,7 @@ module Zenoo
 
       def truncate_to_width(str, max_w, f_size)
         return "" if str.empty? || max_w <= 4.0
-        f = Font.default
+        f = ui_font
         return str if f.text_width(str, f_size) <= max_w
         ell = "..."
         ew = f.text_width(ell, f_size)
@@ -1843,8 +2079,8 @@ module Zenoo
         gh = graph_height
         th = theme
 
-        Zenoo::Window.draw_rect(rx, ry, rw, gh, radius: th.radius, color: [24, 24, 26, 230],
-                                border_width: 1.0, border_color: [55, 55, 60, 200], camera: false, z: @z)
+        ui_draw_rect(rx, ry, rw, gh, radius: th.radius, color: [24, 24, 26, 230],
+                     border_width: 1.0, border_color: [55, 55, 60, 200])
 
         draw_guideline(rx, ry, rw, gh, 16.666, "16.6ms (60fps)", [80, 160, 180, 140])
         draw_guideline(rx, ry, rw, gh, 33.333, "33.3ms (30fps)", [180, 80, 80, 140]) if @max_ms > 33.33
@@ -1857,7 +2093,7 @@ module Zenoo
 
         if @hover_bar && @hover_bar >= 0 && @hover_bar < vis_len
           hbx = rx + rw - 2.0 - (vis_len - @hover_bar) * bar_w
-          Zenoo::Window.draw_rect(hbx, ry + 1.0, bar_w, [gh - 2.0, 1.0].max, color: [255, 255, 255, 60], camera: false, z: @z)
+          ui_draw_rect(hbx, ry + 1.0, bar_w, [gh - 2.0, 1.0].max, color: [255, 255, 255, 60])
         end
 
         draw_bars(rx, ry, rw, gh, bar_w, hist, vis_start, vis_len)
@@ -1874,8 +2110,8 @@ module Zenoo
       def draw_guideline(rx, ry, rw, gh, ms, label_text, col)
         gy = ry + gh - (ms / @max_ms) * gh
         return unless gy >= ry && gy <= ry + gh
-        Zenoo::Window.draw_line(rx + 1.0, gy, rx + rw - 1.0, gy, color: col, width: 1.0, camera: false, z: @z)
-        Zenoo::Window.draw_text(rx + 4.0, gy - 12.0, label_text, size: 10, color: col, camera: false, z: @z)
+        ui_draw_line(rx + 1.0, gy, rx + rw - 1.0, gy, color: col, width: 1.0)
+        ui_draw_text(rx + 4.0, gy - 12.0, label_text, size: 10, color: col)
       end
 
       def draw_bars(rx, ry, rw, gh, bar_w, hist, vis_start, vis_len)
@@ -1932,11 +2168,14 @@ module Zenoo
         end
 
         if rect_count > 0
+          b_id = ui_blend.is_a?(Integer) ? ui_blend : Backend.normalize_blend_mode(ui_blend)
           Backend.enqueue_draw(
             Backend::Pipelines::TRIANGLES,
             bars_batch.pack("f*"),
             rect_count * 6,
-            shader: Zenoo::Window.flat_primitive_shader
+            shader: Zenoo::Window.flat_primitive_shader,
+            blend: b_id,
+            z: ui_z
           )
         end
       end
@@ -1954,7 +2193,7 @@ module Zenoo
         end
         avg_last = n > 0 ? (avg_sum / n.to_f) : 0.0
         status = "Avg: #{avg_last.round(1)}ms | Last: #{total_last.round(1)}ms | #{Zenoo::Window.fps.round(0)} FPS"
-        Zenoo::Window.draw_text(rx + rw - 6.0, ry + 4.0, status, size: 11, color: [200, 200, 200], align: :right, camera: false, z: @z)
+        ui_draw_text(rx + rw - 6.0, ry + 4.0, status, size: 11, color: [200, 200, 200], align: :right)
 
         if @hover_bar && @hover_bar >= 0 && @hover_bar < vis_len
           tf = hist[vis_start + @hover_bar]
@@ -1964,8 +2203,8 @@ module Zenoo
             tot += v
             parts << "#{k}:#{v.round(1)}"
           end
-          Zenoo::Window.draw_text(rx + 6.0, ry + 4.0, "Frame: #{tot.round(2)}ms (#{parts.join(', ')})",
-                                  size: 11, color: [255, 240, 100], camera: false, z: @z)
+          ui_draw_text(rx + 6.0, ry + 4.0, "Frame: #{tot.round(2)}ms (#{parts.join(', ')})",
+                       size: 11, color: [255, 240, 100])
         end
       end
 
@@ -1986,14 +2225,14 @@ module Zenoo
           if avg_ms >= 0.005 || last_ms >= 0.005
             pct = ((avg_ms / total_avg) * 100.0).round(0)
             cat_col = Profiler.color_for(cat)
-            Zenoo::Window.draw_rect(rx + 4.0, legend_y + 2.0, 8.0, 8.0, color: cat_col, camera: false, z: @z)
-            Zenoo::Window.draw_text(rx + 16.0, legend_y, cat.to_s, size: 11, color: [200, 205, 210], camera: false, z: @z)
+            ui_draw_rect(rx + 4.0, legend_y + 2.0, 8.0, 8.0, color: cat_col)
+            ui_draw_text(rx + 16.0, legend_y, cat.to_s, size: 11, color: [200, 205, 210])
 
             val_100 = (avg_ms * 100).to_i
             val_dec = val_100 % 100
             val_str = "#{val_100 / 100}.#{val_dec < 10 ? '0' : ''}#{val_dec}ms"
-            Zenoo::Window.draw_text(rx + rw - 4.0, legend_y, "#{val_str} (#{pct}%)",
-                                    size: 11, color: [160, 210, 240], align: :right, camera: false, z: @z)
+            ui_draw_text(rx + rw - 4.0, legend_y, "#{val_str} (#{pct}%)",
+                         size: 11, color: [160, 210, 240], align: :right)
             legend_y += 15.0
           end
           i += 1

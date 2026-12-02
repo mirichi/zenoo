@@ -800,7 +800,7 @@ module Zenoo
       end
 
       @work_touches.clear
-      if @mouse_input && !Window.__ui_mouse_captured?
+      if @mouse_input
         if @mouse_touch && (@mouse_touch.released? || @mouse_touch.cancelled?)
           @mouse_touch = nil
         end
@@ -808,7 +808,7 @@ module Zenoo
         mx = Input.mouse_x.to_f
         my = Input.mouse_y.to_f
 
-        if Input.mouse_push?(:left)
+        if Input.mouse_push?(:left) && !Window.__ui_mouse_captured?
           @mouse_touch = Touch.new(-1, mx, my)
         elsif @mouse_touch
           @mouse_touch.__step

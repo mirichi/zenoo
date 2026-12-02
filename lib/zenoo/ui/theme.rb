@@ -44,6 +44,8 @@ module Zenoo
       def gap=(v); @gap = v; end                     # 子要素間の標準間隔を設定します
       def radius; @radius; end                       # 角丸の標準半径（ピクセル）
       def radius=(v); @radius = v; end               # 角丸の標準半径を設定します
+      def font; @font; end                           # 標準フォント (`Font | nil`、`nil` で `Font.default`)
+      def font=(v); @font = v; end                   # 標準フォントを設定します
 
       # テーマを初期化する
       #
@@ -82,6 +84,7 @@ module Zenoo
           when :padding then @padding = v
           when :gap then @gap = v
           when :radius then @radius = v
+          when :font then @font = v
           else
             raise ArgumentError, "Unknown UI::Theme option: #{k.inspect}"
           end
@@ -112,6 +115,7 @@ module Zenoo
         @padding        = 8.0
         @gap            = 3.0
         @radius         = 4.0
+        @font           = nil
       end
 
       # ゲーム設定画面など向けのゆったりテーマを適用する

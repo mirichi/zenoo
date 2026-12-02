@@ -14,10 +14,11 @@ module Zenoo
 
       # ウィジェットを初期化する
       def initialize(x = 0.0, y = 0.0, width: 100.0, height: nil,
-                     anchor: :top_left, pivot: :center, z: 0.0, camera: false,
+                     anchor: :top_left, pivot: :center, z: 0.0, camera: nil,
                      enabled: true, visible: true, interactive: true, clip_children: false,
                      flex: nil, theme: nil, **opts)
-        super(x, y, nil, width: width, height: height, anchor: anchor, pivot: pivot, z: z, camera: camera, **opts)
+        @ui_inherit_camera = camera.nil?
+        super(x, y, nil, width: width, height: height, anchor: anchor, pivot: pivot, z: z, camera: (camera ? true : false), **opts)
         @enabled       = enabled
         @visible       = !!visible
         @interactive   = !!interactive
@@ -26,6 +27,19 @@ module Zenoo
         @theme         = theme.is_a?(Symbol) ? Theme.new(theme) : theme
         @on_draw_proc  = nil
         set_default_collider if @interactive
+      end
+
+      def camera=(val)
+        @ui_inherit_camera = val.nil?
+        @camera = val.nil? ? false : !!val
+      end
+
+      def world_camera?
+        if @ui_inherit_camera
+          @parent ? @parent.world_camera? : false
+        else
+          @camera
+        end
       end
 
       # 当たり判定の有効・無効を設定する
@@ -147,27 +161,281 @@ module Zenoo
         return if @vanished || !@visible
 
         ensure_layout
+        if @parent.nil?
+          p_cr = 1.0
+          p_cg = 1.0
+          p_cb = 1.0
+          p_ca = 1.0
+          p_z = 0.0
+          p_cam = false
+          p_blend_id = -1
+          p_shader = nil
+          p_uniforms = nil
+        elsif Sprite.__inh_depth > 0 && Sprite.__inh_parent.equal?(@parent)
+          p_cr = Sprite.__inh_cr
+          p_cg = Sprite.__inh_cg
+          p_cb = Sprite.__inh_cb
+          p_ca = Sprite.__inh_ca
+          p_z = Sprite.__inh_z
+          p_cam = Sprite.__inh_camera
+          p_blend_id = Sprite.__inh_blend_id
+          p_shader = Sprite.__inh_shader
+          p_uniforms = Sprite.__inh_uniforms
+        else
+          saved_depth = Sprite.__inh_depth
+          saved_parent = Sprite.__inh_parent
+          saved_cr = Sprite.__inh_cr
+          saved_cg = Sprite.__inh_cg
+          saved_cb = Sprite.__inh_cb
+          saved_ca = Sprite.__inh_ca
+          saved_z = Sprite.__inh_z
+          saved_cam = Sprite.__inh_camera
+          saved_blend_id = Sprite.__inh_blend_id
+          saved_shader = Sprite.__inh_shader
+          saved_uniforms = Sprite.__inh_uniforms
+
+          @parent.__populate_inherited_from_ancestors
+          p_cr = Sprite.__inh_cr
+          p_cg = Sprite.__inh_cg
+          p_cb = Sprite.__inh_cb
+          p_ca = Sprite.__inh_ca
+          p_z = Sprite.__inh_z
+          p_cam = Sprite.__inh_camera
+          p_blend_id = Sprite.__inh_blend_id
+          p_shader = Sprite.__inh_shader
+          p_uniforms = Sprite.__inh_uniforms
+
+          Sprite.__set_inh(saved_depth, saved_parent, saved_cr, saved_cg, saved_cb, saved_ca, saved_z, saved_cam, saved_blend_id, saved_shader, saved_uniforms)
+        end
+
+        __sync_color_cache(@color) unless @cached_color.equal?(@color)
+        __sync_alpha_cache(@alpha) unless @cached_alpha == @alpha
+        __sync_blend_cache(@blend) unless @cached_blend.equal?(@blend)
+
+        eff_cr = p_cr * @cr
+        eff_cg = p_cg * @cg
+        eff_cb = p_cb * @cb
+        eff_ca = p_ca * (@ca * @alpha_f)
+        eff_z = p_z + @z
+        eff_cam = @ui_inherit_camera ? p_cam : @camera
+        eff_blend_id = (@blend_id >= 0) ? @blend_id : p_blend_id
+        eff_shader = @shader ? @shader : p_shader
+        eff_uniforms = @shader ? @uniforms : p_uniforms
+
+        prev_depth = Sprite.__inh_depth
+        prev_parent = Sprite.__inh_parent
+        prev_cr = Sprite.__inh_cr
+        prev_cg = Sprite.__inh_cg
+        prev_cb = Sprite.__inh_cb
+        prev_ca = Sprite.__inh_ca
+        prev_z = Sprite.__inh_z
+        prev_cam = Sprite.__inh_camera
+        prev_blend_id = Sprite.__inh_blend_id
+        prev_shader = Sprite.__inh_shader
+        prev_uniforms = Sprite.__inh_uniforms
+
+        Sprite.__set_inh(prev_depth + 1, self, eff_cr, eff_cg, eff_cb, eff_ca, eff_z, eff_cam, eff_blend_id, eff_shader, eff_uniforms)
+
         if @on_draw_proc
           @on_draw_proc.call(self)
         else
           draw_self
         end
 
-        return unless @children
-        if @clip_children
-          cx, cy, cw, ch = clip_bounds
-          if cw > 0.0 && ch > 0.0
-            prev_ox, prev_oy = Zenoo::Window.push_clip_scope(cx, cy, cw, ch, local: false, z: @z)
+        if @children
+          if @clip_children
+            cx, cy, cw, ch = clip_bounds
+            if cw > 0.0 && ch > 0.0
+              prev_ox, prev_oy = ui_push_clip(cx, cy, cw, ch, z: eff_z)
+              draw_children
+              Zenoo::Window.pop_clip_scope(prev_ox, prev_oy)
+            end
+          else
             draw_children
-            Zenoo::Window.pop_clip_scope(prev_ox, prev_oy)
           end
+        end
+
+        draw_overlay
+        Sprite.__set_inh(prev_depth, prev_parent, prev_cr, prev_cg, prev_cb, prev_ca, prev_z, prev_cam, prev_blend_id, prev_shader, prev_uniforms)
+      end
+
+      # @api private
+      def __populate_inherited_from_ancestors
+        if @parent
+          @parent.__populate_inherited_from_ancestors
+          p_cr = Sprite.__inh_cr
+          p_cg = Sprite.__inh_cg
+          p_cb = Sprite.__inh_cb
+          p_ca = Sprite.__inh_ca
+          p_z = Sprite.__inh_z
+          p_cam = Sprite.__inh_camera
+          p_blend_id = Sprite.__inh_blend_id
+          p_shader = Sprite.__inh_shader
+          p_uniforms = Sprite.__inh_uniforms
         else
-          draw_children
+          p_cr = 1.0
+          p_cg = 1.0
+          p_cb = 1.0
+          p_ca = 1.0
+          p_z = 0.0
+          p_cam = false
+          p_blend_id = -1
+          p_shader = nil
+          p_uniforms = nil
+        end
+
+        __sync_color_cache(@color) unless @cached_color.equal?(@color)
+        __sync_alpha_cache(@alpha) unless @cached_alpha == @alpha
+        __sync_blend_cache(@blend) unless @cached_blend.equal?(@blend)
+
+        eff_cr = p_cr * @cr
+        eff_cg = p_cg * @cg
+        eff_cb = p_cb * @cb
+        eff_ca = p_ca * (@ca * @alpha_f)
+        eff_z = p_z + @z
+        eff_cam = @ui_inherit_camera ? p_cam : @camera
+        eff_blend_id = (@blend_id >= 0) ? @blend_id : p_blend_id
+        eff_shader = @shader ? @shader : p_shader
+        eff_uniforms = @shader ? @uniforms : p_uniforms
+
+        Sprite.__set_inh(Sprite.__inh_depth, self, eff_cr, eff_cg, eff_cb, eff_ca, eff_z, eff_cam, eff_blend_id, eff_shader, eff_uniforms)
+      end
+
+      # @api private
+      def __draw_popup_with_context
+        prev_depth = Sprite.__inh_depth
+        prev_parent = Sprite.__inh_parent
+        prev_cr = Sprite.__inh_cr
+        prev_cg = Sprite.__inh_cg
+        prev_cb = Sprite.__inh_cb
+        prev_ca = Sprite.__inh_ca
+        prev_z = Sprite.__inh_z
+        prev_cam = Sprite.__inh_camera
+        prev_blend_id = Sprite.__inh_blend_id
+        prev_shader = Sprite.__inh_shader
+        prev_uniforms = Sprite.__inh_uniforms
+
+        __populate_inherited_from_ancestors
+        Sprite.__set_inh(prev_depth + 1, self,
+                         Sprite.__inh_cr, Sprite.__inh_cg, Sprite.__inh_cb, Sprite.__inh_ca,
+                         Sprite.__inh_z, Sprite.__inh_camera, Sprite.__inh_blend_id,
+                         Sprite.__inh_shader, Sprite.__inh_uniforms)
+        draw_popup
+        Sprite.__set_inh(prev_depth, prev_parent, prev_cr, prev_cg, prev_cb, prev_ca, prev_z, prev_cam, prev_blend_id, prev_shader, prev_uniforms)
+      end
+
+      def draw_overlay
+      end
+
+      def ui_font
+        theme.font || Font.default
+      end
+
+      def ui_z
+        Sprite.__inh_depth > 0 ? Sprite.__inh_z : world_z
+      end
+
+      def ui_camera?
+        Sprite.__inh_depth > 0 ? Sprite.__inh_camera : world_camera?
+      end
+
+      def ui_blend
+        bid = Sprite.__inh_depth > 0 ? Sprite.__inh_blend_id : @blend_id
+        bid >= 0 ? bid : :alpha
+      end
+
+      def ui_color(col)
+        return nil if col.nil?
+        return col if Sprite.__inh_depth <= 0
+        cr = Sprite.__inh_cr
+        cg = Sprite.__inh_cg
+        cb = Sprite.__inh_cb
+        ca = Sprite.__inh_ca
+        return col if cr == 1.0 && cg == 1.0 && cb == 1.0 && ca == 1.0
+        c4 = Backend.normalize_color(col)
+        [(c4[0] * cr * 255.0).round, (c4[1] * cg * 255.0).round, (c4[2] * cb * 255.0).round, (c4[3] * ca * 255.0).round]
+      end
+
+      def ui_push_clip(cx, cy, cw, ch, z: nil)
+        actual_z = z.nil? ? ui_z : z.to_f
+        if ui_camera?
+          x0, y0 = Zenoo::Window.to_screen(cx, cy)
+          x1, y1 = Zenoo::Window.to_screen(cx + cw, cy + ch)
+          sx = x0 < x1 ? x0 : x1
+          sy = y0 < y1 ? y0 : y1
+          sw = (x1 - x0).abs
+          sh = (y1 - y0).abs
+          Zenoo::Window.push_clip_scope(sx, sy, sw, sh, local: false, z: actual_z)
+        else
+          Zenoo::Window.push_clip_scope(cx, cy, cw, ch, local: false, z: actual_z)
         end
       end
 
+      def ui_draw_rect(x, y, w, h, color: nil, radius: 0.0, border_color: nil, border_width: nil,
+                       shadow_blur: 0.0, shadow_color: nil, angle: 0.0, pivot: nil, image: nil, z: nil)
+        eff_col = color ? ui_color(color) : (image ? ui_color(:white) : nil)
+        eff_bd  = border_color ? ui_color(border_color) : nil
+        eff_sh  = shadow_color ? ui_color(shadow_color) : nil
+        Zenoo::Window.draw_rect(
+          x, y, w, h,
+          color: eff_col, radius: radius,
+          border_color: eff_bd, border_width: border_width,
+          shadow_blur: shadow_blur, shadow_color: eff_sh,
+          angle: angle, pivot: pivot, image: image,
+          blend: ui_blend, camera: ui_camera?, z: (z.nil? ? ui_z : z.to_f)
+        )
+      end
+
+      def ui_draw_circle(x, y, r, ry = nil, color: nil, border_color: nil, border_width: nil, z: nil)
+        eff_col = color ? ui_color(color) : nil
+        eff_bd  = border_color ? ui_color(border_color) : nil
+        Zenoo::Window.draw_circle(
+          x, y, r, ry,
+          color: eff_col, border_color: eff_bd, border_width: border_width,
+          blend: ui_blend, camera: ui_camera?, z: (z.nil? ? ui_z : z.to_f)
+        )
+      end
+
+      def ui_draw_triangle(x1, y1, x2, y2, x3, y3, color: :white, z: nil)
+        Zenoo::Window.draw_triangle(
+          x1, y1, x2, y2, x3, y3,
+          color: ui_color(color), blend: ui_blend, camera: ui_camera?, z: (z.nil? ? ui_z : z.to_f)
+        )
+      end
+
+      def ui_draw_line(x1, y1, x2, y2, color: :white, width: 1.0, z: nil)
+        Zenoo::Window.draw_line(
+          x1, y1, x2, y2,
+          color: ui_color(color), width: width,
+          blend: ui_blend, camera: ui_camera?, z: (z.nil? ? ui_z : z.to_f)
+        )
+      end
+
+      def ui_draw_text(x, y, text, size: 14, color: :white, align: :left, valign: :top, font: nil, z: nil)
+        Zenoo::Window.draw_text(
+          x, y, text,
+          font: font || ui_font, size: size, color: ui_color(color),
+          align: align, valign: valign,
+          blend: ui_blend, camera: ui_camera?, z: (z.nil? ? ui_z : z.to_f)
+        )
+      end
+
+      def draw_focus_ring(x, y, w, h, radius: 4.0, z: nil)
+        ui_draw_rect(
+          x - 1.5, y - 1.5, w + 3.0, h + 3.0,
+          radius: radius + 1.5, color: nil,
+          border_width: 1.5, border_color: theme.accent_hover, z: z
+        )
+      end
+
       def draw_self
-        super if @image
+        if @image
+          __draw_self_with(
+            Sprite.__inh_cr, Sprite.__inh_cg, Sprite.__inh_cb, Sprite.__inh_ca,
+            Sprite.__inh_z, Sprite.__inh_camera, Sprite.__inh_blend_id,
+            Sprite.__inh_shader, Sprite.__inh_uniforms
+          )
+        end
       end
 
       # 自身への当たり判定 (Sprite の Collider による統合判定)
@@ -175,10 +443,15 @@ module Zenoo
         return false if @vanished || !@visible || !@enabled || !@interactive
         col = self.collider
         return false unless col
-        Collision.check(UI.point_collider(px, py), col)
+        if world_camera?
+          wx, wy = Zenoo::Window.to_world(px, py)
+          Collision.check(UI.point_collider(wx, wy), col)
+        else
+          Collision.check(UI.point_collider(px, py), col)
+        end
       end
 
-      # 手前(配列末尾)から奥(配列先頭)へ最前面のヒット対象を探索
+      # Z順優先・同Z時は配列末尾（手前）優先で最前面のヒット対象を探索
       def find_hit(px, py)
         return nil if @vanished || !@visible || !@enabled
 
@@ -187,18 +460,66 @@ module Zenoo
           can_enter_children = true
           if @clip_children
             cx, cy, cw, ch = clip_bounds
-            can_enter_children = px >= cx && px <= (cx + cw) && py >= cy && py <= (cy + ch)
+            if world_camera?
+              wx, wy = Zenoo::Window.to_world(px, py)
+              can_enter_children = wx >= cx && wx <= (cx + cw) && wy >= cy && wy <= (cy + ch)
+            else
+              can_enter_children = px >= cx && px <= (cx + cw) && py >= cy && py <= (cy + ch)
+            end
           end
 
           if can_enter_children
-            i = ch_list.length - 1
-            while i >= 0
-              c = ch_list[i]
+            n = ch_list.length
+            if n == 1
+              c = ch_list[0]
               if c.is_a?(Widget) && !c.vanished?
                 hit = c.find_hit(px, py)
                 return hit if hit
               end
-              i -= 1
+            elsif n > 1
+              first_z = ch_list[0].z
+              has_diff_z = false
+              k = 1
+              while k < n
+                if ch_list[k].z != first_z
+                  has_diff_z = true
+                  break
+                end
+                k += 1
+              end
+
+              if has_diff_z
+                order = []
+                k = n - 1
+                while k >= 0
+                  ins = order.length
+                  cz = ch_list[k].z
+                  while ins > 0 && ch_list[order[ins - 1]].z < cz
+                    ins -= 1
+                  end
+                  order.insert(ins, k)
+                  k -= 1
+                end
+                k = 0
+                while k < n
+                  c = ch_list[order[k]]
+                  if c.is_a?(Widget) && !c.vanished?
+                    hit = c.find_hit(px, py)
+                    return hit if hit
+                  end
+                  k += 1
+                end
+              else
+                i = n - 1
+                while i >= 0
+                  c = ch_list[i]
+                  if c.is_a?(Widget) && !c.vanished?
+                    hit = c.find_hit(px, py)
+                    return hit if hit
+                  end
+                  i -= 1
+                end
+              end
             end
           end
         end
@@ -257,6 +578,10 @@ module Zenoo
       def mark_layout_dirty!;           end
       def cursor_shape                 = :arrow
       def can_focus?                   = false
+      def captures_text_input?         = false
+      def on_ui_accept                 = false
+      def on_ui_cancel                 = false
+      def on_ui_step(_dx, _dy)         = false
       def bring_to_front_on_click?     = false
       def on_pointer_enter;            end
       def on_pointer_move(_mx, _my);   end

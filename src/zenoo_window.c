@@ -759,6 +759,12 @@ static int init_window(int width, int height, const char* title, int fullscreen,
         return 1;
     }
 
+#ifndef __EMSCRIPTEN__
+    // アプリ側 (UI::TextBox 等) で SDL_EVENT_TEXT_EDITING による未確定文字列をインライン描画する
+    // (変換候補ポップアップは OS ネイティブ UI を利用するため "composition" のみ指定)
+    SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
+#endif
+
 #if defined(__linux__) && !defined(__EMSCRIPTEN__)
     // WSL2/Linux環境でGPUハードウェアアクセラレーション(D3D12)を自動有効化
     setenv("GALLIUM_DRIVER", "d3d12", 0);

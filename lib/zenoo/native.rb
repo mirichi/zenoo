@@ -907,6 +907,27 @@ module Zenoo
         nil
       end
 
+      def self.ime_text
+        C.zen_get_ime_text || ""
+      end
+
+      def self.ime_cursor
+        C.zen_get_ime_cursor
+      end
+
+      def self.ime_length
+        C.zen_get_ime_length
+      end
+
+      def self.ime_composing?
+        C.zen_is_ime_composing != 0
+      end
+
+      def self.set_ime_composition(text, cursor = 0, length = 0)
+        C.zen_set_ime_composition(text ? text.to_s : "", cursor.to_i, length.to_i)
+        nil
+      end
+
       def self.touch_event_count
         C.zen_get_touch_count
       end

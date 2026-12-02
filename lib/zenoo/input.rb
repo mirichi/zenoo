@@ -283,6 +283,10 @@ module Zenoo
       raise ArgumentError, "Unknown mouse button: #{button.inspect}"
     end
 
+    @mouse_consumed    = false
+    @wheel_consumed    = false
+    @keyboard_consumed = false
+
     # 内部用: 単一 SDL スキャンコードの押下判定（Dev パッチ等からのマスク適用ポイント）
     def self.__raw_key_pressed?(code)
       Native::Input.key_pressed?(code)
@@ -293,6 +297,7 @@ module Zenoo
     # - `key` (`Symbol`, `Integer`): 判定対象のキー（`:space`, `:a`, `:up`, `:shift`, `:ctrl` 等）
     # - 戻り値: `Boolean`
     def self.key_pressed?(key)
+      return false if @keyboard_consumed
       pair = KEY_ALIASES[key]
       if pair
         __raw_key_pressed?(pair[0]) || __raw_key_pressed?(pair[1])
@@ -306,6 +311,7 @@ module Zenoo
     # - `key` (`Symbol`, `Integer`): 判定対象のキー
     # - 戻り値: `Boolean`
     def self.key_push?(key)
+      return false if @keyboard_consumed
       pair = KEY_ALIASES[key]
       if pair
         Native::Input.key_push?(pair[0]) || Native::Input.key_push?(pair[1])
@@ -319,6 +325,7 @@ module Zenoo
     # - `key` (`Symbol`, `Integer`): 判定対象のキー
     # - 戻り値: `Boolean`
     def self.key_release?(key)
+      return false if @keyboard_consumed
       pair = KEY_ALIASES[key]
       if pair
         Native::Input.key_release?(pair[0]) || Native::Input.key_release?(pair[1])
@@ -332,6 +339,7 @@ module Zenoo
     # - `key` (`Symbol`, `Integer`): 判定対象のキー
     # - 戻り値: `Boolean`
     def self.key_repeat?(key)
+      return false if @keyboard_consumed
       pair = KEY_ALIASES[key]
       if pair
         Native::Input.key_repeat?(pair[0]) || Native::Input.key_repeat?(pair[1])
@@ -347,6 +355,7 @@ module Zenoo
     #
     # - 戻り値: `Array<String>`
     def self.input_chars
+      return [] if @keyboard_consumed
       @frame_chars ||= Native::Input.input_chars
       @frame_chars.dup
     end
@@ -357,6 +366,38 @@ module Zenoo
     # - `y` (`Integer`): ウィンドウ内の論理 Y 座標
     def self.set_ime_position(x, y)
       Native::Input.set_ime_position(x.to_i, y.to_i)
+    end
+
+    # 現在 IME で変換中の未確定文字列（UTF-8、変換中でない場合は空文字）を返します。
+    #
+    # - 戻り値: `String`
+    def self.ime_text
+      return "" if @keyboard_consumed
+      Native::Input.ime_text
+    end
+
+    # 未確定文字列内のカーソル開始位置（文字インデックス）を返します。
+    #
+    # - 戻り値: `Integer`
+    def self.ime_cursor
+      return 0 if @keyboard_consumed
+      Native::Input.ime_cursor
+    end
+
+    # 未確定文字列内の選択（強調変換文節）長（文字数）を返します。
+    #
+    # - 戻り値: `Integer`
+    def self.ime_length
+      return 0 if @keyboard_consumed
+      Native::Input.ime_length
+    end
+
+    # IME で変換中（または同フレームに確定/キャンセルが発生した直後）かどうかを返します。
+    #
+    # - 戻り値: `Boolean`
+    def self.ime_composing?
+      return false if @keyboard_consumed
+      Native::Input.ime_composing?
     end
 
     # マウス座標 (タッチ操作時は未消費のアクティブタッチ座標を透過的に反映)
@@ -485,8 +526,6 @@ module Zenoo
       nil
     end
 
-    @mouse_consumed = false
-
     # マウスボタンが押されているかどうかを返します（`consume_mouse!` 済み時は `false`、タッチ操作時は `:left` をタッチでエミュレート）。
     #
     # - `button` (`Symbol`, `Integer`): 判定対象ボタン（`:left`, `:right`, `:middle`、デフォルト: `:left`）
@@ -548,9 +587,10 @@ module Zenoo
       end
     end
 
-    # 現在のマウス操作（またはタッチ）を消費し、以降のUIやゲーム側のクリック反応を抑止
+    # 現在のマウス操作（またはタッチ）を消費し、以降のUIやゲーム側のクリック・ホイール反応を抑止
     def self.consume_mouse!
       @mouse_consumed = true
+      @wheel_consumed = true
       if @using_touch
         t = __mouse_emulation_touch
         t.consume! if t
@@ -559,10 +599,36 @@ module Zenoo
       end
     end
 
+    # このフレームでマウス入力が消費済みかどうかを返します。
+    def self.mouse_consumed?
+      !!@mouse_consumed
+    end
+
+    # このフレームのマウスホイール入力を消費し、以降のホイール判定を 0.0 として扱います。
+    def self.consume_mouse_wheel!
+      @wheel_consumed = true
+    end
+
+    # このフレームでマウスホイール入力が消費済みかどうかを返します。
+    def self.mouse_wheel_consumed?
+      !!@wheel_consumed
+    end
+
+    # このフレームのキーボード入力を消費し、以降のキー判定・アクションのキーボード入力を抑止します。
+    def self.consume_keyboard!
+      @keyboard_consumed = true
+    end
+
+    # このフレームでキーボード入力が消費済みかどうかを返します。
+    def self.keyboard_consumed?
+      !!@keyboard_consumed
+    end
+
     # マウスホイール (スクロール量)
     #
     # - 戻り値: `Float` 水平スクロール量
     def self.mouse_wheel_x
+      return 0.0 if @wheel_consumed
       Native::Input.mouse_wheel_x
     end
 
@@ -570,6 +636,7 @@ module Zenoo
     #
     # - 戻り値: `Float` 垂直スクロール量（上回転が正）
     def self.mouse_wheel_y
+      return 0.0 if @wheel_consumed
       Native::Input.mouse_wheel_y
     end
 
@@ -577,6 +644,7 @@ module Zenoo
     #
     # - 戻り値: `Float`
     def self.mouse_wheel
+      return 0.0 if @wheel_consumed
       Native::Input.mouse_wheel
     end
 
@@ -957,8 +1025,10 @@ module Zenoo
       max_val = vpad_val
 
       # 1. キーボード
-      act[:keys].each do |k|
-        return 1.0 if __raw_key_pressed?(k)
+      unless @keyboard_consumed
+        act[:keys].each do |k|
+          return 1.0 if __raw_key_pressed?(k)
+        end
       end
 
       # 2. ゲームパッドボタン
@@ -1016,8 +1086,10 @@ module Zenoo
       return false unless act
 
       # キーボード
-      act[:keys].each do |k|
-        return true if __raw_key_pressed?(k)
+      unless check_consume && @keyboard_consumed
+        act[:keys].each do |k|
+          return true if __raw_key_pressed?(k)
+        end
       end
 
       # ゲームパッドボタン
@@ -1180,6 +1252,7 @@ module Zenoo
       @touches.clear
       @mouse_touch_id = nil
       @mouse_consumed = false
+      @wheel_consumed = false
       @vpad_actions_cur.clear
       @vpad_rx = 0.0
       @vpad_ry = 0.0
@@ -1190,6 +1263,8 @@ module Zenoo
     # フレーム開始時: 終了済みTouchの除去 & Cカーネルからの生イベント反映
     def self.__begin_frame
       @mouse_consumed = false
+      @wheel_consumed = false
+      @keyboard_consumed = false
       @frame_chars = nil
       @vpad_actions_cur.clear
       @vpad_rx = 0.0

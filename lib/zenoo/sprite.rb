@@ -943,6 +943,13 @@ module Zenoo
       @parent ? @parent.world_visible? : true
     end
 
+    # 親の指定を継承したワールド空間でのカメラ適用有無を返します。
+    #
+    # - 戻り値: `Boolean`
+    def world_camera?
+      @parent ? (@parent.world_camera? && @camera) : @camera
+    end
+
     # ワールド回転角の余弦値 (`cos`) を返します。
     #
     # - 戻り値: `Float`

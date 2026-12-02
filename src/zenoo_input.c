@@ -29,6 +29,86 @@ static uint32_t s_char_queue[ZEN_CHAR_QUEUE_MAX] = {0};
 static int s_char_queue_count = 0;
 static int s_char_queue_read_idx = 0;
 
+#define ZEN_IME_TEXT_MAX 1024
+static char s_ime_text[ZEN_IME_TEXT_MAX] = {0};
+static int  s_ime_cursor = 0;
+static int  s_ime_length = 0;
+static int  s_ime_activity_this_frame = 0;
+static int  s_ime_area_active = -1; // -1: 未初期化, 0: クリア済み, 1: 位置設定済み
+static int  s_ime_area_x = 0;
+static int  s_ime_area_y = 0;
+
+static int zen__utf8_char_count(const char* s) {
+    int count = 0;
+    if (!s) return 0;
+    const unsigned char* p = (const unsigned char*)s;
+    while (*p) {
+        if ((*p & 0xC0u) != 0x80u) count++;
+        p++;
+    }
+    return count;
+}
+
+static void zen__ime_set(const char* text, int cursor, int length) {
+    int had_ime = (s_ime_text[0] != '\0');
+    if (text && text[0] != '\0') {
+        size_t len = strlen(text);
+        if (len >= ZEN_IME_TEXT_MAX) len = ZEN_IME_TEXT_MAX - 1;
+        memcpy(s_ime_text, text, len);
+        s_ime_text[len] = '\0';
+        if (cursor < 0) {
+            s_ime_cursor = zen__utf8_char_count(s_ime_text);
+            s_ime_length = 0;
+        } else {
+            s_ime_cursor = cursor;
+            s_ime_length = (length > 0) ? length : 0;
+        }
+        s_ime_activity_this_frame = 1;
+    } else {
+        s_ime_text[0] = '\0';
+        s_ime_cursor = 0;
+        s_ime_length = 0;
+        if (had_ime) s_ime_activity_this_frame = 1;
+    }
+}
+
+#ifdef __EMSCRIPTEN__
+EMSCRIPTEN_KEEPALIVE
+void zen_web_ime_begin(int cursor, int length) {
+    s_ime_text[0] = '\0';
+    s_ime_cursor = cursor > 0 ? cursor : 0;
+    s_ime_length = length > 0 ? length : 0;
+    s_ime_activity_this_frame = 1;
+}
+
+EMSCRIPTEN_KEEPALIVE
+void zen_web_ime_push_char(unsigned int cp) {
+    size_t len = strlen(s_ime_text);
+    if (len >= ZEN_IME_TEXT_MAX - 5) return;
+    if (cp <= 0x7Fu) {
+        s_ime_text[len++] = (char)cp;
+    } else if (cp <= 0x7FFu) {
+        s_ime_text[len++] = (char)(0xC0u | (cp >> 6));
+        s_ime_text[len++] = (char)(0x80u | (cp & 0x3Fu));
+    } else if (cp <= 0xFFFFu) {
+        s_ime_text[len++] = (char)(0xE0u | (cp >> 12));
+        s_ime_text[len++] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
+        s_ime_text[len++] = (char)(0x80u | (cp & 0x3Fu));
+    } else if (cp <= 0x10FFFFu) {
+        s_ime_text[len++] = (char)(0xF0u | (cp >> 18));
+        s_ime_text[len++] = (char)(0x80u | ((cp >> 12) & 0x3Fu));
+        s_ime_text[len++] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
+        s_ime_text[len++] = (char)(0x80u | (cp & 0x3Fu));
+    }
+    s_ime_text[len] = '\0';
+}
+
+EMSCRIPTEN_KEEPALIVE
+void zen_web_ime_end(void) {
+    zen__ime_set(NULL, 0, 0);
+}
+#endif
+
 #define ZEN_GAMEPAD_BUTTON_COUNT 15
 #define ZEN_GAMEPAD_AXIS_COUNT 6
 
@@ -123,8 +203,28 @@ static void zen__setup_web_input_bridge(void) {
             isComposing = true;
         });
 
+        hiddenInput.addEventListener("compositionupdate", function(e) {
+            isComposing = true;
+            var text = e.data || hiddenInput.value || "";
+            if (typeof _zen_web_ime_begin === "function" && typeof _zen_web_ime_push_char === "function") {
+                _zen_web_ime_begin(text.length, 0);
+                for (var i = 0; i < text.length; i++) {
+                    var code = text.charCodeAt(i);
+                    if (code >= 0xD800 && code <= 0xDBFF && i + 1 < text.length) {
+                        var high = code;
+                        var low = text.charCodeAt(++i);
+                        code = 0x10000 + ((high - 0xD800) << 10) + (low - 0xDC00);
+                    }
+                    _zen_web_ime_push_char(code);
+                }
+            }
+        });
+
         hiddenInput.addEventListener("compositionend", function(e) {
             isComposing = false;
+            if (typeof _zen_web_ime_end === "function") {
+                _zen_web_ime_end();
+            }
             var text = e.data || hiddenInput.value;
             if (text && text.length > 0) {
                 sendStringToZenoo(text);
@@ -241,6 +341,9 @@ static void zen__setup_web_input_bridge(void) {
 #endif
 
 void zen__input_init(SDL_Window* window) {
+    s_ime_area_active = -1;
+    s_ime_area_x = 0;
+    s_ime_area_y = 0;
     if (window) {
         SDL_StartTextInput(window);
     }
@@ -250,6 +353,9 @@ void zen__input_init(SDL_Window* window) {
 }
 
 void zen__input_shutdown(void) {
+    s_ime_area_active = -1;
+    s_ime_area_x = 0;
+    s_ime_area_y = 0;
     for (int i = 0; i < ZEN_MAX_GAMEPADS; i++) {
         if (s_gamepads[i]) {
             SDL_CloseGamepad(s_gamepads[i]);
@@ -288,8 +394,15 @@ void zen__input_handle_event(const SDL_Event* event) {
         }
         break;
     }
+    case SDL_EVENT_TEXT_EDITING: {
+#ifndef __EMSCRIPTEN__
+        zen__ime_set(event->edit.text, (int)event->edit.start, (int)event->edit.length);
+#endif
+        break;
+    }
     case SDL_EVENT_TEXT_INPUT: {
 #ifndef __EMSCRIPTEN__
+        if (s_ime_text[0] != '\0') zen__ime_set(NULL, 0, 0);
         const char* p = event->text.text;
         if (p) {
             while (*p && s_char_queue_count < ZEN_CHAR_QUEUE_MAX) {
@@ -380,6 +493,11 @@ void zen__input_handle_event(const SDL_Event* event) {
         }
         s_mouse_wheel_x = 0.0;
         s_mouse_wheel_y = 0.0;
+        s_ime_text[0] = '\0';
+        s_ime_cursor = 0;
+        s_ime_length = 0;
+        s_ime_activity_this_frame = 0;
+        s_ime_area_active = -1;
         zen__vibration_stop_all();
         break;
     default:
@@ -481,6 +599,7 @@ void zen__input_end_frame(void) {
     s_mouse_wheel_y = 0.0;
     s_char_queue_count = 0;
     s_char_queue_read_idx = 0;
+    s_ime_activity_this_frame = (s_ime_text[0] != '\0') ? 1 : 0;
 }
 
 // ------------------------------------------
@@ -605,6 +724,12 @@ void zen_push_char(unsigned int codepoint) {
 }
 
 void zen_set_ime_position(int x, int y) {
+    if (x < 0 || y < 0) {
+        s_ime_text[0] = '\0';
+        s_ime_cursor = 0;
+        s_ime_length = 0;
+        s_ime_activity_this_frame = 0;
+    }
 #if defined(__EMSCRIPTEN__)
     EM_ASM({
         if (window.__zen_focus_text_input) {
@@ -615,8 +740,14 @@ void zen_set_ime_position(int x, int y) {
     SDL_Window* win = zen__window();
     if (!win) return;
     if (x < 0 || y < 0) {
-        SDL_SetTextInputArea(win, NULL, 0);
+        if (s_ime_area_active != 0) {
+            SDL_SetTextInputArea(win, NULL, 0);
+            s_ime_area_active = 0;
+        }
         return;
+    }
+    if (!SDL_TextInputActive(win)) {
+        SDL_StartTextInput(win);
     }
     int win_w = 0, win_h = 0;
     SDL_GetWindowSize(win, &win_w, &win_h);
@@ -625,9 +756,34 @@ void zen_set_ime_position(int x, int y) {
     int screen_x = (int)((vp->x + (float)x * vp->scale) * fb_to_win);
     int screen_y = (int)((vp->y + (float)y * vp->scale) * fb_to_win);
 
-    SDL_Rect rect = { screen_x, screen_y, 1, 20 };
-    SDL_SetTextInputArea(win, &rect, 0);
+    if (s_ime_area_active != 1 || s_ime_area_x != screen_x || s_ime_area_y != screen_y) {
+        SDL_Rect rect = { screen_x, screen_y, 1, 2 };
+        SDL_SetTextInputArea(win, &rect, 0);
+        s_ime_area_active = 1;
+        s_ime_area_x = screen_x;
+        s_ime_area_y = screen_y;
+    }
 #endif
+}
+
+const char* zen_get_ime_text(void) {
+    return s_ime_text;
+}
+
+int zen_get_ime_cursor(void) {
+    return s_ime_cursor;
+}
+
+int zen_get_ime_length(void) {
+    return s_ime_length;
+}
+
+int zen_is_ime_composing(void) {
+    return (s_ime_text[0] != '\0' || s_ime_activity_this_frame) ? 1 : 0;
+}
+
+void zen_set_ime_composition(const char* text, int cursor, int length) {
+    zen__ime_set(text, cursor, length);
 }
 
 // ------------------------------------------

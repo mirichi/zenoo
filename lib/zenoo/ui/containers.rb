@@ -8,15 +8,25 @@ module Zenoo
       def active_widget; @active_widget; end   # 現在押下・ドラッグ中のウィジェット (`Widget | nil`)
       def focused_widget; @focused_widget; end # 現在キーボードフォーカスを持つウィジェット (`Widget | nil`)
       def popup_widget; @popup_widget; end     # 現在展開中のポップアップウィジェット (`Widget | nil`)
+      def keyboard_navigation; @keyboard_navigation; end # キーボード／ゲームパッドによるフォーカス移動を有効にするか (`Boolean`)
+      def keyboard_navigation=(v); @keyboard_navigation = !!v; end # キーボード／ゲームパッドによるフォーカス移動を設定します
 
-      def initialize(width: nil, height: nil, theme: nil)
+      def initialize(width: nil, height: nil, theme: nil, camera: false, keyboard_navigation: false)
         @auto_w = width.nil?
         @auto_h = height.nil?
-        super(0.0, 0.0, width: width || Zenoo::Window.width, height: height || Zenoo::Window.height, interactive: false, theme: theme)
+        @keyboard_navigation = !!keyboard_navigation
+        @on_cancel_proc = nil
+        super(0.0, 0.0, width: width || Zenoo::Window.width, height: height || Zenoo::Window.height,
+              interactive: false, theme: theme, camera: camera)
         @hovered_widget = nil
         @active_widget  = nil
         @focused_widget = nil
         @popup_widget   = nil
+      end
+
+      def on_cancel(&block)
+        @on_cancel_proc = block
+        self
       end
 
       def hovered?(w)    = @hovered_widget.equal?(w)
@@ -56,13 +66,19 @@ module Zenoo
       end
 
       def update
+        UI.notify_stage_updated
         return if @vanished || !@visible
 
         self.width  = Zenoo::Window.width.to_f  if @auto_w && Zenoo::Window.width > 0
         self.height = Zenoo::Window.height.to_f if @auto_h && Zenoo::Window.height > 0
 
-        if @popup_widget && (!@popup_widget.tree_active? || !@popup_widget.stage.equal?(self) || Input.key_push?(:escape))
-          close_popup
+        if @popup_widget
+          if !@popup_widget.tree_active? || !@popup_widget.stage.equal?(self)
+            close_popup
+          elsif Input.key_push?(:escape)
+            close_popup
+            Input.consume_keyboard!
+          end
         end
 
         mx = Input.mouse_x.to_f
@@ -70,6 +86,10 @@ module Zenoo
         down  = Input.mouse_pressed?(:left)
         push  = Input.mouse_push?(:left)
         rel   = Input.mouse_release?(:left)
+        rpush = Input.mouse_push?(:right)
+        rdown = Input.mouse_pressed?(:right)
+        mpush = Input.mouse_push?(:middle)
+        mdown = Input.mouse_pressed?(:middle)
         wheel = Input.mouse_wheel_y.to_f
 
         if UI.pointer_claimed?
@@ -79,63 +99,144 @@ module Zenoo
             act.on_pointer_up(mx, my, false)
           end
           update_hover(nil)
-          close_popup if push
+          close_popup if push || rpush
         else
-          process_pointer(mx, my, down, push, rel, wheel)
+          process_pointer(mx, my, down, push, rel, rpush, rdown, mpush, mdown, wheel)
         end
 
         if @focused_widget && (!@focused_widget.tree_active? || !@focused_widget.stage.equal?(self))
           set_focus(nil)
         end
-        @focused_widget&.on_focused_update
+        process_keyboard_navigation
 
         super
+      end
+
+      def focusable_widgets
+        list = []
+        collect_focusables(self, list)
+        list
+      end
+
+      def focus_first!
+        list = focusable_widgets
+        set_focus(list.first)
+        @focused_widget
+      end
+
+      def focus_next!
+        list = focusable_widgets
+        return set_focus(nil) if list.empty?
+        idx = list.index(@focused_widget)
+        nxt = idx ? list[(idx + 1) % list.length] : list.first
+        set_focus(nxt)
+        @focused_widget
+      end
+
+      def focus_prev!
+        list = focusable_widgets
+        return set_focus(nil) if list.empty?
+        idx = list.index(@focused_widget)
+        prv = idx ? list[(idx - 1) % list.length] : list.last
+        set_focus(prv)
+        @focused_widget
+      end
+
+      def focus_direction(dx, dy)
+        list = focusable_widgets
+        return set_focus(nil) if list.empty?
+        cur = @focused_widget
+        return set_focus(list.first) unless cur && list.include?(cur)
+        return cur if list.length == 1
+
+        cur_cx = cur.screen_left + cur.screen_width * 0.5
+        cur_cy = cur.screen_top + cur.screen_height * 0.5
+        best = nil
+        best_score = Float::INFINITY
+
+        i = 0
+        len = list.length
+        while i < len
+          w = list[i]
+          unless w.equal?(cur)
+            tx = w.screen_left + w.screen_width * 0.5
+            ty = w.screen_top + w.screen_height * 0.5
+            vx = tx - cur_cx
+            vy = ty - cur_cy
+            dot = vx * dx + vy * dy
+            if dot > 1.0
+              perp = (vx * dy - vy * dx).abs
+              score = dot + perp * 2.5
+              if score < best_score
+                best_score = score
+                best = w
+              end
+            end
+          end
+          i += 1
+        end
+
+        if best
+          set_focus(best)
+          best
+        else
+          (dx > 0 || dy > 0) ? focus_next! : focus_prev!
+        end
       end
 
       def draw
         return if @vanished || !@visible
         super
         if (pop = @popup_widget) && pop.tree_active?
-          pop.draw_popup
+          pop.__draw_popup_with_context
         end
       end
 
       private
 
-      def process_pointer(mx, my, down, push, rel, wheel)
+      def process_pointer(mx, my, down, push, rel, rpush, rdown, mpush, mdown, wheel)
         pop_over = false
         claimed  = false
+        other_btn = rpush || rdown || mpush || mdown
 
         if @active_widget
           claimed = true
           Input.consume_mouse!
-          inside = @active_widget.hit_test_self?(mx, my)
-          update_hover(inside ? @active_widget : nil)
+          act = @active_widget
+          inside = act.hit_test_self?(mx, my)
+          update_hover(inside ? act : nil)
+          ax, ay = act.world_camera? ? Zenoo::Window.to_world(mx, my) : [mx, my]
           if rel || !down
-            act = @active_widget
             @active_widget = nil
-            act.on_pointer_up(mx, my, inside)
+            act.on_pointer_up(ax, ay, inside)
           else
-            @active_widget.on_pointer_drag(mx, my)
+            act.on_pointer_drag(ax, ay)
           end
         else
           pop = @popup_widget
           pop_consumed = false
           if pop
-            if pop.hit_test_popup?(mx, my)
+            px, py = pop.world_camera? ? Zenoo::Window.to_world(mx, my) : [mx, my]
+            mouse_moved = (Input.mouse_dx != 0.0 || Input.mouse_dy != 0.0)
+            if pop.hit_test_popup?(px, py)
               pop_over = true
               pop_consumed = true
               claimed = true
               update_hover(nil)
-              pop.on_popup_move(mx, my)
-              pop.on_popup_wheel(wheel) if wheel != 0.0
+              pop.on_popup_move(px, py) if mouse_moved
+              if wheel != 0.0
+                pop.on_popup_wheel(wheel)
+                Input.consume_mouse_wheel!
+              end
               if push
                 Input.consume_mouse!
-                pop.on_popup_down(mx, my)
+                pop.on_popup_down(px, py)
+              elsif other_btn
+                Input.consume_mouse!
               end
             else
-              pop.on_popup_move(mx, my)
-              if push
+              pop.on_popup_move(px, py) if mouse_moved
+              if push || rpush
                 clicked_owner = pop.hit_test_self?(mx, my)
                 close_popup
                 if clicked_owner
@@ -153,25 +254,29 @@ module Zenoo
 
             if hit
               claimed = true
-              hit.on_pointer_move(mx, my)
+              hx, hy = hit.world_camera? ? Zenoo::Window.to_world(mx, my) : [mx, my]
+              hit.on_pointer_move(hx, hy)
               if wheel != 0.0
                 cur = hit
                 while cur && cur.is_a?(Widget)
                   break if cur.on_wheel(wheel)
                   cur = cur.parent
                 end
+                Input.consume_mouse_wheel!
               end
 
               if push
                 Input.consume_mouse!
                 bring_ancestor_to_front(hit)
-                set_focus(hit.can_focus? ? hit : nil)
+                set_focus((hit.can_focus? && (@keyboard_navigation || hit.captures_text_input?)) ? hit : nil)
                 @active_widget = hit
-                hit.on_pointer_down(mx, my)
+                hit.on_pointer_down(hx, hy)
                 if rel
                   @active_widget = nil
-                  hit.on_pointer_up(mx, my, true)
+                  hit.on_pointer_up(hx, hy, true)
                 end
+              elsif other_btn
+                Input.consume_mouse!
               end
             elsif push
               set_focus(nil)
@@ -205,6 +310,85 @@ module Zenoo
             cur.parent.bring_child_to_front!(cur)
           end
           cur = cur.parent
+        end
+      end
+
+      def collect_focusables(node, list)
+        ch = node.children
+        return unless ch
+        i = 0
+        len = ch.length
+        while i < len
+          c = ch[i]
+          if c.is_a?(Widget) && !c.vanished? && c.visible && c.enabled
+            c.ensure_layout
+            list << c if c.can_focus?
+            collect_focusables(c, list) if c.children
+          end
+          i += 1
+        end
+      end
+
+      def process_keyboard_navigation
+        if (@keyboard_navigation || !@focused_widget.nil?) && Input.key_push?(:tab) && !Input.ime_composing?
+          shift = Input.key_pressed?(:left_shift) || Input.key_pressed?(:right_shift)
+          shift ? focus_prev! : focus_next!
+          Input.consume_keyboard!
+          return
+        end
+
+        if @focused_widget && @focused_widget.captures_text_input?
+          @focused_widget.on_focused_update
+          return
+        end
+
+        return unless @keyboard_navigation || !@focused_widget.nil?
+
+        accept = Input.key_push?(:enter) || Input.key_push?(:space) || Input.key_push?(:z) || Input.gamepad_button_push?(:a)
+        cancel = Input.key_push?(:escape) || Input.key_push?(:x) || Input.gamepad_button_push?(:b)
+        up     = Input.action_push?(:ui_up)    || (Input.key_repeat?(:up)    && !Input.key_push?(:up))
+        down   = Input.action_push?(:ui_down)  || (Input.key_repeat?(:down)  && !Input.key_push?(:down))
+        left   = Input.action_push?(:ui_left)  || (Input.key_repeat?(:left)  && !Input.key_push?(:left))
+        right  = Input.action_push?(:ui_right) || (Input.key_repeat?(:right) && !Input.key_push?(:right))
+        dx = (right ? 1 : 0) - (left ? 1 : 0)
+        dy = (down ? 1 : 0) - (up ? 1 : 0)
+
+        if (pop = @popup_widget)
+          if (dx != 0 || dy != 0) && pop.on_ui_step(dx, dy)
+            Input.consume_keyboard!
+          elsif accept && pop.on_ui_accept
+            Input.consume_keyboard!
+          elsif cancel && pop.on_ui_cancel
+            Input.consume_keyboard!
+          end
+          return
+        end
+
+        unless @focused_widget
+          if @keyboard_navigation && (dx != 0 || dy != 0 || accept)
+            focus_first!
+            Input.consume_keyboard!
+          end
+          return
+        end
+
+        if dx != 0 || dy != 0
+          unless @focused_widget.on_ui_step(dx, dy)
+            focus_direction(dx, dy)
+          end
+          Input.consume_keyboard!
+        elsif accept
+          @focused_widget.on_ui_accept
+          Input.consume_keyboard!
+        elsif cancel
+          unless @focused_widget.on_ui_cancel
+            if @on_cancel_proc
+              @on_cancel_proc.call
+            else
+              set_focus(nil)
+            end
+          end
+          Input.consume_keyboard!
         end
       end
     end
@@ -438,16 +622,14 @@ module Zenoo
         super
       end
 
-      def draw
-        return if @vanished || !@visible
-        super
+      def draw_overlay
         draw_scrollbar if max_scroll_y > 0.0
       end
 
       def draw_self
         th = theme
-        Zenoo::Window.draw_rect(screen_left, screen_top, screen_width, screen_height,
-                                radius: th.radius, color: th.track_bg, border_width: 1, border_color: th.track_border, camera: false, z: @z)
+        ui_draw_rect(screen_left, screen_top, screen_width, screen_height,
+                     radius: th.radius, color: th.track_bg, border_width: 1, border_color: th.track_border)
       end
 
       private
@@ -487,9 +669,9 @@ module Zenoo
       def draw_scrollbar
         th = theme
         tx, ty, tw, track_h, thumb_y, thumb_h = scrollbar_metrics
-        Zenoo::Window.draw_rect(tx, ty, tw, track_h, radius: tw * 0.5, color: [255, 255, 255, 16], camera: false, z: @z)
+        ui_draw_rect(tx, ty, tw, track_h, radius: tw * 0.5, color: [255, 255, 255, 16])
         thumb_col = (@hover_sb || @dragging_sb) ? th.accent_hover : [130, 150, 185, 200]
-        Zenoo::Window.draw_rect(tx, thumb_y, tw, thumb_h, radius: tw * 0.5, color: thumb_col, camera: false, z: @z)
+        ui_draw_rect(tx, thumb_y, tw, thumb_h, radius: tw * 0.5, color: thumb_col)
       end
     end
 
@@ -526,14 +708,13 @@ module Zenoo
         th = theme
         rad = @radius || (th.radius + 2.0)
         bd = @border_color || th.win_border
-        Zenoo::Window.draw_rect(screen_left, screen_top, screen_width, screen_height,
-                                radius: rad, color: @bg_color || th.win_bg,
-                                border_width: @border_width, border_color: bd,
-                                camera: false, z: @z)
+        ui_draw_rect(screen_left, screen_top, screen_width, screen_height,
+                     radius: rad, color: @bg_color || th.win_bg,
+                     border_width: @border_width, border_color: bd)
         unless @title.empty?
           hh = th.header_height * world_scale_y
-          Zenoo::Window.draw_text(screen_left + padding * world_scale_x, screen_top + hh * 0.5 + 1.0, @title,
-                                  size: th.font_size + 1, color: th.text_color, valign: :center, camera: false, z: @z)
+          ui_draw_text(screen_left + padding * world_scale_x, screen_top + hh * 0.5 + 1.0, @title,
+                       size: th.font_size + 1, color: th.text_color, valign: :center)
         end
       end
     end
@@ -566,8 +747,8 @@ module Zenoo
         def draw_self
           th = theme
           col = (hovered? || dragging?) ? th.accent_hover : th.border_normal
-          Zenoo::Window.draw_line(screen_left + 4, screen_top + 12, screen_left + 12, screen_top + 4, color: col, width: 1.5, camera: false, z: @z)
-          Zenoo::Window.draw_line(screen_left + 8, screen_top + 12, screen_left + 12, screen_top + 8, color: col, width: 1.5, camera: false, z: @z)
+          ui_draw_line(screen_left + 4, screen_top + 12, screen_left + 12, screen_top + 4, color: col, width: 1.5)
+          ui_draw_line(screen_left + 8, screen_top + 12, screen_left + 12, screen_top + 8, color: col, width: 1.5)
         end
       end
 
@@ -600,6 +781,31 @@ module Zenoo
       def cursor_shape             = :arrow
       def collider_radius          = theme.radius + 2.0
 
+      def width=(v)
+        old_w = width
+        super(v)
+        if width != old_w && @body
+          @body.width = width
+          @body.mark_layout_dirty!
+          @grip.x = width - 16.0 if @grip
+        end
+      end
+
+      def height=(v)
+        old_h = height
+        super(v)
+        if height != old_h && @body
+          @body.height = [height - @header_h, 0.0].max
+          @body.mark_layout_dirty!
+          @grip.y = height - 16.0 if @grip
+        end
+      end
+
+      def on_pointer_down(mx, my)
+        return if @header_h > 0.0 && my > screen_top + @header_h * world_scale_y
+        super
+      end
+
       def resize_to(nw, nh)
         self.width  = [nw.to_f, @min_w].max
         self.height = [nh.to_f, @min_h].max
@@ -615,13 +821,13 @@ module Zenoo
       def draw_self
         th = theme
         bd = dragging? ? th.win_border_active : th.win_border
-        Zenoo::Window.draw_rect(screen_left, screen_top, screen_width, screen_height,
-                                radius: th.radius + 2.0, color: th.win_bg,
-                                border_width: 1.5, border_color: bd,
-                                shadow_blur: 10.0, shadow_color: [0, 0, 0, 140], camera: false, z: @z)
+        ui_draw_rect(screen_left, screen_top, screen_width, screen_height,
+                     radius: th.radius + 2.0, color: th.win_bg,
+                     border_width: 1.5, border_color: bd,
+                     shadow_blur: 10.0, shadow_color: [0, 0, 0, 140])
         unless @title.empty?
-          Zenoo::Window.draw_text(screen_left + th.padding, screen_top + @header_h * 0.5 + 2.0, @title,
-                                  size: th.font_size + 1, color: th.text_color, valign: :center, camera: false, z: @z)
+          ui_draw_text(screen_left + th.padding, screen_top + @header_h * 0.5 + 2.0, @title,
+                       size: th.font_size + 1, color: th.text_color, valign: :center)
         end
       end
     end

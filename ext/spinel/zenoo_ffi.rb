@@ -96,6 +96,11 @@ module Zenoo
       ffi_func :zen_vibrate, [:float], :void
       ffi_func :zen_get_char, [], :int
       ffi_func :zen_set_ime_position, [:int, :int], :void
+      ffi_func :zen_get_ime_text, [], :str
+      ffi_func :zen_get_ime_cursor, [], :int
+      ffi_func :zen_get_ime_length, [], :int
+      ffi_func :zen_is_ime_composing, [], :int
+      ffi_func :zen_set_ime_composition, [:str, :int, :int], :void
       ffi_func :zen_push_touch, [:int, :int, :float, :float], :void
       ffi_func :zen_get_touch_count, [], :int
       ffi_func :zen_get_touch_event_id, [:int], :int

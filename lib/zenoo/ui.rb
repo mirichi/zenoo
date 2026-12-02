@@ -15,9 +15,10 @@ module Zenoo
     @theme            = Theme.new(:compact)
     @frame            = 0
     @point_collider   = Collision::Point.new(anchor: :center, pivot: :center)
-    @mouse_captured   = false
-    @prev_captured    = false
-    @pointer_claimed  = false
+    @mouse_captured     = false
+    @prev_captured      = false
+    @updated_this_frame = false
+    @pointer_claimed    = false
     @requested_cursor = nil
     @cursor_dirty     = false
     @focused_stage    = nil
@@ -60,9 +61,13 @@ module Zenoo
         @pointer_claimed
       end
 
+      def notify_stage_updated
+        @updated_this_frame = true
+      end
+
       # UI が現在ポインタ入力を捕捉しているかを返す
       def mouse_captured?
-        @mouse_captured || @prev_captured
+        @updated_this_frame ? @mouse_captured : @prev_captured
       end
 
       # 複数 Stage 間でキーボードフォーカスを排他管理する
@@ -89,10 +94,11 @@ module Zenoo
       # フレーム開始時の状態リセット（Window.loop 内から自動呼び出し）
       def begin_frame
         @frame += 1
-        @prev_captured    = @mouse_captured
-        @mouse_captured   = false
-        @pointer_claimed  = false
-        @requested_cursor = nil
+        @prev_captured      = @mouse_captured
+        @mouse_captured     = false
+        @updated_this_frame = false
+        @pointer_claimed    = false
+        @requested_cursor   = nil
       end
 
       # フレーム終了時のカーソル反映（Window.loop 内から自動呼び出し）
