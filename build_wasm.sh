@@ -18,48 +18,12 @@ fi
 
 SPINEL_DIR="${HOME}/spinel"
 SPINEL_BIN="${SPINEL_DIR}/bin/spinel"
+SPINEL_EM_RT="${SPINEL_DIR}/lib/wasm32-emscripten/libspinel_rt.a"
 
-TARGET_RB="${1:-examples/game_zenoo.rb}"
-OUTPUT_DIR="${2:-build/wasm}"
-SHELL_FILE="${3:-${SHELL_FILE:-tools/templates/web_shell.html}}"
-CACHE_DIR="build/wasm_cache"
-mkdir -p "${OUTPUT_DIR}"
-mkdir -p "${CACHE_DIR}/rt"
-mkdir -p "${CACHE_DIR}/regexp"
-
-echo "=== [1/4] Generating C code with Spinel AOT (${TARGET_RB}) ==="
-"${SPINEL_BIN}" --cc=emcc --no-inline-hot -Ilib "${TARGET_RB}" -c -o "${OUTPUT_DIR}/app.c"
-python3 -c "import sys, re; p=sys.argv[1]; s=open(p, 'r', encoding='utf-8', errors='ignore').read().replace('__attribute__((always_inline))', ''); s=re.sub(r'/mnt/c/Users/[^/\"\'\s]+', '/workspace', s); open(p, 'w', encoding='utf-8').write(s)" "${OUTPUT_DIR}/app.c"
-
-echo "=== [2/4] Building Spinel Runtime for Wasm ==="
-for f in "${SPINEL_DIR}"/lib/*.c; do
-    bn=$(basename "$f" .c)
-    obj="${CACHE_DIR}/rt/${bn}.o"
-    if [ ! -f "$obj" ] || [ "$f" -nt "$obj" ]; then
-        emcc -c -O2 -DSP_ONE_STRING -I"${SPINEL_DIR}/lib" -I"${SPINEL_DIR}/lib/regexp" "$f" -o "$obj"
-    fi
-done
-
-for f in "${SPINEL_DIR}"/lib/regexp/*.c; do
-    bn=$(basename "$f" .c)
-    obj="${CACHE_DIR}/regexp/${bn}.o"
-    if [ ! -f "$obj" ] || [ "$f" -nt "$obj" ]; then
-        emcc -c -O2 -DSP_ONE_STRING -I"${SPINEL_DIR}/lib/regexp" -I"${SPINEL_DIR}/lib/regexp/shim" "$f" -o "$obj"
-    fi
-done
-
-emar rcs "${CACHE_DIR}/libspinel_rt.a" "${CACHE_DIR}/rt"/*.o "${CACHE_DIR}/regexp"/*.o
-
-echo "=== [3/4] Building Zenoo C Kernel for Wasm ==="
-emcc -c -O2 -s USE_SDL=3 -Iinclude -I"${SPINEL_DIR}/lib" src/zenoo_window.c -o "${CACHE_DIR}/zenoo_window.o"
-emcc -c -O2 -s USE_SDL=3 -Iinclude -I"${SPINEL_DIR}/lib" src/zenoo_input.c -o "${CACHE_DIR}/zenoo_input.o"
-emcc -c -O2 -s USE_SDL=3 -Iinclude -I"${SPINEL_DIR}/lib" src/zenoo_vibration.c -o "${CACHE_DIR}/zenoo_vibration.o"
-emcc -c -O2 -s USE_SDL=3 -Iinclude -I"${SPINEL_DIR}/lib" src/zenoo_image.c -o "${CACHE_DIR}/zenoo_image.o"
-emcc -c -O2 -s USE_SDL=3 -Iinclude -I"${SPINEL_DIR}/lib" src/zenoo_gfx.c -o "${CACHE_DIR}/zenoo_gfx.o"
-emcc -c -O2 -s USE_SDL=3 -Iinclude -I"${SPINEL_DIR}/lib" src/zenoo_font.c -o "${CACHE_DIR}/zenoo_font.o"
-emcc -c -O2 -s USE_SDL=3 -Iinclude -I"${SPINEL_DIR}/lib" src/zenoo_audio.c -o "${CACHE_DIR}/zenoo_audio.o"
-emcc -c -O2 -s USE_SDL=3 -Iinclude -I"${SPINEL_DIR}/lib" src/zenoo_batch.c -o "${CACHE_DIR}/zenoo_batch.o"
-emcc -c -O2 -s USE_SDL=3 -Iinclude -I"${SPINEL_DIR}/lib" src/zenoo_ffi_shim.c -o "${CACHE_DIR}/zenoo_ffi_shim.o"
+if [ ! -f "$SPINEL_EM_RT" ]; then
+    echo "Error: ${SPINEL_EM_RT} not found. Run 'make emscripten-rt' in ${SPINEL_DIR}."
+    exit 1
+fi
 
 # ビルドモード判定 (サイズより速度優先)
 #   BUILD_MODE=dev  (または fast) : -O1 (Clang最適化を軽量化し、ビルド時間を短縮)
@@ -76,38 +40,68 @@ case "${BUILD_MODE:-release}" in
         OPT_LEVEL="${OPT_LEVEL:--O2}"
         ;;
 esac
-echo "=== [4/4] Linking Wasm + WebGL Application (Mode: ${BUILD_MODE:-release}, ${OPT_LEVEL}) ==="
-emcc ${OPT_LEVEL} \
-    -s USE_SDL=3 \
-    -s MAX_WEBGL_VERSION=2 \
-    -s MIN_WEBGL_VERSION=2 \
-    -s STACK_SIZE=1048576 \
-    -s INITIAL_MEMORY=67108864 \
-    -s ALLOW_MEMORY_GROWTH=1 \
-    -s NO_EXIT_RUNTIME=1 \
-    -s WASM=1 \
-    -s MINIFY_HTML=0 \
-    -s EXPORTED_FUNCTIONS="['_main','_zen_push_char','_zen_push_touch']" \
-    -Wl,--wrap=sp_fin_run_exit \
-    --preload-file assets@/assets \
-    -fmacro-prefix-map="${PWD}"=. \
-    -fdebug-prefix-map="${PWD}"=. \
-    -Iinclude -I"${SPINEL_DIR}/lib" \
-    "${OUTPUT_DIR}/app.c" \
-    "${CACHE_DIR}/zenoo_window.o" \
-    "${CACHE_DIR}/zenoo_input.o" \
-    "${CACHE_DIR}/zenoo_vibration.o" \
-    "${CACHE_DIR}/zenoo_image.o" \
-    "${CACHE_DIR}/zenoo_gfx.o" \
-    "${CACHE_DIR}/zenoo_font.o" \
-    "${CACHE_DIR}/zenoo_audio.o" \
-    "${CACHE_DIR}/zenoo_batch.o" \
-    "${CACHE_DIR}/zenoo_ffi_shim.o" \
-    "${CACHE_DIR}/libspinel_rt.a" \
-    -o "${OUTPUT_DIR}/index.html" \
-    --shell-file "${SHELL_FILE}"
+OPT_NUM="${OPT_LEVEL#-O}"
 
-rm -f "${OUTPUT_DIR}/app.c"
+TARGET_RB="${1:-examples/game_zenoo.rb}"
+OUTPUT_DIR="${2:-build/wasm}"
+SHELL_FILE="${3:-${SHELL_FILE:-tools/templates/web_shell.html}}"
+CACHE_DIR="build/wasm_cache/${OPT_LEVEL#-}"
+mkdir -p "${OUTPUT_DIR}"
+mkdir -p "${CACHE_DIR}"
+
+echo "=== [1/2] Building Zenoo C Kernel for Wasm (${OPT_LEVEL}) ==="
+needs_c_rebuild() {
+    local src="$1"
+    local obj="$2"
+    [ ! -f "$obj" ] && return 0
+    [ "$src" -nt "$obj" ] && return 0
+    local h
+    for h in include/*.h; do
+        [ -e "$h" ] && [ "$h" -nt "$obj" ] && return 0
+    done
+    return 1
+}
+
+build_c_kernel_obj() {
+    local src="$1"
+    local obj="$2"
+    if needs_c_rebuild "$src" "$obj"; then
+        emcc -c "${OPT_LEVEL}" -s USE_SDL=3 -s SUPPORT_LONGJMP=emscripten -Iinclude "$src" -o "$obj"
+    fi
+}
+
+build_c_kernel_obj "src/zenoo_window.c" "${CACHE_DIR}/zenoo_window.o"
+build_c_kernel_obj "src/zenoo_input.c" "${CACHE_DIR}/zenoo_input.o"
+build_c_kernel_obj "src/zenoo_vibration.c" "${CACHE_DIR}/zenoo_vibration.o"
+build_c_kernel_obj "src/zenoo_image.c" "${CACHE_DIR}/zenoo_image.o"
+build_c_kernel_obj "src/zenoo_gfx.c" "${CACHE_DIR}/zenoo_gfx.o"
+build_c_kernel_obj "src/zenoo_font.c" "${CACHE_DIR}/zenoo_font.o"
+build_c_kernel_obj "src/zenoo_audio.c" "${CACHE_DIR}/zenoo_audio.o"
+build_c_kernel_obj "src/zenoo_batch.c" "${CACHE_DIR}/zenoo_batch.o"
+build_c_kernel_obj "src/zenoo_ffi_shim.c" "${CACHE_DIR}/zenoo_ffi_shim.o"
+
+echo "=== [2/2] Building Wasm + WebGL Application via Spinel (Mode: ${BUILD_MODE:-release}, ${OPT_LEVEL}) ==="
+"${SPINEL_BIN}" --target=wasm32-emscripten --no-inline-hot "-O${OPT_NUM}" \
+    -Ilib "${TARGET_RB}" -o "${OUTPUT_DIR}/index.html" \
+    --link "${CACHE_DIR}/zenoo_window.o" \
+    --link "${CACHE_DIR}/zenoo_input.o" \
+    --link "${CACHE_DIR}/zenoo_vibration.o" \
+    --link "${CACHE_DIR}/zenoo_image.o" \
+    --link "${CACHE_DIR}/zenoo_gfx.o" \
+    --link "${CACHE_DIR}/zenoo_font.o" \
+    --link "${CACHE_DIR}/zenoo_audio.o" \
+    --link "${CACHE_DIR}/zenoo_batch.o" \
+    --link "${CACHE_DIR}/zenoo_ffi_shim.o" \
+    --link -sUSE_SDL=3 \
+    --link -sMAX_WEBGL_VERSION=2 \
+    --link -sMIN_WEBGL_VERSION=2 \
+    --link -sINITIAL_MEMORY=67108864 \
+    --link -sWASM=1 \
+    --link -sMINIFY_HTML=0 \
+    --link -sEXPORTED_FUNCTIONS=_main,_zen_push_char,_zen_push_touch \
+    --link -Wl,--wrap=sp_fin_run_exit \
+    --link "--preload-file=assets@/assets" \
+    --link "--shell-file=${SHELL_FILE}"
 
 echo ""
 echo "=========================================================="

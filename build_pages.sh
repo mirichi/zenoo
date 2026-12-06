@@ -40,6 +40,12 @@ fi
 
 SPINEL_DIR="${HOME}/spinel"
 SPINEL_BIN="${SPINEL_DIR}/bin/spinel"
+SPINEL_EM_RT="${SPINEL_DIR}/lib/wasm32-emscripten/libspinel_rt.a"
+
+if [ ! -f "$SPINEL_EM_RT" ]; then
+    echo "Error: ${SPINEL_EM_RT} not found. Run 'make emscripten-rt' in ${SPINEL_DIR}."
+    exit 1
+fi
 
 # ビルドモード判定 (デフォルト: release = -O2)
 #   BUILD_MODE=dev  (または fast) : -O1 (Clang最適化を軽量化し、ビルド時間を短縮)
@@ -59,7 +65,12 @@ case "${BUILD_MODE:-release}" in
         BUILD_MODE_NAME="release"
         ;;
 esac
+OPT_NUM="${OPT_LEVEL#-O}"
 DEBUG_FLAGS="${DEBUG_FLAGS:--g0}"
+SPINEL_DEBUG_FLAG=()
+if [ "$DEBUG_FLAGS" = "-g" ]; then
+    SPINEL_DEBUG_FLAG=(-g)
+fi
 
 # 並列数決定 (C単体コンパイルはコア数、巨大app.cのemcc並列は実測RSS(~400MB)に基づく安全上限も考慮)
 CPU_CORES=$(nproc 2>/dev/null || echo 4)
@@ -89,7 +100,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-mkdir -p "${CACHE_DIR}/rt" "${CACHE_DIR}/regexp" "${STAGE_DIR}" "${LOG_DIR}" "${OUT_ROOT}"
+mkdir -p "${CACHE_DIR}" "${STAGE_DIR}" "${LOG_DIR}" "${OUT_ROOT}"
 
 # デモ一覧定義 ("target|title|dir_name|src_rb|shell_file")
 DEMOS=(
@@ -147,7 +158,7 @@ for entry in "${DEMOS[@]}"; do
     mkdir -p "${DOCS_DIR}/${dir_name}"
 done
 
-echo "=== [1/5] Setting up GitHub Pages structure ==="
+echo "=== [1/4] Setting up GitHub Pages structure ==="
 # Jekyll 処理を無効化 (Wasmファイルの配信を確実にする)
 touch "${PAGES_ROOT}/.nojekyll"
 touch "${DOCS_DIR}/.nojekyll"
@@ -196,36 +207,7 @@ flush_c_jobs() {
     C_PIDS=()
 }
 
-echo "=== [2/5] Building Common Spinel Runtime for Wasm ==="
-rt_updated=0
-for f in "${SPINEL_DIR}"/lib/*.c; do
-    bn=$(basename "$f" .c)
-    obj="${CACHE_DIR}/rt/${bn}.o"
-    if [ ! -f "$obj" ] || [ "$f" -nt "$obj" ]; then
-        wait_c_slot
-        emcc -c "${OPT_LEVEL}" -DSP_ONE_STRING -I"${SPINEL_DIR}/lib" -I"${SPINEL_DIR}/lib/regexp" "$f" -o "$obj" &
-        C_PIDS+=($!)
-        rt_updated=1
-    fi
-done
-
-for f in "${SPINEL_DIR}"/lib/regexp/*.c; do
-    bn=$(basename "$f" .c)
-    obj="${CACHE_DIR}/regexp/${bn}.o"
-    if [ ! -f "$obj" ] || [ "$f" -nt "$obj" ]; then
-        wait_c_slot
-        emcc -c "${OPT_LEVEL}" -DSP_ONE_STRING -I"${SPINEL_DIR}/lib/regexp" -I"${SPINEL_DIR}/lib/regexp/shim" "$f" -o "$obj" &
-        C_PIDS+=($!)
-        rt_updated=1
-    fi
-done
-flush_c_jobs
-
-if [ "$rt_updated" -eq 1 ] || [ ! -f "${CACHE_DIR}/libspinel_rt.a" ]; then
-    emar rcs "${CACHE_DIR}/libspinel_rt.a" "${CACHE_DIR}/rt"/*.o "${CACHE_DIR}/regexp"/*.o
-fi
-
-echo "=== [3/5] Building Common Zenoo C Kernel ==="
+echo "=== [2/4] Building Common Zenoo C Kernel ==="
 needs_c_rebuild() {
     local src="$1"
     local obj="$2"
@@ -243,7 +225,7 @@ build_c_kernel_obj() {
     local obj="$2"
     if needs_c_rebuild "$src" "$obj"; then
         wait_c_slot
-        emcc -c "${OPT_LEVEL}" -s USE_SDL=3 -Iinclude -I"${SPINEL_DIR}/lib" "$src" -o "$obj" &
+        emcc -c "${OPT_LEVEL}" -s USE_SDL=3 -s SUPPORT_LONGJMP=emscripten -Iinclude "$src" -o "$obj" &
         C_PIDS+=($!)
     fi
 }
@@ -263,44 +245,38 @@ COMMON_EMCC_BASE_FLAGS=(
     "${OPT_LEVEL}"
     ${DEBUG_FLAGS}
     -s USE_SDL=3
+    -s SUPPORT_LONGJMP=emscripten
     -s MAX_WEBGL_VERSION=2
     -s MIN_WEBGL_VERSION=2
-    -s STACK_SIZE=1048576
+    -s STACK_SIZE=8MB
     -s INITIAL_MEMORY=67108864
     -s ALLOW_MEMORY_GROWTH=1
-    -s NO_EXIT_RUNTIME=1
+    -s EXIT_RUNTIME=1
     -s WASM=1
     -s MINIFY_HTML=0
     -s EXPORTED_FUNCTIONS="['_main','_zen_push_char','_zen_push_touch']"
-    -fmacro-prefix-map="${PWD}"=.
-    -fdebug-prefix-map="${PWD}"=.
-    -fmacro-prefix-map="${STAGE_DIR}"=.
-    -fdebug-prefix-map="${STAGE_DIR}"=.
-    -I"${STAGE_DIR}/include" -I"${SPINEL_DIR}/lib"
 )
 
-COMMON_EMCC_FLAGS=(
-    "${COMMON_EMCC_BASE_FLAGS[@]}"
-    -Wl,--wrap=sp_fin_run_exit
-    --preload-file "${STAGE_DIR}/assets@/assets"
+COMMON_SPINEL_LINK_FLAGS=(
+    --link "${CACHE_DIR}/zenoo_window.o"
+    --link "${CACHE_DIR}/zenoo_input.o"
+    --link "${CACHE_DIR}/zenoo_vibration.o"
+    --link "${CACHE_DIR}/zenoo_image.o"
+    --link "${CACHE_DIR}/zenoo_gfx.o"
+    --link "${CACHE_DIR}/zenoo_font.o"
+    --link "${CACHE_DIR}/zenoo_audio.o"
+    --link "${CACHE_DIR}/zenoo_batch.o"
+    --link "${CACHE_DIR}/zenoo_ffi_shim.o"
+    --link -sUSE_SDL=3
+    --link -sMAX_WEBGL_VERSION=2
+    --link -sMIN_WEBGL_VERSION=2
+    --link -sINITIAL_MEMORY=67108864
+    --link -sWASM=1
+    --link -sMINIFY_HTML=0
+    --link -sEXPORTED_FUNCTIONS=_main,_zen_push_char,_zen_push_touch
+    --link -Wl,--wrap=sp_fin_run_exit
+    --link "--preload-file=${STAGE_DIR}/assets@/assets"
 )
-
-COMMON_OBJS=(
-    "${CACHE_DIR}/zenoo_window.o"
-    "${CACHE_DIR}/zenoo_input.o"
-    "${CACHE_DIR}/zenoo_vibration.o"
-    "${CACHE_DIR}/zenoo_image.o"
-    "${CACHE_DIR}/zenoo_gfx.o"
-    "${CACHE_DIR}/zenoo_font.o"
-    "${CACHE_DIR}/zenoo_audio.o"
-    "${CACHE_DIR}/zenoo_batch.o"
-    "${CACHE_DIR}/zenoo_ffi_shim.o"
-    "${CACHE_DIR}/libspinel_rt.a"
-)
-
-strip_always_inline() {
-    python3 -c "import sys, re; p=sys.argv[1]; s=open(p, 'r', encoding='utf-8', errors='ignore').read(); s=re.sub(r'/mnt/c/Users/[^/\"\'\s]+', '/workspace', s); open(p, 'w', encoding='utf-8').write(s)" "$1"
-}
 
 patch_emscripten_js() {
     python3 -c "
@@ -332,17 +308,14 @@ build_item() {
     rm -rf "${tmp_out}"
     mkdir -p "${tmp_out}"
 
-    "${SPINEL_BIN}" --cc=emcc --no-inline-hot -I"${STAGE_DIR}/lib" "${STAGE_DIR}/${src_rb}" -c -o "${tmp_out}/app.c"
-    strip_always_inline "${tmp_out}/app.c"
-
-    emcc "${COMMON_EMCC_FLAGS[@]}" \
-        "${tmp_out}/app.c" \
-        "${COMMON_OBJS[@]}" \
+    "${SPINEL_BIN}" --target=wasm32-emscripten --no-inline-hot "-O${OPT_NUM}" \
+        "${SPINEL_DEBUG_FLAG[@]}" \
+        -I"${STAGE_DIR}/lib" "${STAGE_DIR}/${src_rb}" \
         -o "${tmp_out}/index.html" \
-        --shell-file "${STAGE_DIR}/${shell_file}"
+        "${COMMON_SPINEL_LINK_FLAGS[@]}" \
+        --link "--shell-file=${STAGE_DIR}/${shell_file}"
 
     patch_emscripten_js "${tmp_out}/index.js"
-    rm -f "${tmp_out}/app.c"
 
     # docs/ へ一括コピー (NTFSファイル共有違反を完全回避)
     cp "${tmp_out}"/* "${out_dir}/"
@@ -352,7 +325,7 @@ build_item() {
     echo "-> ${title} build done! ($((t1 - t0))s)"
 }
 
-echo "=== [4/5] Building WebAssembly Demos ==="
+echo "=== [3/4] Building WebAssembly Demos ==="
 if [ "$TARGET" = "all" ]; then
     # 並列リンク前に Emscripten システムライブラリ (USE_GLFW=3 等) を確実にウォームアップ
     if [ ! -f "${CACHE_DIR}/.syslibs_ready" ]; then
@@ -441,7 +414,7 @@ fi
 END_TIME=$(date +%s)
 ELAPSED=$((END_TIME - START_TIME))
 
-echo "=== [5/5] Summary ==="
+echo "=== [4/4] Summary ==="
 echo ""
 echo "=========================================================="
 echo " Showcase build complete! (target: $TARGET, elapsed: ${ELAPSED}s)"

@@ -184,8 +184,8 @@ WSL2 または Linux 環境で以下を実行します：
 | **`release`** | `BUILD_MODE=release ./build_pages.sh game` | `-O2` | **標準リリース最適化**。速度と安定性のバランス重視（`build_wasm.sh` のデフォルト） |
 | **`max`** / `o3` | `BUILD_MODE=max ./build_pages.sh game` | `-O3` | **最高実行速度**（`build_pages.sh` のデフォルト） |
 
-> **Note (Spinel 向けパッチについて)**:
-> ブラウザ (Emscripten) 上でのメモリ肥大化防止および Fiber スタックスイッチ回避のため、Spinel のランタイム (`lib/sp_slab.c`, `lib/sp_fiber.c`) に最小限のパッチを適用しています。詳細は `patches/README.md` を参照してください。
+> **Note (Spinel Emscripten ランタイムの準備)**:
+> Spinel の `--target=wasm32-emscripten` を使用するため、事前に Spinel ディレクトリで `make emscripten-rt` を実行しておく必要があります（`lib/sp_slab.c` / `lib/sp_fiber.c` のパッチは上流統合により不要になりました。なお `ObjectSpace.define_finalizer` 用の 32bit Wasm 注意点は [patches/README.md](./patches/README.md) を参照してください）。
 
 ### 任意の Ruby スクリプトを単体 Wasm ビルド
 
@@ -293,10 +293,8 @@ zenoo/
 ├── ext/                       # バインディング
 │   ├── zenoo/                 # CRuby C 拡張 (mkmf)
 │   └── spinel/                # Spinel AOT コンパイル用グルー
-├── patches/                   # 外部依存 (Spinel 等) 向けパッチ
-│   ├── README.md              # パッチ概要・適用手順
-│   ├── 0001-fix-sp_slab-emscripten-wasm-memory.patch # Wasm メモリ肥大化対策
-│   └── 0002-fix-sp_fiber-emscripten-stack.patch      # Fiber スタック確保パッチ
+├── patches/                   # 外部依存 (Spinel 等) の対応メモ
+│   └── README.md              # Emscripten 対応状況・暫定注意点メモ
 ├── test/                      # テストコード
 ├── server.rb                  # 統合開発サーバー (../zenoo-pages / build/wasm 配信)
 ├── build_pages.sh             # GitHub Pages 全デモ一括ビルドスクリプト (出力先: ../zenoo-pages/examples/)
