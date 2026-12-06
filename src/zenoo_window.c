@@ -1472,6 +1472,18 @@ void zen_toggle_fullscreen(void) {
     update_viewport(fb_w, fb_h);
 }
 
+int zen_is_fullscreen(void) {
+    return s_is_fullscreen ? 1 : 0;
+}
+
+void zen_set_fullscreen(int fullscreen) {
+    int want = fullscreen ? 1 : 0;
+    if (!s_window) return;
+    if (want != s_is_fullscreen) {
+        zen_toggle_fullscreen();
+    }
+}
+
 void zen_set_window_title(const char* title) {
     if (!title) return;
     strncpy(s_window_title, title, sizeof(s_window_title) - 1);

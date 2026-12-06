@@ -207,6 +207,11 @@ void zen_ffi_image_set_pixels(ZenImage* img, const void* in_pixels) {
     }
 }
 
+ZenImage* zen_ffi_image_create_from_pixels(int width, int height, const void* pixels) {
+    if (width <= 0 || height <= 0 || !pixels) return NULL;
+    return zen_image_create_from_pixels(width, height, (const uint32_t*)pixels);
+}
+
 /* ==========================================
  * Shader Helpers
  * ========================================== */
@@ -329,6 +334,11 @@ void zen_ffi_draw_mesh(
 /* ==========================================
  * Font & Glyph Cache Helpers
  * ========================================== */
+ZenFont* zen_ffi_font_load_memory(const void* data, int size, int index) {
+    if (!data || size <= 0 || index < 0) return NULL;
+    return zen_font_load_memory((const unsigned char*)data, (size_t)size, index);
+}
+
 int zen_ffi_font_query_glyph(ZenFont* font, int codepoint, float font_size, int mode, float render_scale) {
     if (!font) {
         memset(&s_ffi_glyph_cache, 0, sizeof(s_ffi_glyph_cache));

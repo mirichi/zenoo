@@ -527,6 +527,27 @@ module Zenoo
       Native::Window.maximized?
     end
 
+    # フルスクリーンモードとウィンドウモードを切り替えます。
+    #
+    # - 戻り値: `nil`
+    def self.toggle_fullscreen
+      Native::Window.toggle_fullscreen
+    end
+
+    # 現在フルスクリーンモードかどうかを返します。
+    #
+    # - 戻り値: `Boolean`
+    def self.fullscreen?
+      Native::Window.fullscreen?
+    end
+
+    # フルスクリーンモードの有効・無効を設定します。
+    #
+    # - `val` (`Boolean`): `true` でフルスクリーン、`false` でウィンドウモード
+    def self.fullscreen=(val)
+      Native::Window.fullscreen = !!val
+    end
+
     # マウスカーソルがウィンドウのクライアント領域上にあるかどうかを返します。
     #
     # - 戻り値: `Boolean`

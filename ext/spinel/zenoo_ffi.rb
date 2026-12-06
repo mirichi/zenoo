@@ -19,6 +19,8 @@ module Zenoo
       ffi_func :zen_ffi_win_init_scaled, [:int, :int, :str, :int, :int, :int, :float], :int
       ffi_func :zen_shutdown, [], :void
       ffi_func :zen_toggle_fullscreen, [], :void
+      ffi_func :zen_is_fullscreen, [], :int
+      ffi_func :zen_set_fullscreen, [:int], :void
       ffi_func :zen_update, [], :int
       ffi_func :zen_begin_frame, [], :int
       ffi_func :zen_end_frame, [], :void
@@ -121,6 +123,7 @@ module Zenoo
       ffi_func :zen_image_create, [:int, :int], :ptr
       ffi_func :zen_image_create_format, [:int, :int, :int], :ptr
       ffi_func :zen_image_create_msaa, [:int, :int, :int], :ptr
+      ffi_func :zen_ffi_image_create_from_pixels, [:int, :int, :binstr], :ptr
       ffi_func :zen_image_load, [:str], :ptr
       ffi_func :zen_image_sub_image, [:ptr, :int, :int, :int, :int], :ptr
       ffi_func :zen_image_clone, [:ptr], :ptr
@@ -196,6 +199,7 @@ module Zenoo
       # Font & Glyph
       # ==========================================
       ffi_func :zen_font_load, [:str, :int], :ptr
+      ffi_func :zen_ffi_font_load_memory, [:binstr, :int, :int], :ptr
       ffi_func :zen_ffi_font_query_glyph, [:ptr, :int, :float, :int, :float], :int
       ffi_func :zen_ffi_glyph_visible, [], :int
       ffi_func :zen_ffi_glyph_u0, [], :float

@@ -152,6 +152,19 @@ static VALUE cruby_zen_toggle_fullscreen(VALUE self) {
     return Qnil;
 }
 
+static VALUE cruby_zen_is_fullscreen(VALUE self) {
+    (void)self;
+    int ret = zen_is_fullscreen();
+    return INT2NUM(ret);
+}
+
+static VALUE cruby_zen_set_fullscreen(VALUE self, VALUE arg0) {
+    (void)self;
+    int c_arg0 = NUM2INT(arg0);
+    zen_set_fullscreen(c_arg0);
+    return Qnil;
+}
+
 static VALUE cruby_zen_begin_frame(VALUE self) {
     (void)self;
     int ret = zen_begin_frame();
@@ -723,6 +736,16 @@ static VALUE cruby_zen_image_create_msaa(VALUE self, VALUE arg0, VALUE arg1, VAL
     return (ret) ? ULL2NUM((unsigned long long)(uintptr_t)(ret)) : Qnil;
 }
 
+static VALUE cruby_zen_ffi_image_create_from_pixels(VALUE self, VALUE arg0, VALUE arg1, VALUE arg2) {
+    (void)self;
+    int c_arg0 = NUM2INT(arg0);
+    int c_arg1 = NUM2INT(arg1);
+    VALUE s_arg2 = arg2; const void* c_arg2 = NULL;
+    if (!NIL_P(s_arg2)) { StringValue(s_arg2); c_arg2 = (const void*)RSTRING_PTR(s_arg2); }
+    void* ret = (void*)(zen_ffi_image_create_from_pixels(c_arg0, c_arg1, c_arg2));
+    return (ret) ? ULL2NUM((unsigned long long)(uintptr_t)(ret)) : Qnil;
+}
+
 static VALUE cruby_zen_image_load(VALUE self, VALUE arg0) {
     (void)self;
     VALUE s_arg0 = arg0; const char* c_arg0 = NIL_P(s_arg0) ? NULL : StringValueCStr(s_arg0);
@@ -1090,6 +1113,16 @@ static VALUE cruby_zen_font_load(VALUE self, VALUE arg0, VALUE arg1) {
     VALUE s_arg0 = arg0; const char* c_arg0 = NIL_P(s_arg0) ? NULL : StringValueCStr(s_arg0);
     int c_arg1 = NUM2INT(arg1);
     void* ret = (void*)(zen_font_load(c_arg0, c_arg1));
+    return (ret) ? ULL2NUM((unsigned long long)(uintptr_t)(ret)) : Qnil;
+}
+
+static VALUE cruby_zen_ffi_font_load_memory(VALUE self, VALUE arg0, VALUE arg1, VALUE arg2) {
+    (void)self;
+    VALUE s_arg0 = arg0; const void* c_arg0 = NULL;
+    if (!NIL_P(s_arg0)) { StringValue(s_arg0); c_arg0 = (const void*)RSTRING_PTR(s_arg0); }
+    int c_arg1 = NUM2INT(arg1);
+    int c_arg2 = NUM2INT(arg2);
+    void* ret = (void*)(zen_ffi_font_load_memory(c_arg0, c_arg1, c_arg2));
     return (ret) ? ULL2NUM((unsigned long long)(uintptr_t)(ret)) : Qnil;
 }
 
@@ -2174,6 +2207,8 @@ void Init_zenoo(void) {
     rb_define_singleton_method(rb_mC, "zen_ffi_win_init_scaled", cruby_zen_ffi_win_init_scaled, 7);
     rb_define_singleton_method(rb_mC, "zen_shutdown", cruby_zen_shutdown, 0);
     rb_define_singleton_method(rb_mC, "zen_toggle_fullscreen", cruby_zen_toggle_fullscreen, 0);
+    rb_define_singleton_method(rb_mC, "zen_is_fullscreen", cruby_zen_is_fullscreen, 0);
+    rb_define_singleton_method(rb_mC, "zen_set_fullscreen", cruby_zen_set_fullscreen, 1);
     rb_define_singleton_method(rb_mC, "zen_update", cruby_zen_update, 0);
     rb_define_singleton_method(rb_mC, "zen_begin_frame", cruby_zen_begin_frame, 0);
     rb_define_singleton_method(rb_mC, "zen_end_frame", cruby_zen_end_frame, 0);
@@ -2263,6 +2298,7 @@ void Init_zenoo(void) {
     rb_define_singleton_method(rb_mC, "zen_image_create", cruby_zen_image_create, 2);
     rb_define_singleton_method(rb_mC, "zen_image_create_format", cruby_zen_image_create_format, 3);
     rb_define_singleton_method(rb_mC, "zen_image_create_msaa", cruby_zen_image_create_msaa, 3);
+    rb_define_singleton_method(rb_mC, "zen_ffi_image_create_from_pixels", cruby_zen_ffi_image_create_from_pixels, 3);
     rb_define_singleton_method(rb_mC, "zen_image_load", cruby_zen_image_load, 1);
     rb_define_singleton_method(rb_mC, "zen_image_sub_image", cruby_zen_image_sub_image, 5);
     rb_define_singleton_method(rb_mC, "zen_image_clone", cruby_zen_image_clone, 1);
@@ -2304,6 +2340,7 @@ void Init_zenoo(void) {
     rb_define_singleton_method(rb_mC, "zen_ffi_draw_buffer", cruby_zen_ffi_draw_buffer, 8);
     rb_define_singleton_method(rb_mC, "zen_ffi_draw_mesh", cruby_zen_ffi_draw_mesh, 7);
     rb_define_singleton_method(rb_mC, "zen_font_load", cruby_zen_font_load, 2);
+    rb_define_singleton_method(rb_mC, "zen_ffi_font_load_memory", cruby_zen_ffi_font_load_memory, 3);
     rb_define_singleton_method(rb_mC, "zen_ffi_font_query_glyph", cruby_zen_ffi_font_query_glyph, 5);
     rb_define_singleton_method(rb_mC, "zen_ffi_glyph_visible", cruby_zen_ffi_glyph_visible, 0);
     rb_define_singleton_method(rb_mC, "zen_ffi_glyph_u0", cruby_zen_ffi_glyph_u0, 0);

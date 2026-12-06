@@ -173,6 +173,33 @@ module Zenoo
       filter ? new(path.to_s, filter) : new(path.to_s)
     end
 
+    # RGBA ピクセル配列のバイナリ文字列から `Image` を生成します。
+    #
+    # - `width` (`Integer`): 画像の幅（ピクセル、1 以上）
+    # - `height` (`Integer`): 画像の高さ（ピクセル、1 以上）
+    # - `pixels` (`String`): 各ピクセル R, G, B, A（各 1 バイト、`0..255`）でパックされたバイナリ文字列（最低 `width * height * 4` バイト）
+    # - `filter:` (`Symbol`, `nil`): テクスチャ補間フィルタ（`:nearest`, `:linear`, `nil`）
+    # - 戻り値: `Image`
+    def self.from_pixels(width, height, pixels, filter: nil)
+      w = width.to_i
+      h = height.to_i
+      raise ArgumentError, "Image dimensions must be positive (#{w}x#{h})" if w <= 0 || h <= 0
+      raise ArgumentError, "Expected binary String for pixels" unless pixels.is_a?(String)
+
+      required = w * h * 4
+      if pixels.bytesize < required
+        raise ArgumentError, "Pixel data buffer too short (expected #{required} bytes, got #{pixels.bytesize})"
+      end
+
+      ptr = Native::C.zen_ffi_image_create_from_pixels(w, h, pixels)
+      raise RuntimeError, "Failed to create Image from pixels (#{w}x#{h})" unless ptr
+
+      if filter == :nearest || filter == :linear
+        Native::C.zen_image_set_filter(ptr, filter == :nearest ? 0 : 1)
+      end
+      new(Native::RAW_PTR, ptr)
+    end
+
     # 内部用: ピクセルフォーマットを指定して `Image` を生成する
     # @api private
     def self.create_format(w, h, format)
@@ -726,6 +753,19 @@ module Zenoo
         C.zen_get_live_resize != 0
       end
 
+      def self.toggle_fullscreen
+        C.zen_toggle_fullscreen
+        nil
+      end
+
+      def self.fullscreen?
+        C.zen_is_fullscreen != 0
+      end
+
+      def self.fullscreen=(val)
+        C.zen_set_fullscreen(val ? 1 : 0)
+      end
+
       def self.set_frame_callback(cb)
         @frame_callback = cb
         if cb
@@ -1126,9 +1166,14 @@ module Zenoo
       end
 
       def initialize(path, index = 0)
-        p_str = path.to_s
-        ptr = C.zen_font_load(p_str, index.to_i)
-        raise RuntimeError, "Failed to load font: #{p_str}" unless ptr
+        if path.equal?(RAW_PTR)
+          raise RuntimeError, "Failed to load font" unless index
+          ptr = index
+        else
+          p_str = path.to_s
+          ptr = C.zen_font_load(p_str, index.to_i)
+          raise RuntimeError, "Failed to load font: #{p_str}" unless ptr
+        end
 
         @ptr = ptr
         @box = [ptr]
@@ -1137,6 +1182,16 @@ module Zenoo
 
       def self.load(path, index = 0)
         new(path.to_s, index.to_i)
+      end
+
+      def self.load_memory(data, index = 0)
+        raise ArgumentError, "Expected binary String for font data" unless data.is_a?(String)
+        raise ArgumentError, "Font data must not be empty" if data.empty?
+
+        ptr = C.zen_ffi_font_load_memory(data, data.bytesize, index.to_i)
+        raise RuntimeError, "Failed to load font from memory" unless ptr
+
+        new(RAW_PTR, ptr)
       end
 
       def self.atlas_image

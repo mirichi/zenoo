@@ -152,6 +152,8 @@ int  zen_init_scaled(int base_width, int base_height, const char* title, int win
 int  zen_init_scaled_ex(int base_width, int base_height, const char* title, int window_width, int window_height, float scale);
 int  zen_init_fullscreen(const char* title); // 全画面 (排他フルスクリーン) で初期化
 void zen_toggle_fullscreen(void);            // フルスクリーンとウィンドウの切り替え
+int  zen_is_fullscreen(void);                // 現在フルスクリーン状態か (1: フルスクリーン, 0: ウィンドウ)
+void zen_set_fullscreen(int fullscreen);     // フルスクリーン状態の明示設定 (1: フルスクリーン, 0: ウィンドウ)
 void zen_shutdown(void);
 const char* zen_get_version(void);
 

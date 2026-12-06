@@ -9,7 +9,7 @@ module Zenoo
     # 小サイズビットマップで水平 2x オーバーサンプリングを適用する最大物理ピクセル高さ
     BITMAP_OVERSAMPLE_MAX_PX = 72
 
-    def path; @path; end     # フォントファイルのパス
+    def path; @path; end     # フォントファイルのパス（メモリロード時は `nil`）
     def index; @index; end   # TTC コレクション内のフォント番号（0始まり）
     def native; @native; end # ネイティブフォントハンドル (`Native::Font`)
 
@@ -19,9 +19,28 @@ module Zenoo
     # - `path` (`String`): フォントファイル（`.ttf` / `.otf` / `.ttc`）のパス
     # - `index:` (`Integer`): TTC コレクション内のフォント番号（0 始まり、デフォルト: 0）
     def initialize(path, index: 0)
+      idx = index.to_i
+      __init_loaded(path, idx, Native::Font.load(path, idx))
+    end
+
+    # メモリ上のバイナリデータ（TTF / OTF / TTC）からフォントを読み込みます。
+    #
+    # - `data` (`String`): フォントファイルのバイナリ文字列
+    # - `index:` (`Integer`): TTC コレクション内のフォント番号（0 始まり、デフォルト: 0）
+    # - 戻り値: `Font`
+    def self.load_memory(data, index: 0)
+      idx = index.to_i
+      native = Native::Font.load_memory(data, idx)
+      font = allocate
+      font.__init_loaded(nil, idx, native)
+      font
+    end
+
+    # @api private
+    def __init_loaded(path, index, native)
       @path = path
-      @index = index.to_i
-      @native = Native::Font.load(path, @index)
+      @index = index
+      @native = native
       @has_kerning = @native.has_kerning?
       @metrics_cache = {}
       @advance_cache = {}
