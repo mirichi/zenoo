@@ -114,6 +114,13 @@ module Zenoo
       @shader ||= Shader.new(SKINNED_VERTEX_SHADER, Shaders::DEFAULT_SPRITE_FRAGMENT)
     end
 
+    # 内部用: GL コンテキスト破棄前にスキニング用シェーダーキャッシュを解放する
+    def self.__release_shader
+      sh = @shader
+      @shader = nil
+      sh.__release_native if sh
+    end
+
     def image; @image; end             # 描画するテクスチャ画像 (`Image`)
     def bones; @bones; end             # 影響を与えるボーン配列 (`Array<Bone, Sprite>`)
     def weight_map; @weight_map; end   # 重み付け用ウェイトマップ画像 (`Image | nil`)
@@ -584,3 +591,7 @@ module Zenoo
 end
 
 SkinnedMesh = Zenoo::SkinnedMesh
+
+Zenoo::Window.__register_native_shutdown_hook(
+  -> { Zenoo::SkinnedMesh.__release_shader }
+)

@@ -32,6 +32,7 @@ module Zenoo
     @ui_mouse_captured_hook = nil
     @profiler_draw_hook = nil
     @profiler_end_frame_hook = nil
+    @native_shutdown_hooks = []
 
     class << self
       # 内部用: 拡張モジュール (`zenoo/ui`) からのフレーム前後フック登録
@@ -45,6 +46,48 @@ module Zenoo
       def __register_profiler_hooks(draw_hook, end_frame_hook)
         @profiler_draw_hook = draw_hook
         @profiler_end_frame_hook = end_frame_hook
+      end
+
+      # 内部用: 拡張モジュールからのコンテキスト破棄前キャッシュ解放フック登録
+      def __register_native_shutdown_hook(hook)
+        @native_shutdown_hooks << hook if hook
+      end
+
+      # 内部用: ネイティブウィンドウ終了前にエンジン内部の GPU リソースキャッシュを即時解放・無効化する
+      def __release_gpu_caches
+        sh = @default_sprite_shader
+        @default_sprite_shader = nil
+        sh.__release_native if sh
+
+        sh = @flat_primitive_shader
+        @flat_primitive_shader = nil
+        sh.__release_native if sh
+
+        sh = @gradient_primitive_shader
+        @gradient_primitive_shader = nil
+        sh.__release_native if sh
+
+        sh = @textured_primitive_shader
+        @textured_primitive_shader = nil
+        sh.__release_native if sh
+
+        sh = @card_shader
+        @card_shader = nil
+        sh.__release_native if sh
+
+        sh = @sdf_font_shader
+        @sdf_font_shader = nil
+        sh.__release_native if sh
+
+        i = 0
+        len = @native_shutdown_hooks.length
+        while i < len
+          @native_shutdown_hooks[i].call
+          i += 1
+        end
+
+        Font.__release_gpu_cache
+        Native::FontHelper.__clear_atlas_image
       end
 
       def __run_ui_begin_frame
@@ -227,6 +270,7 @@ module Zenoo
         end
         Native::Window.set_frame_callback(nil)
         @step_proc = nil
+        __release_gpu_caches
         Native::Window.shutdown
       end
     end
@@ -619,6 +663,7 @@ module Zenoo
     @default_sprite_shader = nil
     @flat_primitive_shader = nil
     @gradient_primitive_shader = nil
+    @textured_primitive_shader = nil
 
     # デフォルトのスプライト描画用シェーダーを取得します。
     #

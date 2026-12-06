@@ -372,6 +372,13 @@ module Zenoo
       @default_shader ||= Shader.new(PARTICLE_VERTEX_SHADER, PARTICLE_FRAGMENT_SHADER)
     end
 
+    # 内部用: GL コンテキスト破棄前に標準シェーダーキャッシュを解放する
+    def self.__release_default_shader
+      sh = @default_shader
+      @default_shader = nil
+      sh.__release_native if sh
+    end
+
     # --- 座標・空間設定 ---
     def x; @x; end                           # エミッター基準の X 座標
     def x=(v); @x = v; end                   # エミッター基準の X 座標を設定します
@@ -1472,3 +1479,7 @@ end
 
 ParticleEmitter = Zenoo::ParticleEmitter
 ParticleSystem  = Zenoo::ParticleSystem
+
+Zenoo::Window.__register_native_shutdown_hook(
+  -> { Zenoo::ParticleEmitter.__release_default_shader }
+)

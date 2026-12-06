@@ -1079,7 +1079,7 @@ module Zenoo
       @collider_shape = shape
       if shape
         shape.parent = self
-        shape.dirty_geom! if shape.respond_to?(:dirty_geom!)
+        shape.dirty_geom!
       end
     end
 
@@ -1138,11 +1138,10 @@ module Zenoo
 
     # 衝突判定 (自分自身または子スプライトのいずれかが other と衝突しているか)
     #
-    # - `other` (`Sprite`, `Collision::Shape`, `Tilemap`, `nil`): 判定対象
+    # - `other` (`Sprite`, `Collision::Shape`, `Tilemap`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
     # - 戻り値: `Boolean`
     def collide?(other)
-      return false if @vanished || other.nil?
-      return false if other.respond_to?(:vanished?) && other.vanished?
+      return false if @vanished || other.nil? || other.vanished?
 
       # 1. 自分自身のコライダー判定
       if self.collider && collide_self?(other)
@@ -1168,14 +1167,12 @@ module Zenoo
       col_a = self.collider
       return false unless col_a
 
-      if other.is_a?(Collision::Shape)
-        Collision.check(col_a, other)
-      elsif other.is_a?(Sprite)
+      if other.is_a?(Sprite)
         other.collide_any_shape?(col_a)
       elsif other.is_a?(Tilemap)
         other.collide?(col_a)
       else
-        col_b = other.respond_to?(:collider) ? other.collider : nil
+        col_b = other.collider
         col_b ? Collision.check(col_a, col_b) : false
       end
     end
@@ -1199,10 +1196,10 @@ module Zenoo
 
     # other と衝突している自分自身および子孫スプライトの配列を取得
     #
-    # - `other` (`Sprite`, `Collision::Shape`, `Tilemap`, `nil`): 判定対象
+    # - `other` (`Sprite`, `Collision::Shape`, `Tilemap`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
     # - 戻り値: `Array<Sprite>` 衝突中の部位スプライト配列
     def hit_parts(other)
-      return [] if @vanished || other.nil? || (other.respond_to?(:vanished?) && other.vanished?)
+      return [] if @vanished || other.nil? || other.vanished?
       result = []
       collect_hit_parts(other, result)
       result
@@ -1237,21 +1234,18 @@ module Zenoo
 
     # 衝突めり込み量・押し出しベクトルを取得 (MTV: 自身または子スプライトのめり込みを検出)
     #
-    # - `other` (`Sprite`, `Collision::Shape`, `nil`): 判定対象
+    # - `other` (`Sprite`, `Collision::Shape`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
     # - 戻り値: `Collision::HitResult`, `nil` 衝突している場合は押し出しベクトル情報、非衝突時は `nil`
     def penetration(other)
-      return nil if @vanished || other.nil? || (other.respond_to?(:vanished?) && other.vanished?)
+      return nil if @vanished || other.nil? || other.vanished?
 
       # 1. 自身のめり込み
       if (col_a = self.collider)
-        if other.is_a?(Collision::Shape)
-          hit = Collision.penetration(col_a, other)
-          return hit if hit
-        elsif other.is_a?(Sprite)
+        if other.is_a?(Sprite)
           hit = other.penetration_against_shape(col_a)
           return hit if hit
         else
-          col_b = other.respond_to?(:collider) ? other.collider : nil
+          col_b = other.collider
           if col_b
             hit = Collision.penetration(col_a, col_b)
             return hit if hit
@@ -1684,7 +1678,7 @@ module Zenoo
 
     # 空間ハッシュによる近傍ペア列挙 (ブロードフェーズ / 大量オブジェクト総当たり用)
     #
-    # - `sprites` (`Array<Sprite>`): 対象スプライト配列
+    # - `sprites` (`Array<Sprite, Collision::Shape>`): 対象スプライトまたは図形配列
     # - `cell_size:` (`Float`): 空間ハッシュの格子サイズ（px、デフォルト: 64.0）
     # - `&block`: 近傍候補ペアごとに `|a, b|` で呼ばれるブロック
     def self.each_pair_spatial(sprites, cell_size: 64.0, &block)
@@ -1693,7 +1687,7 @@ module Zenoo
 
     # 空間ハッシュによる一括衝突判定
     #
-    # - `sprites` (`Array<Sprite>`): 対象スプライト配列
+    # - `sprites` (`Array<Sprite, Collision::Shape>`): 対象スプライトまたは図形配列
     # - `cell_size:` (`Float`): 空間ハッシュの格子サイズ（px、デフォルト: 64.0）
     # - `&block`: 衝突ペアごとに `|a, b|` で呼ばれるブロック
     def self.check_spatial(sprites, cell_size: 64.0, &block)
@@ -1702,7 +1696,7 @@ module Zenoo
 
     # 空間ハッシュによる一括めり込み量 (MTV) 判定
     #
-    # - `sprites` (`Array<Sprite>`): 対象スプライト配列
+    # - `sprites` (`Array<Sprite, Collision::Shape>`): 対象スプライトまたは図形配列
     # - `cell_size:` (`Float`): 空間ハッシュの格子サイズ（px、デフォルト: 64.0）
     # - `&block`: 衝突ごとに `|a, b, hit|` で呼ばれるブロック
     def self.penetration_spatial(sprites, cell_size: 64.0, &block)

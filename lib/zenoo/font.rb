@@ -26,6 +26,20 @@ module Zenoo
       @metrics_cache = {}
       @advance_cache = {}
       @glyph_cache = {}
+      @atlas_generation = -1
+      @cache_epoch = -1
+    end
+
+    # 内部用: C 側アトラス世代またはループエポックの変化を検知し、グリフ／送り幅キャッシュを同期無効化する
+    def __sync_cache_generation
+      gen = Native::FontHelper.atlas_generation
+      epoch = Font.cache_epoch
+      if @atlas_generation != gen || @cache_epoch != epoch
+        @glyph_cache.clear
+        @advance_cache.clear
+        @atlas_generation = gen
+        @cache_epoch = epoch
+      end
     end
 
     # フォントメトリクスの取得 (ascent, descent, line_gap, line_height)
@@ -54,12 +68,7 @@ module Zenoo
     # - `r_scale` (`Numeric`): レンダーターゲット等の描画スケール倍率（デフォルト: 1.0）
     def get_glyph(char_or_cp, size = 24.0, sdf = nil, r_scale = 1.0)
       Font.atlas_image # アトラス画像が初回グリフ要求時に確実に登録・一元化されることを保証
-      gen = Native::FontHelper.atlas_generation
-      if @atlas_generation != gen
-        @glyph_cache.clear
-        @advance_cache.clear
-        @atlas_generation = gen
-      end
+      __sync_cache_generation
       cp = char_or_cp.is_a?(String) ? char_or_cp.ord : char_or_cp.to_i
       mode = (sdf == true ? 1 : (sdf.nil? ? 0 : 2))
       s = size.to_f
@@ -91,12 +100,7 @@ module Zenoo
     # - `size` (`Numeric`): フォントサイズ（ピクセル単位、デフォルト: 24.0）
     # - 戻り値: `Float` ピクセル単位の送り幅
     def advance_x(char_or_cp, size = 24.0)
-      gen = Native::FontHelper.atlas_generation
-      if @atlas_generation != gen
-        @glyph_cache.clear
-        @advance_cache.clear
-        @atlas_generation = gen
-      end
+      __sync_cache_generation
       s = size.to_f
       s = 24.0 if s <= 0.0
       cp = char_or_cp.is_a?(String) ? char_or_cp.ord : char_or_cp.to_i
@@ -133,12 +137,7 @@ module Zenoo
     # - 戻り値: `Float` 文字列の描画幅（ピクセル単位）
     def text_width(text, size = 24.0)
       return 0.0 unless text
-      gen = Native::FontHelper.atlas_generation
-      if @atlas_generation != gen
-        @glyph_cache.clear
-        @advance_cache.clear
-        @atlas_generation = gen
-      end
+      __sync_cache_generation
       s = size.to_f
       s = 24.0 if s <= 0.0
       by_size = (@advance_cache[s] ||= {})
@@ -238,6 +237,21 @@ module Zenoo
     @default_font = nil
     @mplus_font = nil
     @sinclair_font = nil
+    @atlas_image = nil
+    @cache_epoch = 0
+
+    # 内部用: ループ再初期化によるフォントアトラス破棄エポックを返します
+    def self.cache_epoch
+      @cache_epoch
+    end
+
+    # 内部用: コンテキスト終了前に Ruby 保持のフォントアトラス画像を解放し、キャッシュエポックを進める
+    def self.__release_gpu_cache
+      img = @atlas_image
+      @atlas_image = nil
+      img.__release_native if img
+      @cache_epoch += 1
+    end
 
     # 内部用: アセット検索パス候補からフォントファイルを探索してパスを返す
     def self.find_font_file(filename)

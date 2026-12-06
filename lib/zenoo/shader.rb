@@ -28,5 +28,15 @@ module Zenoo
       @box = [ptr]
       Native.install_finalizer(self, @box, Native::KIND_SHADER)
     end
+
+    # 内部用: GL コンテキスト破棄前にシェーダーを即時解放する（以後ファイナライザは何もしない）
+    # @api private
+    def __release_native
+      p = @box[0]
+      return unless p
+      @box[0] = nil
+      @ptr = nil
+      Native::C.zen_ffi_destroy_handle(p, Native::KIND_SHADER)
+    end
   end
 end

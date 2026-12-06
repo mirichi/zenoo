@@ -66,16 +66,16 @@ module Zenoo
 
       # 位置と速度・角速度・角度への反映ショートカット
       #
-      # - `target` (`PhysicsSprite`, `Object`): 反映先の剛体オブジェクト（`x`, `y`, `angle`, `vx`, `vy`, `omega` を持つもの）
+      # - `target` (`PhysicsSprite`, `Sprite`, `Zenoo::Collision::Shape`): 反映先の剛体オブジェクト（`PhysicsSprite` 以外は変更せず `self` を返す）
       # - 戻り値: `self`
       def apply_to(target)
-        return self unless target && target.respond_to?(:vx=)
+        return self unless target.is_a?(PhysicsSprite)
         target.x += @push_x
         target.y += @push_y
         target.angle += @d_angle if @d_angle != 0.0
         target.vx = @vx
         target.vy = @vy
-        target.omega = @omega if target.respond_to?(:omega=)
+        target.omega = @omega
         self
       end
 
@@ -113,8 +113,8 @@ module Zenoo
 
       # 2つのターゲットに一括反映
       #
-      # - `target_a` (`PhysicsSprite`, `Object`): 物体 A
-      # - `target_b` (`PhysicsSprite`, `Object`): 物体 B
+      # - `target_a` (`PhysicsSprite`, `Sprite`, `Zenoo::Collision::Shape`): 物体 A
+      # - `target_b` (`PhysicsSprite`, `Sprite`, `Zenoo::Collision::Shape`): 物体 B
       # - 戻り値: `self`
       def apply_to(target_a, target_b)
         @a.apply_to(target_a)
@@ -163,8 +163,7 @@ module Zenoo
     # - `mass` (`Float`): 質量
     # - 戻り値: `Float`
     def self.inertia_of(shape_or_sprite, mass: 1.0)
-      target = shape_or_sprite
-      target = target.collider if target.respond_to?(:collider) && target.collider
+      target = shape_or_sprite ? shape_or_sprite.collider : nil
 
       res = case target
             when Collision::Rect
@@ -184,33 +183,21 @@ module Zenoo
       res > 0.0001 ? res : inertia_rect(32.0, 32.0, mass: mass)
     end
 
-    # 逆質量取得ヘルパー (Sprite, PhysicsSprite, Hash, Object 対応)
+    # 逆質量取得ヘルパー (`PhysicsSprite` 以外は静的扱いとして `0.0`)
     #
-    # - `body` (`PhysicsSprite`, `Object`, `nil`): 対象オブジェクト（`0` または負の質量は静的扱いとして `0.0`）
+    # - `body` (`PhysicsSprite`, `Sprite`, `Zenoo::Collision::Shape`, `nil`): 対象オブジェクト（`PhysicsSprite` の `0` または負の質量、および `PhysicsSprite` 以外は静的扱いとして `0.0`）
     # - 戻り値: `Float`
     def self.inv_mass_of(body)
-      return 0.0 unless body
-      return body.inv_mass if body.respond_to?(:inv_mass)
-      m = body.respond_to?(:mass) ? body.mass.to_f : 1.0
-      m > 0.00001 ? 1.0 / m : 0.0
+      body.is_a?(PhysicsSprite) ? body.inv_mass : 0.0
     end
 
-    # 逆慣性モーメント取得ヘルパー
+    # 逆慣性モーメント取得ヘルパー (`PhysicsSprite` 以外は静的扱いとして `0.0`)
     #
-    # - `body` (`PhysicsSprite`, `Object`, `nil`): 対象オブジェクト
-    # - `mass` (`Float`, `nil`): 慣性モーメント自動推定に使う質量（省略時は `body.mass`）
+    # - `body` (`PhysicsSprite`, `Sprite`, `Zenoo::Collision::Shape`, `nil`): 対象オブジェクト
+    # - `mass` (`Float`, `nil`): 互換用の未使用引数（`PhysicsSprite` は自身の `mass` を使用）
     # - 戻り値: `Float`
     def self.inv_inertia_of(body, mass = nil)
-      return 0.0 unless body
-      return body.inv_inertia if body.respond_to?(:inv_inertia)
-      if body.respond_to?(:inertia) && body.inertia
-        inert = body.inertia.to_f
-      else
-        m = mass || (body.respond_to?(:mass) ? body.mass.to_f : 1.0)
-        shape = body.respond_to?(:collider) ? body.collider : nil
-        inert = inertia_of(shape, mass: m)
-      end
-      inert > 0.00001 ? 1.0 / inert : 0.0
+      body.is_a?(PhysicsSprite) ? body.inv_inertia : 0.0
     end
 
     # 接触点における法線インパルス jn、摩擦インパルス jt、および合計インパルス [jn, jt, total_jx, total_jy] を計算
@@ -254,8 +241,8 @@ module Zenoo
     # 動的オブジェクトと静的地形・壁との衝突応答を計算して `Response` を返す（`apply_to` で反映可能）
     #
     # - `hit` (`Zenoo::Collision::Hit`): 衝突判定結果
-    # - `a` (`PhysicsSprite`, `Object`): 動的オブジェクト
-    # - `b` (`PhysicsSprite`, `Sprite`, `Zenoo::Collision::Shape`, `nil`): 静的障害物（`nil` 可）
+    # - `a` (`PhysicsSprite`): 動的オブジェクト
+    # - `b` (`PhysicsSprite`, `Sprite`, `Zenoo::Collision::Shape`, `nil`): 静的障害物（`nil` 可。独自オブジェクトは `collider` が必要）
     # - `restitution` (`Float`, `nil`): 反発係数（`0.0`〜`1.0`、省略時は `a.restitution`）
     # - `friction` (`Float`, `nil`): 摩擦係数（`0.0`〜`1.0`、省略時は `a.friction`）
     # - `bounce_threshold` (`Float`): 微小衝突時の反発カット閾値（ジッター防止）
@@ -276,7 +263,7 @@ module Zenoo
       inv_m = inv_mass_of(a)
       inv_i = inv_inertia_of(a)
 
-      static_shape = b ? (b.respond_to?(:collider) ? b.collider : b) : nil
+      static_shape = b ? b.collider : nil
 
       # 静的オブジェクトとの衝突なので、動的側が 100% 押し戻される
       push_x = hit.push_x
@@ -294,8 +281,8 @@ module Zenoo
       # 面接触 (エッジ接地) と オーバーハング (崖っぷち・角支点) の精密計算
       is_edge_contact = false
       is_overhang = false
-      col_shape = shape.respond_to?(:collider) ? shape.collider : shape
-      col_static = static_shape.respond_to?(:collider) ? static_shape.collider : static_shape
+      col_shape = shape
+      col_static = static_shape
 
       # 1. 静的物体 (足場) のローカル座標系によるオーバーハング (はみ出し) 判定
       b_hw = 0.0
@@ -372,7 +359,7 @@ module Zenoo
           cx = hit.contact_x
           cy = hit.contact_y
         end
-      elsif col_shape && col_shape.respond_to?(:support)
+      elsif col_shape
         sp = col_shape.support(-nx, -ny)
         cx = sp[0]
         cy = sp[1]
@@ -502,8 +489,8 @@ module Zenoo
     # 2つの動的オブジェクト間の衝突応答を計算し、双方の新値を持つ `PairResponse` を返す
     #
     # - `hit` (`Zenoo::Collision::Hit`): 衝突判定結果
-    # - `a` (`PhysicsSprite`, `Object`): 物体 A
-    # - `b` (`PhysicsSprite`, `Object`): 物体 B
+    # - `a` (`PhysicsSprite`, `Sprite`, `Zenoo::Collision::Shape`): 物体 A（静的扱いの独自オブジェクトは `x`, `y`, `collider` が必要）
+    # - `b` (`PhysicsSprite`, `Sprite`, `Zenoo::Collision::Shape`): 物体 B（静的扱いの独自オブジェクトは `x`, `y`, `collider` が必要）
     # - `restitution` (`Float`, `nil`): 反発係数（`0.0`〜`1.0`、省略時は A/B の最大値）
     # - `friction` (`Float`, `nil`): 摩擦係数（`0.0`〜`1.0`、省略時は A/B の幾何平均）
     # - `bounce_threshold` (`Float`): 微小衝突時の反発カット閾値
@@ -511,28 +498,28 @@ module Zenoo
     def self.resolve(hit, a, b, restitution: nil, friction: nil, bounce_threshold: 0.5)
       return nil unless hit && a && b
 
-      dyn_a = a.respond_to?(:vx) && a.respond_to?(:vy)
-      dyn_b = b.respond_to?(:vx) && b.respond_to?(:vy)
+      dyn_a = a.is_a?(PhysicsSprite)
+      dyn_b = b.is_a?(PhysicsSprite)
 
       xa = a.x.to_f
       ya = a.y.to_f
       vax = dyn_a ? a.vx.to_f : 0.0
       vay = dyn_a ? a.vy.to_f : 0.0
-      wa = (dyn_a && a.respond_to?(:omega)) ? a.omega.to_f : 0.0
-      shape_a = a.respond_to?(:collider) ? a.collider : a
+      wa = dyn_a ? a.omega.to_f : 0.0
+      shape_a = a.collider
 
       xb = b.x.to_f
       yb = b.y.to_f
       vbx = dyn_b ? b.vx.to_f : 0.0
       vby = dyn_b ? b.vy.to_f : 0.0
-      wb = (dyn_b && b.respond_to?(:omega)) ? b.omega.to_f : 0.0
-      shape_b = b.respond_to?(:collider) ? b.collider : b
+      wb = dyn_b ? b.omega.to_f : 0.0
+      shape_b = b.collider
 
       if restitution
         restitution = restitution.to_f
       else
-        has_ra = a.respond_to?(:restitution)
-        has_rb = b.respond_to?(:restitution)
+        has_ra = a.is_a?(PhysicsSprite)
+        has_rb = b.is_a?(PhysicsSprite)
         if has_ra && has_rb
           restitution = [a.restitution.to_f, b.restitution.to_f].max
         elsif has_ra
@@ -547,8 +534,8 @@ module Zenoo
       if friction
         friction = friction.to_f
       else
-        has_fa = a.respond_to?(:friction)
-        has_fb = b.respond_to?(:friction)
+        has_fa = a.is_a?(PhysicsSprite)
+        has_fb = b.is_a?(PhysicsSprite)
         if has_fa && has_fb
           f_prod = a.friction.to_f * b.friction.to_f
           friction = f_prod > 0.0 ? Math.sqrt(f_prod) : 0.0
@@ -587,10 +574,10 @@ module Zenoo
       ty = nx
 
       # 接触点 P
-      col_a = shape_a.respond_to?(:collider) ? shape_a.collider : shape_a
-      col_b = shape_b.respond_to?(:collider) ? shape_b.collider : shape_b
+      col_a = shape_a
+      col_b = shape_b
 
-      if col_a && col_a.respond_to?(:support) && col_b && col_b.respond_to?(:support)
+      if col_a && col_b
         sp_a = col_a.support(-nx, -ny)
         sp_b = col_b.support(nx, ny)
         cx = (sp_a[0] + sp_b[0]) * 0.5
@@ -1315,7 +1302,7 @@ module Zenoo
     # 別の動的物体との2体衝突物理応答を計算し、双方に即時反映
     #
     # - `hit` (`Zenoo::Collision::Hit`): 衝突判定結果
-    # - `other_body` (`PhysicsSprite`, `Object`): 相手の動的物体
+    # - `other_body` (`PhysicsSprite`, `Sprite`, `Zenoo::Collision::Shape`): 相手の物体
     # - `kwargs` (`Hash`): `Zenoo::Physics.resolve` に渡すオプション（`restitution:`, `friction:` 等）
     # - 戻り値: `Zenoo::Physics::PairResponse` | `nil`
     def resolve_collision(hit, other_body, **kwargs)

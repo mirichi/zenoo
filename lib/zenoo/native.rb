@@ -95,6 +95,16 @@ module Zenoo
       nil
     end
 
+    # 内部用: GL コンテキスト破棄前にネイティブリソースを即時解放する（以後ファイナライザは何もしない）
+    # @api private
+    def __release_native
+      p = @box[0]
+      return unless p
+      @box[0] = nil
+      @ptr = nil
+      Native::C.zen_ffi_destroy_handle(p, Native::KIND_IMAGE)
+    end
+
     # 新しい `Image` を生成する（ファイルパス指定、幅・高さ指定、またはオプション付き生成）。
     #
     # - 戻り値: `Image`
@@ -1044,6 +1054,12 @@ module Zenoo
 
       def self.atlas_image
         @atlas_image
+      end
+
+      # 内部用: コンテキスト終了時に Ruby 側のフォントアトラス参照をクリアする
+      # @api private
+      def self.__clear_atlas_image
+        @atlas_image = nil
       end
 
       def self.atlas_generation

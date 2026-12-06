@@ -189,6 +189,13 @@ module Zenoo
       def is_aabb; false; end
       def is_uniform; false; end
       def vanished?; false; end
+      # 自身のコライダー図形 (`self`) を返します（キャッシュが古ければ更新）。
+      #
+      # - 戻り値: `Zenoo::Collision::Shape`
+      def collider
+        update_cache if dirty?
+        self
+      end
       def half_w; 0.0; end
       def half_h; 0.0; end
       def core_half_w; 0.0; end
@@ -522,6 +529,38 @@ module Zenoo
       # - `z:` (`Numeric`): 描画深度 Z
       def draw_debug(color: DEFAULT_DEBUG_COLOR, border_color: DEFAULT_DEBUG_BORDER_COLOR, border_width: 1.5, camera: true, z: 0.0)
         nil
+      end
+
+      # 対象と衝突しているか判定します。
+      # 独自オブジェクトを渡す場合は `vanished?` と `collider`（`Collision::Shape | nil`）を実装してください。
+      #
+      # - `other` (`Zenoo::Collision::Shape`, `Sprite`, `Tilemap`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
+      # - 戻り値: `Boolean`
+      def collide?(other)
+        return false if other.nil? || other.vanished?
+        if other.is_a?(Sprite)
+          other.collide_any_shape?(self)
+        elsif other.is_a?(Tilemap)
+          other.collide?(self)
+        else
+          col_b = other.collider
+          col_b ? Collision.check(self, col_b) : false
+        end
+      end
+
+      # 対象とのめり込み量・押し出しベクトル (`Hit`) を計算します（`self` を `other` から押し出す向き）。
+      # 独自オブジェクトを渡す場合は `vanished?` と `collider`（`Collision::Shape | nil`）を実装してください。
+      #
+      # - `other` (`Zenoo::Collision::Shape`, `Sprite`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
+      # - 戻り値: `Zenoo::Collision::Hit` | `nil`
+      def penetration(other)
+        return nil if other.nil? || other.vanished?
+        if other.is_a?(Sprite)
+          other.penetration_against_shape(self)
+        else
+          col_b = other.collider
+          col_b ? Collision.penetration(self, col_b) : nil
+        end
       end
 
       private
@@ -1455,12 +1494,13 @@ module Zenoo
     # ====================================================
     # 2つの形状またはコライダー付きオブジェクトの衝突を判定する
     #
-    # - `shape_a` (`Zenoo::Collision::Shape`, `Sprite`): 判定対象 A
-    # - `shape_b` (`Zenoo::Collision::Shape`, `Sprite`): 判定対象 B
+    # - `shape_a` (`Zenoo::Collision::Shape`, `Sprite`): 判定対象 A（独自オブジェクトは `collider` が必要）
+    # - `shape_b` (`Zenoo::Collision::Shape`, `Sprite`): 判定対象 B（独自オブジェクトは `collider` が必要）
     # - 戻り値: `Boolean`（接触していれば `true`）
     def self.check(shape_a, shape_b)
-      shape_a = shape_a.collider if shape_a.respond_to?(:collider)
-      shape_b = shape_b.collider if shape_b.respond_to?(:collider)
+      return false unless shape_a && shape_b
+      shape_a = shape_a.collider
+      shape_b = shape_b.collider
       return false unless shape_a && shape_b
 
       shape_a.update_cache if shape_a.dirty?
@@ -1727,7 +1767,7 @@ module Zenoo
 
     # Sweep and Prune 用ヘルパー: アイテムから Shape と AABB (min_x, max_x) を抽出
     def self.__extract_sap_entry(item, group_id = nil)
-      return nil if item.respond_to?(:vanished?) && item.vanished?
+      return nil if item.vanished?
 
       if item.is_a?(Sprite)
         bounds = [1.0e30, -1.0e30, false]
@@ -1737,10 +1777,9 @@ module Zenoo
         max_x = bounds[1]
         shape = item.collider
       else
-        shape = item.respond_to?(:collider) ? item.collider : item
+        shape = item.collider
         return nil unless shape
 
-        shape.update_cache if shape.dirty?
         r = shape.bounding_radius.to_f
         cx = shape.center_x.to_f
         min_x = cx - r
@@ -1755,30 +1794,15 @@ module Zenoo
     end
 
     def self.__vanished?(item)
-      item.respond_to?(:vanished?) && item.vanished?
+      item.vanished?
     end
 
-    def self.__check_pair(item_a, item_b, shape_a, shape_b)
-      if item_a.respond_to?(:collide?)
-        item_a.collide?(item_b)
-      elsif item_b.respond_to?(:collide?)
-        item_b.collide?(item_a)
-      else
-        shape_a && shape_b && check(shape_a, shape_b)
-      end
+    def self.__check_pair(item_a, item_b)
+      item_a.collide?(item_b)
     end
 
-    def self.__penetration_pair(item_a, item_b, shape_a, shape_b)
-      if item_a.is_a?(Sprite)
-        item_a.penetration(item_b)
-      elsif item_b.is_a?(Sprite)
-        hit = item_b.penetration(item_a)
-        hit ? hit.flipped : nil
-      elsif shape_a && shape_b
-        penetration(shape_a, shape_b)
-      else
-        nil
-      end
+    def self.__penetration_pair(item_a, item_b)
+      item_a.penetration(item_b)
     end
 
     def self.__collect_sap_entries(arr, with_max_w = false)
@@ -1810,25 +1834,20 @@ module Zenoo
       while i < len_a
         item_a = arr_a[i]
         if item_a && !__vanished?(item_a)
-          is_sp_a = item_a.is_a?(Sprite)
-          shape_a = is_sp_a ? item_a.collider : (item_a.respond_to?(:collider) ? item_a.collider : item_a)
-          if shape_a || is_sp_a
-            j = same_group ? (i + 1) : 0
-            while j < len_b
-              item_b = arr_b[j]
-              if item_b && !item_a.equal?(item_b) && !__vanished?(item_b)
-                shape_b = item_b.respond_to?(:collider) ? item_b.collider : item_b
-                if __check_pair(item_a, item_b, shape_a, shape_b)
-                  if block_given?
-                    yield(item_a, item_b)
-                    break if __vanished?(item_a)
-                  else
-                    hits << [item_a, item_b]
-                  end
+          j = same_group ? (i + 1) : 0
+          while j < len_b
+            item_b = arr_b[j]
+            if item_b && !item_a.equal?(item_b) && !__vanished?(item_b)
+              if __check_pair(item_a, item_b)
+                if block_given?
+                  yield(item_a, item_b)
+                  break if __vanished?(item_a)
+                else
+                  hits << [item_a, item_b]
                 end
               end
-              j += 1
             end
+            j += 1
           end
         end
         i += 1
@@ -1846,13 +1865,12 @@ module Zenoo
         item_a = e_a[2]
         if !__vanished?(item_a)
           max_a = e_a[1]
-          shape_a = e_a[3]
           j = i + 1
           while j < total
             e_b = entries[j]
             break if e_b[0] > max_a
             item_b = e_b[2]
-            if !item_a.equal?(item_b) && !__vanished?(item_b) && __check_pair(item_a, item_b, shape_a, e_b[3])
+            if !item_a.equal?(item_b) && !__vanished?(item_b) && __check_pair(item_a, item_b)
               if block_given?
                 yield(item_a, item_b)
                 break if __vanished?(item_a)
@@ -1882,7 +1900,6 @@ module Zenoo
         if !__vanished?(item_a)
           min_a = e_a[0]
           max_a = e_a[1]
-          shape_a = e_a[3]
           safe_cutoff = min_a - max_w_b
           while start_j < total_b
             e_b_start = entries_b[start_j]
@@ -1899,7 +1916,7 @@ module Zenoo
             break if e_b[0] > max_a
             if e_b[1] >= min_a
               item_b = e_b[2]
-              if !item_a.equal?(item_b) && !__vanished?(item_b) && __check_pair(item_a, item_b, shape_a, e_b[3])
+              if !item_a.equal?(item_b) && !__vanished?(item_b) && __check_pair(item_a, item_b)
                 if block_given?
                   yield(item_a, item_b)
                   break if __vanished?(item_a)
@@ -1919,8 +1936,8 @@ module Zenoo
     # 配列・オブジェクト同士の一括衝突判定 (DXRuby 互換: ブロック省略時は衝突ペア配列を返す)
     # Sweep and Prune (X軸ソート＆スイープ) による O(N log N) 高速ブロードフェーズ
     #
-    # - `group_a` (`Array<Object>`, `Object`): 対象グループ A（単体オブジェクトも可）
-    # - `group_b` (`Array<Object>`, `Object`, `nil`): 対象グループ B（省略時は `group_a` 内同士を重複なく判定）
+    # - `group_a` (`Array<Sprite, Collision::Shape>`, `Sprite`, `Collision::Shape`): 対象グループ A（単体も可。独自オブジェクトは `vanished?`, `collider`, `collide?` が必要）
+    # - `group_b` (`Array<Sprite, Collision::Shape>`, `Sprite`, `Collision::Shape`, `nil`): 対象グループ B（省略時は `group_a` 内同士を重複なく判定）
     # - ブロック引数 (`a, b`): 衝突したペアごとに呼ばれる（指定時は `nil` を返す）
     # - 戻り値: `Array<Array>` | `nil`（ブロック省略時は `[[a, b], ...]`）
     def self.check_all(group_a, group_b = nil, &block)
@@ -1948,14 +1965,15 @@ module Zenoo
     # ====================================================
     # 2つの形状間のめり込み量・法線・接触点（MTV）を計算する
     #
-    # - `shape_a` (`Zenoo::Collision::Shape`, `Sprite`): 判定対象 A
-    # - `shape_b` (`Zenoo::Collision::Shape`, `Sprite`): 判定対象 B
+    # - `shape_a` (`Zenoo::Collision::Shape`, `Sprite`): 判定対象 A（独自オブジェクトは `collider` が必要）
+    # - `shape_b` (`Zenoo::Collision::Shape`, `Sprite`): 判定対象 B（独自オブジェクトは `collider` が必要）
     # - 戻り値: `Zenoo::Collision::Hit` | `nil`（非接触時は `nil`）
     def self.penetration(shape_a, shape_b)
-      shape_a = shape_a.collider if shape_a.respond_to?(:collider)
-      shape_b = shape_b.collider if shape_b.respond_to?(:collider)
       return nil unless shape_a && shape_b
       return nil if shape_a.is_a?(Array) || shape_b.is_a?(Array)
+      shape_a = shape_a.collider
+      shape_b = shape_b.collider
+      return nil unless shape_a && shape_b
 
       shape_a.update_cache if shape_a.dirty?
       shape_b.update_cache if shape_b.dirty?
@@ -2029,29 +2047,21 @@ module Zenoo
       while i < len_a
         item_a = arr_a[i]
         if item_a && !__vanished?(item_a)
-          is_sp_a = item_a.is_a?(Sprite)
-          shape_a = is_sp_a ? item_a.collider : (item_a.respond_to?(:collider) ? item_a.collider : item_a)
-          if shape_a || is_sp_a
-            j = same_group ? (i + 1) : 0
-            while j < len_b
-              item_b = arr_b[j]
-              if item_b && !item_a.equal?(item_b) && !__vanished?(item_b)
-                is_sp_b = item_b.is_a?(Sprite)
-                shape_b = is_sp_b ? item_b.collider : (item_b.respond_to?(:collider) ? item_b.collider : item_b)
-                if shape_b || is_sp_b
-                  hit = __penetration_pair(item_a, item_b, shape_a, shape_b)
-                  if hit
-                    if block_given?
-                      yield(item_a, item_b, hit)
-                      break if __vanished?(item_a)
-                    else
-                      hits << [item_a, item_b, hit]
-                    end
-                  end
+          j = same_group ? (i + 1) : 0
+          while j < len_b
+            item_b = arr_b[j]
+            if item_b && !item_a.equal?(item_b) && !__vanished?(item_b)
+              hit = __penetration_pair(item_a, item_b)
+              if hit
+                if block_given?
+                  yield(item_a, item_b, hit)
+                  break if __vanished?(item_a)
+                else
+                  hits << [item_a, item_b, hit]
                 end
               end
-              j += 1
             end
+            j += 1
           end
         end
         i += 1
@@ -2069,14 +2079,13 @@ module Zenoo
         item_a = e_a[2]
         if !__vanished?(item_a)
           max_a = e_a[1]
-          shape_a = e_a[3]
           j = i + 1
           while j < total
             e_b = entries[j]
             break if e_b[0] > max_a
             item_b = e_b[2]
             if !item_a.equal?(item_b) && !__vanished?(item_b)
-              hit = __penetration_pair(item_a, item_b, shape_a, e_b[3])
+              hit = __penetration_pair(item_a, item_b)
               if hit
                 if block_given?
                   yield(item_a, item_b, hit)
@@ -2108,7 +2117,6 @@ module Zenoo
         if !__vanished?(item_a)
           min_a = e_a[0]
           max_a = e_a[1]
-          shape_a = e_a[3]
           safe_cutoff = min_a - max_w_b
           while start_j < total_b
             e_b_start = entries_b[start_j]
@@ -2126,7 +2134,7 @@ module Zenoo
             if e_b[1] >= min_a
               item_b = e_b[2]
               if !item_a.equal?(item_b) && !__vanished?(item_b)
-                hit = __penetration_pair(item_a, item_b, shape_a, e_b[3])
+                hit = __penetration_pair(item_a, item_b)
                 if hit
                   if block_given?
                     yield(item_a, item_b, hit)
@@ -2149,8 +2157,8 @@ module Zenoo
     # ブロック省略時は [[item_a, item_b, hit], ...] の配列を返す
     # Sweep and Prune (X軸ソート＆スイープ) による高速ブロードフェーズ
     #
-    # - `group_a` (`Array<Object>`, `Object`): 対象グループ A（単体オブジェクトも可）
-    # - `group_b` (`Array<Object>`, `Object`, `nil`): 対象グループ B（省略時は `group_a` 内同士を判定）
+    # - `group_a` (`Array<Sprite, Collision::Shape>`, `Sprite`, `Collision::Shape`): 対象グループ A（単体も可。独自オブジェクトは `vanished?`, `collider`, `penetration` が必要）
+    # - `group_b` (`Array<Sprite, Collision::Shape>`, `Sprite`, `Collision::Shape`, `nil`): 対象グループ B（省略時は `group_a` 内同士を判定）
     # - ブロック引数 (`a, b, hit`): 衝突したペアと `Hit` ごとに呼ばれる（指定時は `nil` を返す）
     # - 戻り値: `Array<Array>` | `nil`（ブロック省略時は `[[a, b, hit], ...]`）
     def self.penetration_all(group_a, group_b = nil, &block)
@@ -2831,6 +2839,7 @@ module Zenoo
         end
       end
 
+      # 対象要素 (`Sprite` または `Collision::Shape`) を空間ハッシュへ登録
       def build(group)
         items = group.is_a?(Array) ? group : [group]
         n = items.length
@@ -2846,23 +2855,13 @@ module Zenoo
           item = items[i]
           i += 1
           next unless item
-          next if item.respond_to?(:vanished?) && item.vanished?
+          next if item.vanished?
 
           # 高速座標・半径取得
-          if item.is_a?(Shape)
-            item.update_cache if item.dirty?
-            x = item.center_x
-            y = item.center_y
-            r = item.bounding_radius
-          elsif item.respond_to?(:hit_radius)
-            x = item.x.to_f
-            y = item.y.to_f
-            r = item.hit_radius.to_f
-          elsif item.is_a?(Sprite)
-            c = item.instance_variable_get(:@collider_shape)
-            ch = item.instance_variable_get(:@children)
+          if item.is_a?(Sprite)
+            c = item.collider
+            ch = item.children
             if c && (ch.nil? || ch.empty?)
-              c.update_cache if c.dirty?
               x = c.center_x
               y = c.center_y
               r = c.bounding_radius
@@ -2876,19 +2875,12 @@ module Zenoo
               hy = (sp_bounds[3] - sp_bounds[1]) * 0.5
               r = Math.hypot(hx, hy)
             end
-          elsif (c = item.instance_variable_get(:@collider_shape))
-            c.update_cache if c.dirty?
+          else
+            c = item.collider
+            next unless c
             x = c.center_x
             y = c.center_y
             r = c.bounding_radius
-          elsif item.respond_to?(:radius)
-            x = item.x.to_f
-            y = item.y.to_f
-            r = item.radius.to_f
-          else
-            x = item.x.to_f
-            y = item.y.to_f
-            r = 16.0
           end
 
           cx = (x * inv).floor + HALF_STRIDE
@@ -2904,9 +2896,8 @@ module Zenoo
           end
           arr.push(item)
 
-          # セル半幅を超える大型オブジェクトまたはボスは周囲セルにも登録し、重複排除対象にする
-          is_boss = item.respond_to?(:is_boss) && item.is_boss
-          if is_boss || r > half_cs
+          # セル半幅を超える大型オブジェクトは周囲セルにも登録し、重複排除対象にする
+          if r > half_cs
             multi_set[item] = true
             min_gx = ((x - r) * inv).floor + HALF_STRIDE
             max_gx = ((x + r) * inv).floor + HALF_STRIDE
@@ -2965,28 +2956,28 @@ module Zenoo
         while c_idx < codes_len
           code = @active_codes[c_idx]
           c_idx += 1
-          cell_enemies = @grid[code]
-          next unless cell_enemies
-          c_len = cell_enemies.length
+          cell_items = @grid[code]
+          next unless cell_items
+          c_len = cell_items.length
           next if c_len == 0
 
           # 1. 同一セル内のペア
           i = 0
           while i < c_len
-            e1 = cell_enemies[i]
+            e1 = cell_items[i]
             i += 1
-            if !(e1.respond_to?(:vanished?) && e1.vanished?)
+            if !e1.vanished?
               j = i
               while j < c_len
-                e2 = cell_enemies[j]
+                e2 = cell_items[j]
                 j += 1
                 next if e1.equal?(e2)
-                if !(e2.respond_to?(:vanished?) && e2.vanished?)
+                if !e2.vanished?
                   if has_multi && (multi_set.key?(e1) || multi_set.key?(e2))
                     next if __pair_seen?(e1, e2)
                   end
                   yield(e1, e2)
-                  break if e1.respond_to?(:vanished?) && e1.vanished?
+                  break if e1.vanished?
                 end
               end
             end
@@ -3003,20 +2994,20 @@ module Zenoo
             next if n_len == 0
             i = 0
             while i < c_len
-              e1 = cell_enemies[i]
+              e1 = cell_items[i]
               i += 1
-              if !(e1.respond_to?(:vanished?) && e1.vanished?)
+              if !e1.vanished?
                 j = 0
                 while j < n_len
                   e2 = neighbor[j]
                   j += 1
                   next if e1.equal?(e2)
-                  if !(e2.respond_to?(:vanished?) && e2.vanished?)
+                  if !e2.vanished?
                     if has_multi && (multi_set.key?(e1) || multi_set.key?(e2))
                       next if __pair_seen?(e1, e2)
                     end
                     yield(e1, e2)
-                    break if e1.respond_to?(:vanished?) && e1.vanished?
+                    break if e1.vanished?
                   end
                 end
               end
@@ -3052,9 +3043,7 @@ module Zenoo
       def each_collision
         hits = block_given? ? nil : []
         each_pair do |e1, e2|
-          s1 = e1.respond_to?(:collider) ? e1.collider : e1
-          s2 = e2.respond_to?(:collider) ? e2.collider : e2
-          if Collision.__check_pair(e1, e2, s1, s2)
+          if Collision.__check_pair(e1, e2)
             if block_given?
               yield(e1, e2)
             else
@@ -3069,9 +3058,7 @@ module Zenoo
       def each_penetration
         hits = block_given? ? nil : []
         each_pair do |e1, e2|
-          s1 = e1.respond_to?(:collider) ? e1.collider : e1
-          s2 = e2.respond_to?(:collider) ? e2.collider : e2
-          hit = Collision.__penetration_pair(e1, e2, s1, s2)
+          hit = Collision.__penetration_pair(e1, e2)
           if hit
             if block_given?
               yield(e1, e2, hit)
@@ -3089,7 +3076,7 @@ module Zenoo
     # 空間ハッシュによる近傍ペア列挙 (ブロードフェーズ)
     # ensure を使用せず、Clang 最適化を阻害しないシーケンシャル実行
     #
-    # - `group` (`Array<Object>`): 判定対象オブジェクトの配列
+    # - `group` (`Array<Sprite, Collision::Shape>`): 判定対象オブジェクトの配列（独自オブジェクトは `vanished?`, `collider` が必要）
     # - `cell_size` (`Float`): 空間ハッシュのグリッドセル幅（ピクセル）
     # - ブロック引数 (`a, b`): 近傍候補ペアごとに呼ばれる
     def self.each_pair_spatial(group, cell_size: 64.0, &block)
@@ -3103,7 +3090,7 @@ module Zenoo
 
     # 空間ハッシュによる一括衝突判定 (ナローフェーズ幾何チェック込み)
     #
-    # - `group` (`Array<Object>`): 判定対象オブジェクトの配列
+    # - `group` (`Array<Sprite, Collision::Shape>`): 判定対象オブジェクトの配列（独自オブジェクトは `vanished?`, `collider`, `collide?` が必要）
     # - `cell_size` (`Float`): 空間ハッシュのグリッドセル幅（ピクセル）
     # - ブロック引数 (`a, b`): 衝突ペアごとに呼ばれる（指定時は `nil` を返す）
     # - 戻り値: `Array<Array>` | `nil`（ブロック省略時は `[[a, b], ...]`）
@@ -3118,7 +3105,7 @@ module Zenoo
 
     # 空間ハッシュによる一括めり込み量 (MTV) 判定
     #
-    # - `group` (`Array<Object>`): 判定対象オブジェクトの配列
+    # - `group` (`Array<Sprite, Collision::Shape>`): 判定対象オブジェクトの配列（独自オブジェクトは `vanished?`, `collider`, `penetration` が必要）
     # - `cell_size` (`Float`): 空間ハッシュのグリッドセル幅（ピクセル）
     # - ブロック引数 (`a, b, hit`): 衝突ペアと `Hit` ごとに呼ばれる（指定時は `nil` を返す）
     # - 戻り値: `Array<Array>` | `nil`（ブロック省略時は `[[a, b, hit], ...]`）

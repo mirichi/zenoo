@@ -915,6 +915,11 @@ module Zenoo
     def max_tall_tile_rows; @max_tall_tile_rows; end   # マップ内の最大背高タイル行数
     def base_texture_image; @base_texture_image; end   # タイルセットの基準テクスチャ画像 (`Image`)
 
+    # 消滅済みかどうかを返します（タイルマップは常に `false`）。
+    #
+    # - 戻り値: `Boolean`
+    def vanished?; false; end
+
     # タイルマップを初期化
     #
     # - `tiles` (`Array<Image>`): タイル画像の配列（`Image.load_tiles` または `slice_tiles` で生成）
@@ -1339,7 +1344,7 @@ module Zenoo
     # スプライトの足元が乗っている床面の最高標高を取得
     # スプライトの現在高度以下の床面の中で最大の標高を返します (浮遊中・段差から外れた瞬間の落下開始判定)
     #
-    # - `sprite` (`Sprite`): 判定対象のスプライト
+    # - `sprite` (`Sprite`, `Collision::Shape`): 判定対象（独自オブジェクトは `collider` が必要）
     # - `altitude:` (`Float`): スプライトの現在の絶対高度（デフォルト: 0.0）
     # - `offset_y:` (`Float`): 見た目の描画段差オフセット（例: `-PLATEAU_HEIGHT` で足元と床描画範囲を一致させる、デフォルト: 0.0）
     # - `probe_rx:` (`Float`): 左右の接地判定半径（ピクセル、デフォルト: 6.0）
@@ -1348,8 +1353,8 @@ module Zenoo
     # - 戻り値: `Float` 支持されている床面の標高
     def support_height(sprite, altitude: 0.0, offset_y: 0.0, probe_rx: 6.0, probe_ry: 4.0, step_tolerance: 2.0)
       return 0.0 if sprite.nil?
-      col = sprite.respond_to?(:collider) ? sprite.collider : sprite
-      return height_at(sprite.x, sprite.y + offset_y) unless col && col.respond_to?(:center_x)
+      col = sprite.collider
+      return height_at(sprite.x, sprite.y + offset_y) unless col
 
       cx = col.center_x
       cy = col.center_y + offset_y
@@ -1376,15 +1381,14 @@ module Zenoo
 
     # Sprite または Collision::Shape がマップの障害物タイルと接触しているか判定
     #
-    # - `target` (`Sprite`, `Collision::Shape`, `nil`): 判定対象
+    # - `target` (`Sprite`, `Collision::Shape`, `nil`): 判定対象（独自オブジェクトは `collider` が必要）
     # - `altitude:` (`Float`, `nil`): 対象の絶対高度。指定時は自分の高度より高い段差タイルも壁として衝突
     # - `step_tolerance:` (`Float`): 乗り越え許容高度差（ピクセル、デフォルト: 2.0）
     # - 戻り値: `Boolean`
     def collide?(target, altitude: nil, step_tolerance: 2.0)
       return false unless target
       return collide_sprite?(target, altitude, step_tolerance) if target.is_a?(Sprite)
-      col_shape = target.respond_to?(:collider) ? target.collider : target
-      collide_shape?(col_shape, altitude, step_tolerance)
+      collide_shape?(target.collider, altitude, step_tolerance)
     end
 
     # --------------------------------------------------------------------------
@@ -1396,15 +1400,15 @@ module Zenoo
     # コライダー中心から最も近い壁タイルから順に MTV (最小移動ベクトル) を適用することで、
     # 斜め移動時でも壁面に沿ってスムーズに滑る挙動になります。
     #
-    # - `sprite` (`Sprite`): 押し出し対象のスプライト
+    # - `sprite` (`Sprite`, `Collision::Shape`): 押し出し対象（独自オブジェクトは `vanished?`, `collider` が必要）
     # - `target_root:` (`Boolean`): `true` の場合、ルートスプライトの位置を補正（デフォルト: `true`）
     # - `altitude:` (`Float`, `nil`): スプライトの絶対高度。指定時は自分の高度より高い段差タイルも壁として衝突
     # - `step_tolerance:` (`Float`): 乗り越え許容高度差（ピクセル、デフォルト: 2.0）
     # - 戻り値: `Boolean` 衝突を解消した場合 `true`
     def resolve_collision(sprite, target_root: true, altitude: nil, step_tolerance: 2.0)
-      return false if sprite.nil? || (sprite.respond_to?(:vanished?) && sprite.vanished?)
-      col_shape = sprite.respond_to?(:collider) ? sprite.collider : sprite
-      return false unless col_shape && col_shape.respond_to?(:center_x)
+      return false if sprite.nil? || sprite.vanished?
+      col_shape = sprite.collider
+      return false unless col_shape
 
       tw = @tile_width * @scale_x
       th = @tile_height * @scale_y
@@ -1577,7 +1581,7 @@ module Zenoo
     end
 
     def collide_shape?(col_shape, altitude, step_tolerance)
-      return false unless col_shape && col_shape.respond_to?(:center_x)
+      return false unless col_shape
 
       tw = @tile_width * @scale_x
       th = @tile_height * @scale_y
