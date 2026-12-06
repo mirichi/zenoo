@@ -215,6 +215,24 @@ module Zenoo
       begin_path
     end
 
+    # 描画スコープ例外後のフレーム境界リセット用（スタイル・行列・スタック・パスを初期状態へ復元）
+    def __reset_state
+      @fill_style = [255, 255, 255, 255]
+      @stroke_style = [255, 255, 255, 255]
+      @line_width = 1.0
+      @line_cap = :butt
+      @line_join = :miter
+      @miter_limit = 10.0
+      @global_alpha = 255
+      @z = 0.0
+      @blend = :alpha
+
+      @transform = Transform.new
+      @state_stack.clear
+      @subpaths = [SubPath.new]
+      @mesh_capture = nil
+    end
+
     # Canvas の描画内容を頂点カラー付き Zenoo::Mesh に変換するクラスメソッド
     # 例:
     #   mesh = Zenoo::Canvas.to_mesh(100, 100) do |c|

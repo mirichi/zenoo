@@ -402,6 +402,7 @@ module Zenoo
             Zenoo::Dev.game_block_active = false
           rescue ScriptError, StandardError => e
             Zenoo::Dev.game_block_active = false
+            Zenoo::Window.__reset_render_state
             if Zenoo::Dev.enabled
               Zenoo::Dev.handle_exception(e)
             else

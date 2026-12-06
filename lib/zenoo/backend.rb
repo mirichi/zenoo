@@ -380,6 +380,15 @@ module Zenoo
       false
     end
 
+    def self.reset_scopes
+      @clip_rects.clear
+      @target_stack.clear
+      @current_target = nil
+      Native::C.zen_batch_clear_clips
+      Native::C.zen_batch_set_current_target(nil)
+      nil
+    end
+
     def self.mark_screen_cleared
       Native::C.zen_batch_mark_screen_cleared
       true

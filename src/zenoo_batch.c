@@ -857,8 +857,8 @@ void zen_batch_reset_frame(void) {
     s_uniform_staging_active = 0;
     s_sprite_color_staged = 0;
     s_text_glyphs = 0;
-    s_clip_base = 0;
-    s_target_scope_depth = 0;
+    s_current_target = NULL;
+    zen_batch_clear_clips();
 }
 
 void zen_batch_mark_screen_cleared(void) {

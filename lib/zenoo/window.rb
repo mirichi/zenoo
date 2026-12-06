@@ -109,6 +109,27 @@ module Zenoo
         @offset_y = 0.0
         Native::Renderer.reset_scissor
       end
+
+      def __reset_render_state
+        if @camera_scope_depth > 0
+          @camera = @root_camera
+          @camera_scope_depth = 0
+        end
+        @camera_disabled_depth = 0
+        __sync_active_camera
+
+        @offset_x = 0.0
+        @offset_y = 0.0
+
+        if @canvas_scope_depth > 0
+          @canvas.__reset_state if @canvas
+          @canvas_scope_depth = 0
+        end
+
+        Backend.reset_scopes
+        Native::Image.reset_render_target
+        Native::Renderer.reset_scissor
+      end
       # Web (Wasm) 環境等でブラウザタブが非表示になった際に、ゲームループと音声を自動一時停止するかどうかを設定します（デフォルト: `true`）。
       #
       # - `val` (`Boolean`): `true` で自動ポーズ有効、`false` で無効
@@ -322,13 +343,11 @@ module Zenoo
     def self.__step_frame
       __update_fps
       Backend.reset_frame
-      Backend.current_target = nil
-      Native::Image.reset_render_target
+      __reset_render_state
       __update_step
       __draw_step
       @profiler_end_frame_hook.call if @profiler_end_frame_hook
-      Backend.current_target = nil
-      Native::Image.reset_render_target
+      __reset_render_state
     end
 
     # OSの実経過時間 (秒)
@@ -706,8 +725,11 @@ module Zenoo
     # @active_camera : 描画に実際に適用するカメラ (without_camera 中などは nil)
     # 描画時は @active_camera.view ([zoom, ox, oy]) を都度参照する
     @camera = nil
+    @root_camera = nil
     @active_camera = nil
     @camera_disabled_depth = 0
+    @camera_scope_depth = 0
+    @canvas_scope_depth = 0
 
     def self.__sync_active_camera
       @active_camera = @camera_disabled_depth.zero? ? @camera : nil
@@ -715,6 +737,8 @@ module Zenoo
 
     # @api private
     def self.__save_and_reset_camera_state
+      @root_camera = @camera if @camera_scope_depth == 0
+      @camera_scope_depth += 1
       state = [@camera, @camera_disabled_depth]
       @camera = nil
       @camera_disabled_depth = 0
@@ -724,6 +748,7 @@ module Zenoo
 
     # @api private
     def self.__restore_camera_state(state)
+      @camera_scope_depth -= 1 if @camera_scope_depth > 0
       @camera = state[0]
       @camera_disabled_depth = state[1]
       __sync_active_camera
@@ -739,6 +764,8 @@ module Zenoo
     CAMERA_ARG_OMITTED = Object.new.freeze
 
     def self.__push_camera_scope(cam)
+      @root_camera = @camera if @camera_scope_depth == 0
+      @camera_scope_depth += 1
       state = [@camera, @camera_disabled_depth]
       @camera = cam
       @camera_disabled_depth = 0
@@ -747,6 +774,7 @@ module Zenoo
     end
 
     def self.__pop_camera_scope(state)
+      @camera_scope_depth -= 1 if @camera_scope_depth > 0
       @camera = state[0]
       @camera_disabled_depth = state[1]
       __sync_active_camera
@@ -777,6 +805,7 @@ module Zenoo
     # - `cam` (`Camera`, `nil`): 設定するカメラオブジェクト
     def self.camera=(cam)
       @camera = cam
+      @root_camera = cam if @camera_scope_depth == 0
       __sync_active_camera
     end
 
@@ -2067,6 +2096,7 @@ module Zenoo
     end
 
     def self.__begin_draw_path(camera, z = 0.0, blend = :alpha)
+      @canvas_scope_depth += 1
       c = canvas
       c.save
       c.z = z.to_f
@@ -2086,6 +2116,7 @@ module Zenoo
 
     def self.__end_draw_path(c)
       c.restore
+      @canvas_scope_depth -= 1 if @canvas_scope_depth > 0
     end
 
     # ベクターパス描画 (HTML5 Canvas 2D API 互換のベクター図形描画)
