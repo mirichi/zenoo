@@ -64,5 +64,73 @@ module Zenoo
       win_h = Window.height.to_f
       [l, t, win_w - l - r, win_h - t - b]
     end
+
+    # Emscripten の `/save`（IDBFS）内容をブラウザの IndexedDB へ永続化同期します。
+    # セーブファイル書き込み後などに呼び出してください（非 Wasm 環境では何も行いません）。
+    #
+    # - 戻り値: `nil`
+    def self.sync_fs
+      Native::Browser.sync_fs
+    end
+
+    # ブラウザの `localStorage` から指定キーの文字列を取得します。
+    # キーが存在しない場合、または非 Wasm 環境では `nil` を返します。
+    #
+    # - `key` (`String`): 取得するキー名
+    # - 戻り値: `String | nil`
+    def self.storage_get(key)
+      k = key.to_s
+      return nil unless Native::Browser.storage_has?(k)
+      Native::Browser.storage_get(k)
+    end
+
+    # ブラウザの `localStorage` へキーと文字列値を保存します。
+    # 非 Wasm 環境や容量超過・無効化環境では `false` を返します。
+    #
+    # - `key` (`String`): 保存するキー名
+    # - `value` (`String`): 保存する文字列値
+    # - 戻り値: `Boolean`
+    def self.storage_set(key, value)
+      Native::Browser.storage_set(key.to_s, value.to_s)
+    end
+
+    # ブラウザの `localStorage` から指定キーを削除します。
+    # 非 Wasm 環境では何も行いません。
+    #
+    # - `key` (`String`): 削除するキー名
+    # - 戻り値: `nil`
+    def self.storage_remove(key)
+      Native::Browser.storage_remove(key.to_s)
+    end
+
+    # ブラウザの `localStorage` の内容をすべて削除します。
+    # 非 Wasm 環境では何も行いません。
+    #
+    # - 戻り値: `nil`
+    def self.storage_clear
+      Native::Browser.storage_clear
+    end
+
+    # バイト列／文字列データをブラウザ上でファイルダウンロードとして保存させます。
+    # 非 Wasm 環境では `false` を返します。
+    #
+    # - `data` (`String`): ダウンロードさせるバイト列または文字列
+    # - `filename:` (`String`): ブラウザへ提示する保存ファイル名
+    # - `mime:` (`String`, `nil`): MIME タイプ（省略時は `filename:` の拡張子から自動推定）
+    # - 戻り値: `Boolean`
+    def self.download(data, filename:, mime: nil)
+      Native::Browser.download_bytes(data.to_s, filename.to_s, mime)
+    end
+
+    # 仮想ファイルシステム上のファイルをブラウザ上でダウンロード保存させます。
+    # 非 Wasm 環境やファイル未存在時は `false` を返します。
+    #
+    # - `filepath` (`String`): 読み込むファイルパス
+    # - `filename:` (`String`, `nil`): ダウンロード時のファイル名（省略時は `filepath` のファイル名部分）
+    # - `mime:` (`String`, `nil`): MIME タイプ（省略時は拡張子から自動推定）
+    # - 戻り値: `Boolean`
+    def self.download_file(filepath, filename: nil, mime: nil)
+      Native::Browser.download_file(filepath.to_s, filename, mime)
+    end
   end
 end

@@ -457,6 +457,12 @@ static VALUE cruby_zen_is_key_repeat(VALUE self, VALUE arg0) {
     return INT2NUM(ret);
 }
 
+static VALUE cruby_zen_is_paste_push(VALUE self) {
+    (void)self;
+    int ret = zen_is_paste_push();
+    return INT2NUM(ret);
+}
+
 static VALUE cruby_zen_ffi_mouse_x(VALUE self) {
     (void)self;
     float ret = zen_ffi_mouse_x();
@@ -1536,6 +1542,67 @@ static VALUE cruby_zen_ffi_safe_area_bottom(VALUE self) {
     return DBL2NUM((double)(ret));
 }
 
+static VALUE cruby_zen_browser_sync_fs(VALUE self) {
+    (void)self;
+    zen_browser_sync_fs();
+    return Qnil;
+}
+
+static VALUE cruby_zen_browser_storage_has(VALUE self, VALUE arg0) {
+    (void)self;
+    VALUE s_arg0 = arg0; const char* c_arg0 = NIL_P(s_arg0) ? NULL : StringValueCStr(s_arg0);
+    int ret = zen_browser_storage_has(c_arg0);
+    return INT2NUM(ret);
+}
+
+static VALUE cruby_zen_browser_storage_get(VALUE self, VALUE arg0) {
+    (void)self;
+    VALUE s_arg0 = arg0; const char* c_arg0 = NIL_P(s_arg0) ? NULL : StringValueCStr(s_arg0);
+    const char* ret = zen_browser_storage_get(c_arg0);
+    return (ret) ? rb_utf8_str_new_cstr(ret) : Qnil;
+}
+
+static VALUE cruby_zen_browser_storage_set(VALUE self, VALUE arg0, VALUE arg1) {
+    (void)self;
+    VALUE s_arg0 = arg0; const char* c_arg0 = NIL_P(s_arg0) ? NULL : StringValueCStr(s_arg0);
+    VALUE s_arg1 = arg1; const char* c_arg1 = NIL_P(s_arg1) ? NULL : StringValueCStr(s_arg1);
+    int ret = zen_browser_storage_set(c_arg0, c_arg1);
+    return INT2NUM(ret);
+}
+
+static VALUE cruby_zen_browser_storage_remove(VALUE self, VALUE arg0) {
+    (void)self;
+    VALUE s_arg0 = arg0; const char* c_arg0 = NIL_P(s_arg0) ? NULL : StringValueCStr(s_arg0);
+    zen_browser_storage_remove(c_arg0);
+    return Qnil;
+}
+
+static VALUE cruby_zen_browser_storage_clear(VALUE self) {
+    (void)self;
+    zen_browser_storage_clear();
+    return Qnil;
+}
+
+static VALUE cruby_zen_browser_download_bytes(VALUE self, VALUE arg0, VALUE arg1, VALUE arg2, VALUE arg3) {
+    (void)self;
+    VALUE s_arg0 = arg0; const void* c_arg0 = NULL;
+    if (!NIL_P(s_arg0)) { StringValue(s_arg0); c_arg0 = (const void*)RSTRING_PTR(s_arg0); }
+    int c_arg1 = NUM2INT(arg1);
+    VALUE s_arg2 = arg2; const char* c_arg2 = NIL_P(s_arg2) ? NULL : StringValueCStr(s_arg2);
+    VALUE s_arg3 = arg3; const char* c_arg3 = NIL_P(s_arg3) ? NULL : StringValueCStr(s_arg3);
+    int ret = zen_browser_download_bytes(c_arg0, c_arg1, c_arg2, c_arg3);
+    return INT2NUM(ret);
+}
+
+static VALUE cruby_zen_browser_download_file(VALUE self, VALUE arg0, VALUE arg1, VALUE arg2) {
+    (void)self;
+    VALUE s_arg0 = arg0; const char* c_arg0 = NIL_P(s_arg0) ? NULL : StringValueCStr(s_arg0);
+    VALUE s_arg1 = arg1; const char* c_arg1 = NIL_P(s_arg1) ? NULL : StringValueCStr(s_arg1);
+    VALUE s_arg2 = arg2; const char* c_arg2 = NIL_P(s_arg2) ? NULL : StringValueCStr(s_arg2);
+    int ret = zen_browser_download_file(c_arg0, c_arg1, c_arg2);
+    return INT2NUM(ret);
+}
+
 static VALUE cruby_zen_batch_register_pipeline(VALUE self, VALUE arg0, VALUE arg1, VALUE arg2, VALUE arg3, VALUE arg4, VALUE arg5, VALUE arg6) {
     (void)self;
     int c_arg0 = NUM2INT(arg0);
@@ -2159,6 +2226,7 @@ void Init_zenoo(void) {
     rb_define_singleton_method(rb_mC, "zen_is_key_push", cruby_zen_is_key_push, 1);
     rb_define_singleton_method(rb_mC, "zen_is_key_release", cruby_zen_is_key_release, 1);
     rb_define_singleton_method(rb_mC, "zen_is_key_repeat", cruby_zen_is_key_repeat, 1);
+    rb_define_singleton_method(rb_mC, "zen_is_paste_push", cruby_zen_is_paste_push, 0);
     rb_define_singleton_method(rb_mC, "zen_ffi_mouse_x", cruby_zen_ffi_mouse_x, 0);
     rb_define_singleton_method(rb_mC, "zen_ffi_mouse_y", cruby_zen_ffi_mouse_y, 0);
     rb_define_singleton_method(rb_mC, "zen_is_mouse_pressed", cruby_zen_is_mouse_pressed, 1);
@@ -2299,6 +2367,14 @@ void Init_zenoo(void) {
     rb_define_singleton_method(rb_mC, "zen_ffi_safe_area_top", cruby_zen_ffi_safe_area_top, 0);
     rb_define_singleton_method(rb_mC, "zen_ffi_safe_area_right", cruby_zen_ffi_safe_area_right, 0);
     rb_define_singleton_method(rb_mC, "zen_ffi_safe_area_bottom", cruby_zen_ffi_safe_area_bottom, 0);
+    rb_define_singleton_method(rb_mC, "zen_browser_sync_fs", cruby_zen_browser_sync_fs, 0);
+    rb_define_singleton_method(rb_mC, "zen_browser_storage_has", cruby_zen_browser_storage_has, 1);
+    rb_define_singleton_method(rb_mC, "zen_browser_storage_get", cruby_zen_browser_storage_get, 1);
+    rb_define_singleton_method(rb_mC, "zen_browser_storage_set", cruby_zen_browser_storage_set, 2);
+    rb_define_singleton_method(rb_mC, "zen_browser_storage_remove", cruby_zen_browser_storage_remove, 1);
+    rb_define_singleton_method(rb_mC, "zen_browser_storage_clear", cruby_zen_browser_storage_clear, 0);
+    rb_define_singleton_method(rb_mC, "zen_browser_download_bytes", cruby_zen_browser_download_bytes, 4);
+    rb_define_singleton_method(rb_mC, "zen_browser_download_file", cruby_zen_browser_download_file, 3);
     rb_define_singleton_method(rb_mC, "zen_batch_register_pipeline", cruby_zen_batch_register_pipeline, 7);
     rb_define_singleton_method(rb_mC, "zen_batch_set_pipeline_default_shader", cruby_zen_batch_set_pipeline_default_shader, 2);
     rb_define_singleton_method(rb_mC, "zen_batch_reset_frame", cruby_zen_batch_reset_frame, 0);

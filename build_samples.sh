@@ -111,8 +111,11 @@ COMMON_SPINEL_LINK_FLAGS=(
     --link -sINITIAL_MEMORY=67108864
     --link -sWASM=1
     --link -sMINIFY_HTML=0
-    --link -sEXPORTED_FUNCTIONS=_main,_zen_push_char,_zen_push_touch
+    --link -sEXPORTED_FUNCTIONS=_main,_zen_push_char,_zen_push_touch,_zen_web_clipboard_begin,_zen_web_clipboard_push_char,_zen_web_clipboard_end,_zen_web_storage_begin,_zen_web_storage_push_char
+    --link -sEXPORTED_RUNTIME_METHODS=FS,IDBFS
+    --link -lidbfs.js
     --link -Wl,--wrap=sp_fin_run_exit
+    --link "--pre-js=${STAGE_DIR}/tools/templates/wasm_pre.js"
     --link "--preload-file=${STAGE_DIR}/assets@/assets"
 )
 

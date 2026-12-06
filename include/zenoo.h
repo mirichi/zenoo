@@ -243,6 +243,7 @@ int    zen_is_key_pressed(int key);      // 押されている状態 (持続)
 int    zen_is_key_push(int key);         // 押した瞬間 (トリガー)
 int    zen_is_key_release(int key);      // 離した瞬間 (リリース)
 int    zen_is_key_repeat(int key);       // 押した瞬間またはOSキーリピート時
+int    zen_is_paste_push(void);          // ペースト操作が実行された瞬間 (ネイティブ: Ctrl/Cmd+V、Wasm: pasteイベント)
 
 // テキスト入力 & IME
 int    zen_get_char_queue(uint32_t* buffer, int max_count);
@@ -562,6 +563,14 @@ double      zen_js_eval_num(const char* code);
 const char* zen_js_eval_str(const char* code);
 int         zen_js_is_page_visible(void);
 void        zen_js_get_safe_area(float* left, float* top, float* right, float* bottom);
+void        zen_browser_sync_fs(void);
+int         zen_browser_storage_has(const char* key);
+const char* zen_browser_storage_get(const char* key);
+int         zen_browser_storage_set(const char* key, const char* value);
+void        zen_browser_storage_remove(const char* key);
+void        zen_browser_storage_clear(void);
+int         zen_browser_download_bytes(const void* data, int size, const char* filename, const char* mime_type);
+int         zen_browser_download_file(const char* filepath, const char* filename, const char* mime_type);
 
 // ------------------------------------------
 // FFI シム API (Spinel / CRuby 共通)

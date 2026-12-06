@@ -51,6 +51,11 @@ static int           s_saved_win_x = 100, s_saved_win_y = 100;
 static int           s_saved_win_w = 960, s_saved_win_h = 540;
 static SDL_Cursor*   s_cursors[10] = { NULL };
 static char*         s_clipboard_buf = NULL;
+static size_t        s_clipboard_len = 0;
+static size_t        s_clipboard_cap = 0;
+static char*         s_storage_buf = NULL;
+static size_t        s_storage_len = 0;
+static size_t        s_storage_cap = 0;
 
 static int           s_window_visible = 0;
 static int           s_in_auto_resize = 0;
@@ -998,6 +1003,14 @@ void zen_shutdown(void) {
         free(s_clipboard_buf);
         s_clipboard_buf = NULL;
     }
+    s_clipboard_len = 0;
+    s_clipboard_cap = 0;
+    if (s_storage_buf) {
+        free(s_storage_buf);
+        s_storage_buf = NULL;
+    }
+    s_storage_len = 0;
+    s_storage_cap = 0;
     SDL_Quit();
     s_frame_open = 0;
     s_window_visible = 0;
@@ -1558,6 +1571,81 @@ void zen_window_set_cursor(int shape) {
     }
 }
 
+static void reset_utf8_buf(char** buf, size_t* len, size_t* cap) {
+    *len = 0;
+    if (!*buf || *cap == 0) {
+        char* p = (char*)malloc(256);
+        if (!p) return;
+        *buf = p;
+        *cap = 256;
+    }
+    (*buf)[0] = '\0';
+}
+
+static void append_utf8_cp(char** buf, size_t* len, size_t* cap, unsigned int cp) {
+    if (cp > 0x10FFFFu || (cp >= 0xD800u && cp <= 0xDFFFu)) return;
+    size_t need = (*len) + 5;
+    if (!*buf || need > *cap) {
+        size_t new_cap = (*cap > 0) ? *cap : 256;
+        while (new_cap < need) {
+            new_cap *= 2;
+        }
+        char* nb = (char*)realloc(*buf, new_cap);
+        if (!nb) return;
+        *buf = nb;
+        *cap = new_cap;
+    }
+    char* out = *buf;
+    size_t n = *len;
+    if (cp <= 0x7Fu) {
+        out[n++] = (char)cp;
+    } else if (cp <= 0x7FFu) {
+        out[n++] = (char)(0xC0u | (cp >> 6));
+        out[n++] = (char)(0x80u | (cp & 0x3Fu));
+    } else if (cp <= 0xFFFFu) {
+        out[n++] = (char)(0xE0u | (cp >> 12));
+        out[n++] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
+        out[n++] = (char)(0x80u | (cp & 0x3Fu));
+    } else {
+        out[n++] = (char)(0xF0u | (cp >> 18));
+        out[n++] = (char)(0x80u | ((cp >> 12) & 0x3Fu));
+        out[n++] = (char)(0x80u | ((cp >> 6) & 0x3Fu));
+        out[n++] = (char)(0x80u | (cp & 0x3Fu));
+    }
+    out[n] = '\0';
+    *len = n;
+}
+
+#ifdef __EMSCRIPTEN__
+EMSCRIPTEN_KEEPALIVE
+void zen_web_clipboard_begin(int trigger_paste) {
+    (void)trigger_paste;
+    reset_utf8_buf(&s_clipboard_buf, &s_clipboard_len, &s_clipboard_cap);
+}
+
+EMSCRIPTEN_KEEPALIVE
+void zen_web_clipboard_push_char(unsigned int cp) {
+    append_utf8_cp(&s_clipboard_buf, &s_clipboard_len, &s_clipboard_cap, cp);
+}
+
+EMSCRIPTEN_KEEPALIVE
+void zen_web_clipboard_end(int trigger_paste) {
+    if (trigger_paste) {
+        zen__input_notify_paste();
+    }
+}
+
+EMSCRIPTEN_KEEPALIVE
+void zen_web_storage_begin(void) {
+    reset_utf8_buf(&s_storage_buf, &s_storage_len, &s_storage_cap);
+}
+
+EMSCRIPTEN_KEEPALIVE
+void zen_web_storage_push_char(unsigned int cp) {
+    append_utf8_cp(&s_storage_buf, &s_storage_len, &s_storage_cap, cp);
+}
+#endif
+
 const char* zen_window_get_clipboard_string(void) {
 #ifdef __EMSCRIPTEN__
     return s_clipboard_buf ? s_clipboard_buf : "";
@@ -1570,6 +1658,8 @@ const char* zen_window_get_clipboard_string(void) {
         s_clipboard_buf = NULL;
     }
     s_clipboard_buf = strdup(text);
+    s_clipboard_len = s_clipboard_buf ? strlen(s_clipboard_buf) : 0;
+    s_clipboard_cap = s_clipboard_buf ? (s_clipboard_len + 1) : 0;
     SDL_free(text);
     return s_clipboard_buf ? s_clipboard_buf : "";
 #endif
@@ -1583,6 +1673,8 @@ void zen_window_set_clipboard_string(const char* text) {
         s_clipboard_buf = NULL;
     }
     s_clipboard_buf = strdup(text);
+    s_clipboard_len = s_clipboard_buf ? strlen(s_clipboard_buf) : 0;
+    s_clipboard_cap = s_clipboard_buf ? (s_clipboard_len + 1) : 0;
 
     EM_ASM({
         var str = UTF8ToString($0);
@@ -1720,6 +1812,173 @@ void zen_js_get_safe_area(float* left, float* top, float* right, float* bottom) 
     *right  = (float)r;
     *bottom = (float)b;
 }
+
+static int ascii_eq_nocase(const char* a, const char* b) {
+    if (!a || !b) return 0;
+    while (*a && *b) {
+        char ca = *a;
+        char cb = *b;
+        if (ca >= 'A' && ca <= 'Z') ca = (char)(ca - 'A' + 'a');
+        if (cb >= 'A' && cb <= 'Z') cb = (char)(cb - 'A' + 'a');
+        if (ca != cb) return 0;
+        a++;
+        b++;
+    }
+    return (*a == '\0' && *b == '\0');
+}
+
+static const char* guess_download_mime(const char* filename) {
+    const char* dot = filename ? strrchr(filename, '.') : NULL;
+    if (!dot) return "application/octet-stream";
+    if (ascii_eq_nocase(dot, ".png")) return "image/png";
+    if (ascii_eq_nocase(dot, ".jpg") || ascii_eq_nocase(dot, ".jpeg")) return "image/jpeg";
+    if (ascii_eq_nocase(dot, ".bmp")) return "image/bmp";
+    if (ascii_eq_nocase(dot, ".tga")) return "image/x-tga";
+    if (ascii_eq_nocase(dot, ".json")) return "application/json";
+    if (ascii_eq_nocase(dot, ".txt") || ascii_eq_nocase(dot, ".rb")) return "text/plain;charset=utf-8";
+    if (ascii_eq_nocase(dot, ".csv")) return "text/csv;charset=utf-8";
+    if (ascii_eq_nocase(dot, ".wav")) return "audio/wav";
+    return "application/octet-stream";
+}
+
+void zen_browser_sync_fs(void) {
+    EM_ASM({
+        if (typeof window !== "undefined" && typeof window.__zen_sync_fs === "function") {
+            window.__zen_sync_fs();
+        }
+    });
+}
+
+int zen_browser_storage_has(const char* key) {
+    if (!key) return 0;
+    return EM_ASM_INT({
+        try {
+            return window.localStorage.getItem(UTF8ToString($0)) !== null ? 1 : 0;
+        } catch (e) {
+            return 0;
+        }
+    }, key);
+}
+
+const char* zen_browser_storage_get(const char* key) {
+    if (!key) return "";
+    int found = EM_ASM_INT({
+        try {
+            var val = window.localStorage.getItem(UTF8ToString($0));
+            if (val === null) return 0;
+            if (typeof _zen_web_storage_begin === "function" && typeof _zen_web_storage_push_char === "function") {
+                _zen_web_storage_begin();
+                for (var i = 0; i < val.length; i++) {
+                    var code = val.charCodeAt(i);
+                    if (code >= 0xD800 && code <= 0xDBFF && i + 1 < val.length) {
+                        var high = code;
+                        var low = val.charCodeAt(++i);
+                        code = 0x10000 + ((high - 0xD800) << 10) + (low - 0xDC00);
+                    }
+                    _zen_web_storage_push_char(code);
+                }
+            }
+            return 1;
+        } catch (e) {
+            return 0;
+        }
+    }, key);
+    return (found && s_storage_buf) ? s_storage_buf : "";
+}
+
+int zen_browser_storage_set(const char* key, const char* value) {
+    if (!key || !value) return 0;
+    return EM_ASM_INT({
+        try {
+            window.localStorage.setItem(UTF8ToString($0), UTF8ToString($1));
+            return 1;
+        } catch (e) {
+            return 0;
+        }
+    }, key, value);
+}
+
+void zen_browser_storage_remove(const char* key) {
+    if (!key) return;
+    EM_ASM({
+        try {
+            window.localStorage.removeItem(UTF8ToString($0));
+        } catch (e) {}
+    }, key);
+}
+
+void zen_browser_storage_clear(void) {
+    EM_ASM({
+        try {
+            window.localStorage.clear();
+        } catch (e) {}
+    });
+}
+
+int zen_browser_download_bytes(const void* data, int size, const char* filename, const char* mime_type) {
+    if (!data || size < 0 || !filename || !filename[0]) return 0;
+    const char* eff_mime = (mime_type && mime_type[0]) ? mime_type : guess_download_mime(filename);
+    return EM_ASM_INT({
+        try {
+            var bytes = HEAPU8.slice($0, $0 + $1);
+            var fname = UTF8ToString($2);
+            var mime = UTF8ToString($3);
+            var blob = new Blob([bytes], { type: mime || "application/octet-stream" });
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement("a");
+            a.href = url;
+            a.download = fname;
+            a.style.display = "none";
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+            return 1;
+        } catch (e) {
+            console.warn("[Zenoo] File download failed:", e);
+            return 0;
+        }
+    }, data, size, filename, eff_mime);
+}
+
+int zen_browser_download_file(const char* filepath, const char* filename, const char* mime_type) {
+    if (!filepath || !filepath[0]) return 0;
+    FILE* fp = fopen(filepath, "rb");
+    if (!fp) return 0;
+    if (fseek(fp, 0, SEEK_END) != 0) {
+        fclose(fp);
+        return 0;
+    }
+    long fsize = ftell(fp);
+    if (fsize < 0 || fseek(fp, 0, SEEK_SET) != 0) {
+        fclose(fp);
+        return 0;
+    }
+
+    const char* eff_name = filename;
+    if (!eff_name || !eff_name[0]) {
+        const char* s1 = strrchr(filepath, '/');
+        const char* s2 = strrchr(filepath, '\\');
+        const char* base = (s1 && s2) ? ((s1 > s2) ? s1 + 1 : s2 + 1) : (s1 ? s1 + 1 : (s2 ? s2 + 1 : filepath));
+        eff_name = (base && base[0]) ? base : "download.bin";
+    }
+
+    size_t alloc_sz = (fsize > 0) ? (size_t)fsize : 1;
+    void* buf = malloc(alloc_sz);
+    if (!buf) {
+        fclose(fp);
+        return 0;
+    }
+    size_t read_sz = (fsize > 0) ? fread(buf, 1, (size_t)fsize, fp) : 0;
+    fclose(fp);
+    if (fsize > 0 && read_sz != (size_t)fsize) {
+        free(buf);
+        return 0;
+    }
+    int ok = zen_browser_download_bytes(buf, (int)fsize, eff_name, mime_type);
+    free(buf);
+    return ok;
+}
 #else
 void zen_js_eval(const char* code) {
     (void)code;
@@ -1744,5 +2003,46 @@ void zen_js_get_safe_area(float* left, float* top, float* right, float* bottom) 
     if (top) *top = 0.0f;
     if (right) *right = 0.0f;
     if (bottom) *bottom = 0.0f;
+}
+
+void zen_browser_sync_fs(void) {
+}
+
+int zen_browser_storage_has(const char* key) {
+    (void)key;
+    return 0;
+}
+
+const char* zen_browser_storage_get(const char* key) {
+    (void)key;
+    return "";
+}
+
+int zen_browser_storage_set(const char* key, const char* value) {
+    (void)key;
+    (void)value;
+    return 0;
+}
+
+void zen_browser_storage_remove(const char* key) {
+    (void)key;
+}
+
+void zen_browser_storage_clear(void) {
+}
+
+int zen_browser_download_bytes(const void* data, int size, const char* filename, const char* mime_type) {
+    (void)data;
+    (void)size;
+    (void)filename;
+    (void)mime_type;
+    return 0;
+}
+
+int zen_browser_download_file(const char* filepath, const char* filename, const char* mime_type) {
+    (void)filepath;
+    (void)filename;
+    (void)mime_type;
+    return 0;
 }
 #endif

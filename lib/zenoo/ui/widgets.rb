@@ -1269,7 +1269,7 @@ module Zenoo
         end
 
         unless ime_busy
-          if ctrl_down && Input.key_push?(:v)
+          if Input.pasted? || (ctrl_down && Input.key_push?(:v))
             clip = Input.clipboard
             if clip && !clip.empty?
               clip = clip.gsub(/[\r\n\t]+/, " ")

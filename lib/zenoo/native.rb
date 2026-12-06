@@ -410,7 +410,12 @@ module Zenoo
     # - `filepath` (`String`): 保存先ファイルパス
     # - 戻り値: `Boolean`
     def save(filepath)
-      Native::C.zen_image_save(@ptr, filepath.to_s) != 0
+      path = filepath.to_s
+      ok = Native::C.zen_image_save(@ptr, path) != 0
+      if ok && Native::Window.wasm? && !path.start_with?("/save/")
+        Native::Browser.download_file(path, nil, nil)
+      end
+      ok
     end
   end
 
@@ -830,6 +835,10 @@ module Zenoo
 
       def self.key_repeat?(key)
         C.zen_is_key_repeat(key.to_i) != 0
+      end
+
+      def self.pasted?
+        C.zen_is_paste_push != 0
       end
 
       def self.mouse_pos
@@ -1414,6 +1423,42 @@ module Zenoo
 
       def self.raw_safe_area_bottom
         C.zen_ffi_safe_area_bottom
+      end
+
+      def self.sync_fs
+        C.zen_browser_sync_fs
+        nil
+      end
+
+      def self.storage_has?(key)
+        C.zen_browser_storage_has(key.to_s) != 0
+      end
+
+      def self.storage_get(key)
+        C.zen_browser_storage_get(key.to_s) || ""
+      end
+
+      def self.storage_set(key, value)
+        C.zen_browser_storage_set(key.to_s, value.to_s) != 0
+      end
+
+      def self.storage_remove(key)
+        C.zen_browser_storage_remove(key.to_s)
+        nil
+      end
+
+      def self.storage_clear
+        C.zen_browser_storage_clear
+        nil
+      end
+
+      def self.download_bytes(data, filename, mime = nil)
+        str = data.to_s
+        C.zen_browser_download_bytes(str, str.bytesize, filename.to_s, mime ? mime.to_s : nil) != 0
+      end
+
+      def self.download_file(filepath, filename = nil, mime = nil)
+        C.zen_browser_download_file(filepath.to_s, filename ? filename.to_s : nil, mime ? mime.to_s : nil) != 0
       end
     end
 

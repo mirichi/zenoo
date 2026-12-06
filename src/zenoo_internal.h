@@ -53,6 +53,7 @@ void         zen__input_init(SDL_Window* window);
 void         zen__input_handle_event(const SDL_Event* event);
 void         zen__input_poll(void);                  // ゲームパッド状態の取得 (begin_frame から)
 void         zen__input_end_frame(void);             // 押下/離上などワンショット入力のクリア (end_frame から)
+void         zen__input_notify_paste(void);          // Wasm 側 paste イベント受信通知
 void         zen__input_shutdown(void);
 SDL_Gamepad* zen__input_gamepad(int id);
 

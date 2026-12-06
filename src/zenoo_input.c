@@ -23,6 +23,7 @@ static char s_keys_repeat[512] = {0};  // 押した瞬間またはリピート
 static char s_mouse_pressed[8] = {0};  // 押されている状態 (持続)
 static char s_mouse_push[8] = {0};     // 押した瞬間 (トリガー)
 static char s_mouse_release[8] = {0};  // 離した瞬間 (リリース)
+static int  s_paste_pushed = 0;        // Wasm 側 paste イベント受信フラグ (1フレームのみ)
 
 #define ZEN_CHAR_QUEUE_MAX 64
 static uint32_t s_char_queue[ZEN_CHAR_QUEUE_MAX] = {0};
@@ -154,7 +155,7 @@ static void zen__setup_web_input_bridge(void) {
                         return true;
                     }
                 } else {
-                    if (key === "r" || key === "w" || key === "t" || key === "n" || key === "l") {
+                    if (key === "r" || key === "w" || key === "t" || key === "n" || key === "l" || key === "v") {
                         return true;
                     }
                 }
@@ -162,8 +163,13 @@ static void zen__setup_web_input_bridge(void) {
             if (hasMeta && e.altKey && (key === "i" || key === "j" || key === "c")) {
                 return true;
             }
-            if (hasMeta && !e.altKey && (key === "r" || key === "w" || key === "t" || key === "n" || key === "l")) {
-                return true;
+            if (hasMeta && !e.altKey) {
+                if (!e.shiftKey && key === "v") {
+                    return true;
+                }
+                if (key === "r" || key === "w" || key === "t" || key === "n" || key === "l") {
+                    return true;
+                }
             }
             return false;
         };
@@ -375,6 +381,49 @@ static void zen__setup_web_input_bridge(void) {
         window.addEventListener("touchmove", function(e) { handleTrackedTouch(e, 1); }, { passive: false });
         window.addEventListener("touchend", function(e) { handleTrackedTouch(e, 2); }, { passive: false });
         window.addEventListener("touchcancel", function(e) { handleTrackedTouch(e, 3); }, { passive: false });
+
+        /* 3. 外部クリップボード貼り付け連携 (paste イベント + 許可済み環境でのフォーカス同期) */
+        var sendClipboardToZenoo = function(text, triggerPaste) {
+            if (typeof _zen_web_clipboard_begin === "function" &&
+                typeof _zen_web_clipboard_push_char === "function" &&
+                typeof _zen_web_clipboard_end === "function") {
+                var str = text || "";
+                _zen_web_clipboard_begin(triggerPaste ? 1 : 0);
+                for (var i = 0; i < str.length; i++) {
+                    var code = str.charCodeAt(i);
+                    if (code >= 0xD800 && code <= 0xDBFF && i + 1 < str.length) {
+                        var high = code;
+                        var low = str.charCodeAt(++i);
+                        code = 0x10000 + ((high - 0xD800) << 10) + (low - 0xDC00);
+                    }
+                    _zen_web_clipboard_push_char(code);
+                }
+                _zen_web_clipboard_end(triggerPaste ? 1 : 0);
+            }
+        };
+
+        window.addEventListener("paste", function(e) {
+            if (e) e.preventDefault();
+            if (hiddenInput) hiddenInput.value = "";
+            var cd = (e && e.clipboardData) ? e.clipboardData : window.clipboardData;
+            var text = cd ? (cd.getData("text/plain") || "") : "";
+            sendClipboardToZenoo(text, 1);
+        }, true);
+
+        var syncClipboardIfGranted = function() {
+            if (!navigator.permissions || !navigator.permissions.query ||
+                !navigator.clipboard || !navigator.clipboard.readText) {
+                return;
+            }
+            navigator.permissions.query({ name: "clipboard-read" }).then(function(res) {
+                if (res && res.state === "granted") {
+                    navigator.clipboard.readText().then(function(text) {
+                        sendClipboardToZenoo(text, 0);
+                    }).catch(function() {});
+                }
+            }).catch(function() {});
+        };
+        window.addEventListener("focus", syncClipboardIfGranted);
     });
 }
 #endif
@@ -383,6 +432,7 @@ void zen__input_init(SDL_Window* window) {
     s_ime_area_active = -1;
     s_ime_area_x = 0;
     s_ime_area_y = 0;
+    s_paste_pushed = 0;
     if (window) {
         SDL_StartTextInput(window);
     }
@@ -639,6 +689,11 @@ void zen__input_end_frame(void) {
     s_char_queue_count = 0;
     s_char_queue_read_idx = 0;
     s_ime_activity_this_frame = (s_ime_text[0] != '\0') ? 1 : 0;
+    s_paste_pushed = 0;
+}
+
+void zen__input_notify_paste(void) {
+    s_paste_pushed = 1;
 }
 
 // ------------------------------------------
@@ -706,6 +761,18 @@ int zen_is_key_release(int key) {
 int zen_is_key_repeat(int key) {
     if (key >= 0 && key < 512) return s_keys_repeat[key];
     return 0;
+}
+
+int zen_is_paste_push(void) {
+#ifdef __EMSCRIPTEN__
+    return s_paste_pushed;
+#else
+    int mod = zen_is_key_pressed(ZEN_KEY_LEFT_CONTROL) ||
+              zen_is_key_pressed(ZEN_KEY_RIGHT_CONTROL) ||
+              zen_is_key_pressed(ZEN_KEY_LEFT_SUPER) ||
+              zen_is_key_pressed(ZEN_KEY_RIGHT_SUPER);
+    return (mod && zen_is_key_push(ZEN_KEY_V)) ? 1 : 0;
+#endif
 }
 
 int zen_is_gamepad_connected(int id) {

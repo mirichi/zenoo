@@ -663,6 +663,14 @@ module Zenoo
       Native::Input.clipboard = str.to_s
     end
 
+    # このフレームでペースト操作が行われたかどうかを返します。
+    # ネイティブ環境では `Ctrl+V` / `Cmd+V` 押下フレーム、Wasm 環境ではブラウザの `paste` イベント受信フレームで `true` になります。
+    #
+    # - 戻り値: `Boolean`
+    def self.pasted?
+      Native::Input.pasted?
+    end
+
     # ==========================================
     # ゲームパッド API
     # ==========================================

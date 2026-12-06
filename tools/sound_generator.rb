@@ -305,7 +305,24 @@ class RetroSynth
       (clamp(s, -1.0, 1.0) * 32767.0).round
     end.pack("s<*")
 
-    File.binwrite(filename, header + pcm_data)
+    wav_bytes = header + pcm_data
+    raw_name = filename.to_s
+    slash_idx = raw_name.rindex("/")
+    bslash_idx = raw_name.rindex("\\")
+    sep_idx = if slash_idx && bslash_idx
+                slash_idx > bslash_idx ? slash_idx : bslash_idx
+              else
+                slash_idx || bslash_idx
+              end
+    dl_name = sep_idx ? raw_name[(sep_idx + 1)..-1] : raw_name
+    dl_name = "sound.wav" if dl_name.nil? || dl_name.empty?
+
+    if Browser.download(wav_bytes, filename: dl_name, mime: "audio/wav")
+      return :downloaded
+    end
+
+    File.binwrite(filename, wav_bytes)
+    :saved
   end
 
   # Zenoo 用の Ruby 再生コードを生成 (デフォルト値は省略し、改行無し1行呼び出し)
@@ -487,8 +504,12 @@ if __FILE__ == $0
 
     w.button("Save WAV File", height: 30) do
       out_path = export_filename.to_s.empty? ? "sound.wav" : export_filename
-      synth.save_wav(out_path)
-      status_message = "Exported: #{File.expand_path(out_path)}"
+      res = synth.save_wav(out_path)
+      if res == :downloaded
+        status_message = "Downloaded: #{out_path}"
+      else
+        status_message = "Exported: #{File.expand_path(out_path)}"
+      end
       lbl_status.text = "Status: #{status_message}"
     end
 

@@ -80,6 +80,7 @@ module Zenoo
       ffi_func :zen_is_key_push, [:int], :int
       ffi_func :zen_is_key_release, [:int], :int
       ffi_func :zen_is_key_repeat, [:int], :int
+      ffi_func :zen_is_paste_push, [], :int
       ffi_func :zen_ffi_mouse_x, [], :float
       ffi_func :zen_ffi_mouse_y, [], :float
       ffi_func :zen_is_mouse_pressed, [:int], :int
@@ -266,6 +267,14 @@ module Zenoo
       ffi_func :zen_ffi_safe_area_top, [], :float
       ffi_func :zen_ffi_safe_area_right, [], :float
       ffi_func :zen_ffi_safe_area_bottom, [], :float
+      ffi_func :zen_browser_sync_fs, [], :void
+      ffi_func :zen_browser_storage_has, [:str], :int
+      ffi_func :zen_browser_storage_get, [:str], :str
+      ffi_func :zen_browser_storage_set, [:str, :str], :int
+      ffi_func :zen_browser_storage_remove, [:str], :void
+      ffi_func :zen_browser_storage_clear, [], :void
+      ffi_func :zen_browser_download_bytes, [:binstr, :int, :str, :str], :int
+      ffi_func :zen_browser_download_file, [:str, :str, :str], :int
 
       # ==========================================
       # Batch Backend & Snapshot

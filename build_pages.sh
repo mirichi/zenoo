@@ -254,7 +254,9 @@ COMMON_EMCC_BASE_FLAGS=(
     -s EXIT_RUNTIME=1
     -s WASM=1
     -s MINIFY_HTML=0
-    -s EXPORTED_FUNCTIONS="['_main','_zen_push_char','_zen_push_touch']"
+    -s EXPORTED_FUNCTIONS="['_main','_zen_push_char','_zen_push_touch','_zen_web_clipboard_begin','_zen_web_clipboard_push_char','_zen_web_clipboard_end','_zen_web_storage_begin','_zen_web_storage_push_char']"
+    -s EXPORTED_RUNTIME_METHODS="['FS','IDBFS']"
+    -lidbfs.js
 )
 
 COMMON_SPINEL_LINK_FLAGS=(
@@ -273,8 +275,11 @@ COMMON_SPINEL_LINK_FLAGS=(
     --link -sINITIAL_MEMORY=67108864
     --link -sWASM=1
     --link -sMINIFY_HTML=0
-    --link -sEXPORTED_FUNCTIONS=_main,_zen_push_char,_zen_push_touch
+    --link -sEXPORTED_FUNCTIONS=_main,_zen_push_char,_zen_push_touch,_zen_web_clipboard_begin,_zen_web_clipboard_push_char,_zen_web_clipboard_end,_zen_web_storage_begin,_zen_web_storage_push_char
+    --link -sEXPORTED_RUNTIME_METHODS=FS,IDBFS
+    --link -lidbfs.js
     --link -Wl,--wrap=sp_fin_run_exit
+    --link "--pre-js=${STAGE_DIR}/tools/templates/wasm_pre.js"
     --link "--preload-file=${STAGE_DIR}/assets@/assets"
 )
 
@@ -332,7 +337,7 @@ if [ "$TARGET" = "all" ]; then
         echo "=== Pre-building Emscripten system libraries ==="
         probe_dir="${WORK_ROOT}/syslib_probe"
         mkdir -p "${probe_dir}"
-        echo 'int main(void) { return 0; } void zen_push_char(void) {} void zen_push_touch(void) {}' > "${probe_dir}/probe.c"
+        echo 'int main(void) { return 0; } void zen_push_char(void) {} void zen_push_touch(void) {} void zen_web_clipboard_begin(void) {} void zen_web_clipboard_push_char(void) {} void zen_web_clipboard_end(void) {} void zen_web_storage_begin(void) {} void zen_web_storage_push_char(void) {}' > "${probe_dir}/probe.c"
         emcc "${COMMON_EMCC_BASE_FLAGS[@]}" "${probe_dir}/probe.c" -o "${probe_dir}/probe.js"
         rm -rf "${probe_dir}"
         touch "${CACHE_DIR}/.syslibs_ready"
