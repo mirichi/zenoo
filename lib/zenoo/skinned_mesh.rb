@@ -8,7 +8,7 @@ module Zenoo
   # 画像を格子状メッシュに自動分割し、ボーン (Bone / Sprite) 階層と
   # ウェイトマップ (Image) を用いて頂点シェーダーで高速にスキニング変形します。
   # ====================================================================
-  class SkinnedMesh
+  class SkinnedMesh < Sprite
     MAX_BONES = 8
 
     SKINNED_VERTEX_SHADER = <<~'GLSL'
@@ -121,27 +121,11 @@ module Zenoo
       sh.__release_native if sh
     end
 
-    def image; @image; end             # 描画するテクスチャ画像 (`Image`)
     def bones; @bones; end             # 影響を与えるボーン配列 (`Array<Bone, Sprite>`)
     def weight_map; @weight_map; end   # 重み付け用ウェイトマップ画像 (`Image | nil`)
     def div_x; @div_x; end             # メッシュの横分割数
     def div_y; @div_y; end             # メッシュの縦分割数
     def mesh; @mesh; end               # 内部の頂点メッシュ (`Zenoo::Mesh`)
-    def x; @x; end                     # バインド時の配置基準 X 座標
-    def y; @y; end                     # バインド時の配置基準 Y 座標
-    def anchor; @anchor; end           # 画像の配置アンカー (`:top_left`, `:center` 等)
-    def z; @z; end                     # 描画深度 Z
-    def z=(v); @z = v; end             # 描画深度 Z を設定します
-    def blend; @blend; end             # 描画ブレンドモード (`:alpha`, `:add` 等)
-    def blend=(v); @blend = v; end     # 描画ブレンドモードを設定します
-    def alpha; @alpha; end             # 不透明度 (`0..255`)
-    def alpha=(v); @alpha = v; end     # 不透明度 (`0..255`) を設定します
-    def color; @color; end             # 乗算カラー
-    def color=(v); @color = v; end     # 乗算カラーを設定します
-    def visible; @visible; end         # 描画の有効・無効 (`Boolean`)
-    def visible=(v); @visible = v; end # 描画の有効・無効を設定します
-    def camera; @camera; end           # カメラ変換の追従有無 (`Boolean`)
-    def camera=(v); @camera = v; end   # カメラ変換の追従有無を設定します
     def weight_mode; @weight_mode; end # ウェイト解釈モード (`:auto`, `:gradient`, `:rgba`, `:chain`)
 
     # スキニングメッシュを初期化する
@@ -156,10 +140,11 @@ module Zenoo
     # - `y:` (`Float`, `nil`): バインド時の配置基準 Y 座標
     # - `anchor:` (`Symbol`, `Array<Float>`): 画像の配置アンカー（`:top_left`, `:center` 等）
     # - `z:` (`Float`): 描画深度 Z
-    # - `blend:` (`Symbol`): ブレンドモード（`:alpha`, `:add` 等）
+    # - `blend:` (`Symbol`, `nil`): ブレンドモード（`:alpha`, `:add` 等。`nil` で親から継承、ルート時は `:alpha`）
     # - `alpha:` (`Integer`): 不透明度（`0 〜 255`）
-    # - `color:` (`Color`, `Symbol`, `Array<Integer>`): 乗算カラー
+    # - `color:` (`Color`, `Symbol`, `Array<Integer>`, `nil`): 乗算カラー（`nil` で無着色＝親カラー継承）
     # - `camera:` (`Boolean`): カメラ変換の追従有無
+    # - `parent:` (`Sprite`, `nil`): 親スプライト（視覚属性・描画連動を継承）
     def initialize(image,
                    bones: [],
                    weight_map: nil,
@@ -170,32 +155,31 @@ module Zenoo
                    y: nil,
                    anchor: :top_left,
                    z: 0.0,
-                   blend: :alpha,
+                   blend: nil,
                    alpha: 255,
-                   color: :white,
-                   camera: true)
-      @image = image
+                   color: nil,
+                   camera: true,
+                   parent: nil)
       @bones = Array(bones)
       @div_x = [div_x.to_i, 1].max
       @div_y = [div_y.to_i, 1].max
-      @anchor = anchor
-      @anchor_x, @anchor_y = Collision.parse_anchor(anchor)
 
       if x.nil? && y.nil? && !@bones.empty?
-        @x = @bones[0].world_pivot_x
-        @y = @bones[0].world_pivot_y
+        init_x = @bones[0].world_pivot_x
+        init_y = @bones[0].world_pivot_y
       else
-        @x = (x || 0.0).to_f
-        @y = (y || 0.0).to_f
+        init_x = (x || 0.0).to_f
+        init_y = (y || 0.0).to_f
       end
 
-      @z = z.to_f
-      @blend = blend || :alpha
-      @alpha = alpha
-      @color = color
-      @visible = true
-      @camera = camera.nil? ? true : camera
+      super(init_x, init_y, image, anchor: anchor, pivot: :top_left, z: z, blend: blend, camera: camera, parent: parent)
+      self.alpha = alpha if alpha != 255
+      self.color = color unless color.nil?
       @weight_mode = weight_mode
+      @_has_draw_ov = false
+      @_ov_z = nil
+      @_ov_blend = nil
+      @_ov_shader = nil
 
       @bind_poses = []
       @bone_m_data = Array.new(MAX_BONES * 4, 0.0)
@@ -209,28 +193,6 @@ module Zenoo
       else
         generate_auto_weight_map!
       end
-    end
-
-    # バインド基準 X 座標を設定する
-    #
-    # - `v` (`Float`): X 座標
-    def x=(v)
-      @x = v.to_f
-    end
-
-    # バインド基準 Y 座標を設定する
-    #
-    # - `v` (`Float`): Y 座標
-    def y=(v)
-      @y = v.to_f
-    end
-
-    # 画像の配置アンカーを設定する
-    #
-    # - `v` (`Symbol`, `Array<Float>`): アンカー指定（`:top_left`, `:center` 等）
-    def anchor=(v)
-      @anchor = v
-      @anchor_x, @anchor_y = Collision.parse_anchor(v)
     end
 
     # ウェイトモードを設定する
@@ -434,19 +396,47 @@ module Zenoo
       w_img
     end
 
+    # @api private
+    def __drawable?
+      !@image.nil? && !@mesh.nil?
+    end
+
     # スキニングメッシュを描画する
     #
-    # - `z:` (`Float`, `nil`): 描画深度 Z の一時上書き（省略時は `@z`）
+    # - `z:` (`Float`, `nil`): 描画深度 Z の一時上書き（省略時は親からの合成 Z）
     # - `blend:` (`Symbol`, `nil`): ブレンドモードの一時上書き
     # - `shader:` (`Shader`, `nil`): シェーダーの一時上書き
     def draw(z: nil, blend: nil, shader: nil)
-      return unless @visible && @image && @mesh
+      if !z.nil? || !blend.nil? || !shader.nil?
+        @_ov_z = z
+        @_ov_blend = blend
+        @_ov_shader = shader
+        @_has_draw_ov = true
+        super()
+        @_has_draw_ov = false
+      else
+        super()
+      end
+    end
+
+    # @api private
+    def __draw_self_with(eff_cr, eff_cg, eff_cb, eff_ca, eff_z, eff_cam, eff_blend_id, eff_shader, eff_uniforms)
+      if @_has_draw_ov
+        @_has_draw_ov = false
+        ov_z = @_ov_z
+        ov_blend = @_ov_blend
+        ov_shader = @_ov_shader
+      else
+        ov_z = nil
+        ov_blend = nil
+        ov_shader = nil
+      end
 
       update_bone_uniforms
 
-      eff_z = z ? z.to_f : @z
-      eff_blend = blend || @blend
-      eff_shader = shader || self.class.shader
+      final_z = ov_z ? ov_z.to_f : eff_z
+      final_blend_id = ov_blend ? Backend.normalize_blend_mode(ov_blend) : (eff_blend_id >= 0 ? eff_blend_id : BlendMode::ALPHA)
+      final_shader = ov_shader || @shader || self.class.shader
 
       img_w = @image.width.to_f
       img_h = @image.height.to_f
@@ -456,7 +446,7 @@ module Zenoo
       shift_y = cur_tl_y - @bind_tl_y
 
       # カメラ変換の取得
-      cam = @camera ? Window.active_camera : nil
+      cam = eff_cam ? Window.active_camera : nil
       if cam
         cz, cam_ox, cam_oy = cam.view
         view_vec = [cam_ox + Window.__offset_x + shift_x * cz, cam_oy + Window.__offset_y + shift_y * cz, cz, 0.0]
@@ -464,15 +454,11 @@ module Zenoo
         view_vec = [Window.__offset_x + shift_x, Window.__offset_y + shift_y, 1.0, 0.0]
       end
 
-      # 乗算カラーとアルファ
-      c_col = Backend.normalize_color(@color || :white)
-      af = (@alpha ? @alpha.to_f / 255.0 : 1.0).clamp(0.0, 1.0)
-      eff_blend_id = Backend.normalize_blend_mode(eff_blend)
-      tint_a = c_col[3].to_f * af
-      if eff_blend_id == BlendMode::PREMULTIPLIED || eff_blend_id == BlendMode::MULTIPLY
-        tint_vec = [c_col[0].to_f * tint_a, c_col[1].to_f * tint_a, c_col[2].to_f * tint_a, tint_a]
+      # 乗算カラーとアルファ (親 Sprite 伝搬済みの eff_cr/cg/cb/ca をそのまま適用)
+      if final_blend_id == BlendMode::PREMULTIPLIED || final_blend_id == BlendMode::MULTIPLY
+        tint_vec = [eff_cr * eff_ca, eff_cg * eff_ca, eff_cb * eff_ca, eff_ca]
       else
-        tint_vec = [c_col[0].to_f, c_col[1].to_f, c_col[2].to_f, tint_a]
+        tint_vec = [eff_cr, eff_cg, eff_cb, eff_ca]
       end
 
       w_uv = @weight_map ? @weight_map.uv : [0.0, 0.0, 1.0, 1.0]
@@ -490,7 +476,7 @@ module Zenoo
         u_tint: tint_vec
       }
 
-      @mesh.draw(z: eff_z, blend: eff_blend, shader: eff_shader, image: @image, uniforms: uniforms, camera: false)
+      @mesh.draw(z: final_z, blend: final_blend_id, shader: final_shader, image: @image, uniforms: uniforms, camera: false)
     end
 
     private
@@ -584,7 +570,7 @@ module Zenoo
         cols: @div_x,
         rows: @div_y,
         shader: self.class.shader,
-        blend: @blend
+        blend: @blend || :alpha
       )
     end
   end

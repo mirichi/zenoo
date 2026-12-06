@@ -27,8 +27,8 @@ SPAWN_LABELS     = ["Point (点)", "Circle (円内)", "Ring (円周)", "Box (矩
 
 # 放出範囲ギズモの描画ヘルパー
 def draw_emitter_gizmo(em)
-  ex = em.x
-  ey = em.y
+  ex = em.world_x
+  ey = em.world_y
   col_border = Color.new(100, 220, 255, 110)
   case em.spawn_shape
   when :circle
@@ -43,7 +43,7 @@ def draw_emitter_gizmo(em)
     h = em.spawn_height
     Window.draw_rect(ex - w * 0.5, ey - h * 0.5, w, h, color: nil, border_color: col_border, border_width: 1.5)
   when :line
-    rad = (em.angle - 90.0) * (Math::PI / 180.0)
+    rad = (em.world_angle - 90.0) * (Math::PI / 180.0)
     hw = em.spawn_width * 0.5
     dx = Math.cos(rad) * hw
     dy = Math.sin(rad) * hw

@@ -1350,12 +1350,17 @@ module Zenoo
       end
     end
 
+    # @api private
+    def __drawable?
+      !@image.nil?
+    end
+
     # 描画 (Window.draw へ委譲。子スプライトが存在する場合は親の視覚属性を伝搬しつつ再帰的に描画)
     def draw
       return if @vanished || !@visible
 
       if @parent.nil? && @children.nil?
-        draw_self if @image
+        draw_self if __drawable?
         return
       end
 
@@ -1422,7 +1427,7 @@ module Zenoo
       eff_shader = @shader ? @shader : p_shader
       eff_uniforms = @shader ? @uniforms : p_uniforms
 
-      __draw_self_with(eff_cr, eff_cg, eff_cb, eff_ca, eff_z, eff_cam, eff_blend_id, eff_shader, eff_uniforms) if @image
+      __draw_self_with(eff_cr, eff_cg, eff_cb, eff_ca, eff_z, eff_cam, eff_blend_id, eff_shader, eff_uniforms) if __drawable?
 
       if @children
         prev_depth = Sprite.__inh_depth
