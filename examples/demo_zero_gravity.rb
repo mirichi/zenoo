@@ -737,17 +737,8 @@ end
 
 if __FILE__ == $0
   demo = ZeroGravityDemo.new
-  test_frames = ENV['ZENOO_TEST_FRAMES'] ? ENV['ZENOO_TEST_FRAMES'].to_i : 0
-  frame_counter = 0
 
   Window.loop(1280, 720, "Zenoo Zero-Gravity Physics Playground") do
     demo.step_frame
-    if test_frames > 0
-      frame_counter += 1
-      if frame_counter >= test_frames
-        puts "Zero-gravity physics demo completed successfully! (#{frame_counter} frames)"
-        exit
-      end
-    end
   end
 end

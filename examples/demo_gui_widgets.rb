@@ -230,9 +230,6 @@ stage.window(
   end
 end
 
-test_max = ENV['ZENOO_TEST_FRAMES'] ? ENV['ZENOO_TEST_FRAMES'].to_i : 0
-frame = 0
-
 Window.loop(1280, 720, "Zenoo - Sprite-based Retained Mode UI Showcase", msaa: 4) do
   Window.clear([18, 22, 30])
 
@@ -273,7 +270,4 @@ Window.loop(1280, 720, "Zenoo - Sprite-based Retained Mode UI Showcase", msaa: 4
   end
 
   stage.draw
-
-  frame += 1
-  break if test_max > 0 && frame >= test_max
 end

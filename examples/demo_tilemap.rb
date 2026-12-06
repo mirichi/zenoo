@@ -95,14 +95,7 @@ selected_tile_id = 1
 palette_tile_ids = [0, 1, 2, 3]
 tile_names = ["Grass (0)", "Brick (1)", "Water ~Anim~ (2)", "Pavement (3)"]
 
-# 自動テスト用
-test_max = ENV['ZENOO_TEST_FRAMES'] ? ENV['ZENOO_TEST_FRAMES'].to_i : 0
-frame_count = 0
-
 Window.loop(960, 540, "Zenoo - Tilemap & Image.load_tiles Demo") do
-  frame_count += 1
-  break if test_max > 0 && frame_count >= test_max
-
   Window.draw_rect(0, 0, 960, 540, color: Color.new(24, 28, 36))
 
   # ----------------------------------------------------

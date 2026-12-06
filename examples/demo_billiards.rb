@@ -896,17 +896,8 @@ end
 # メインループ
 # ------------------------------------------------------------------------------
 playground = BilliardsPlayground.new
-test_frames = ENV['ZENOO_TEST_FRAMES'] ? ENV['ZENOO_TEST_FRAMES'].to_i : 0
-frame_counter = 0
 
 Window.loop(1280, 720, "Zenoo Billiards & 3D Rolling Shader Demo") do
   playground.step_frame
-  if test_frames > 0
-    frame_counter += 1
-    if frame_counter >= test_frames
-      puts "Billiards demo test completed successfully! (#{frame_counter} frames)"
-      exit
-    end
-  end
 end
 

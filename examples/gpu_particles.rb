@@ -265,19 +265,12 @@ Window.loop(WIDTH, HEIGHT, "Zenoo GPU Particle Storm", vsync: false) do
 
   # UI表示
   frame_counter += 1
-  @total_frames ||= 0
-  @total_frames += 1
 
   fps_timer += dt
   if fps_timer >= 0.5
     last_fps = (frame_counter / fps_timer).round(1)
     frame_counter = 0
     fps_timer = 0.0
-  end
-
-  if ENV["TEST_FRAMES"] && @total_frames >= ENV["TEST_FRAMES"].to_i
-    puts "TEST_FRAMES reached (#{ENV['TEST_FRAMES']} frames). Exiting cleanly."
-    break
   end
 
   Window.draw_text(20, 20, "Zenoo GPU Particles: #{current_count.to_s.reverse.gsub(/(\d{3})(?=\d)/, '\\1,').reverse}", size: 28, color: :white, z: 100.0)

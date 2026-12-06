@@ -629,9 +629,6 @@ if __FILE__ == $0
   sync_all_controls.call
   rebuild_snippet.call
 
-  test_max = ENV['ZENOO_TEST_FRAMES'] ? ENV['ZENOO_TEST_FRAMES'].to_i : 0
-  frame_count = 0
-
   # 初回再生
   current_sound = synth.generate_sound
   current_sound.play
@@ -682,10 +679,5 @@ if __FILE__ == $0
 
     stage.update
     stage.draw
-
-    frame_count += 1
-    break if test_max > 0 && frame_count >= test_max
   end
-
-  puts "Sound Generator test completed (#{frame_count} frames)."
 end

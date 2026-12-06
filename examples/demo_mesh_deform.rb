@@ -82,13 +82,10 @@ end
 star_mesh = Zenoo::Mesh.polygon(vortex_img, star_pts)
 
 t = 0.0
-frame_count = 0
-max_test_frames = ENV["TEST_FRAMES"]&.to_i
 
 Window.loop(1024, 640, "Zenoo 2D Mesh Deformation & 2-Stream Instancing Demo") do
   Window.clear([18, 22, 34])
   t += 1.0 / 60.0
-  frame_count += 1
 
   # ----------------------------------------------------
   # ① 旗メッシュの波変形 + 頂点アルファ減衰 (deform)
@@ -169,6 +166,4 @@ Window.loop(1024, 640, "Zenoo 2D Mesh Deformation & 2-Stream Instancing Demo") d
   Window.draw_text(45, 345, "③ Mesh.grid + set_ribbon (fade: true, taper: true 軌跡リボン)", size: 16, color: :yellow)
   Window.draw_text(460, 345, "④ Mesh.ring 渦巻き変形", size: 16, color: :yellow)
   Window.draw_text(740, 345, "⑤ Mesh.polygon 星型分割", size: 16, color: :yellow)
-
-  break if max_test_frames && frame_count >= max_test_frames
 end

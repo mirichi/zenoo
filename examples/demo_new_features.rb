@@ -60,13 +60,10 @@ title_presets = [
 ]
 title_idx = 0
 
-# テスト実行制御
-test_max = ENV['ZENOO_TEST_FRAMES'] ? ENV['ZENOO_TEST_FRAMES'].to_i : 0
 frame_count = 0
 
 Window.loop(1200, 700, title_presets[0]) do
   frame_count += 1
-  break if test_max > 0 && frame_count >= test_max
 
   t = frame_count / 60.0
 

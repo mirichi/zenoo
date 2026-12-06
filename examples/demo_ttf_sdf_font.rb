@@ -118,8 +118,6 @@ left_w = 780
 right_x = 830
 right_w = 420
 
-tf = ENV['ZENOO_AUTO_EXIT_FRAMES'] || ENV['ZENOO_TEST_FRAMES']
-test_max = tf ? tf.to_i : 0
 frame_count = 0
 Window.loop(WINDOW_W, WINDOW_H, "Zenoo - High Quality SDF Text & Font Rendering Demo") do
   fps = Window.fps
@@ -138,9 +136,4 @@ Window.loop(WINDOW_W, WINDOW_H, "Zenoo - High Quality SDF Text & Font Rendering 
   draw_atlas_card(right_x, right_w)
 
   exit if Input.key_pressed?(:escape) || Input.key_pressed?(:q)
-
-  if test_max > 0 && frame_count >= test_max
-    puts "Font demo test completed successfully! (#{frame_count} frames)"
-    exit
-  end
 end

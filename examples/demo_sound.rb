@@ -165,13 +165,7 @@ stage.panel(550, 80, width: 495, height: 615, title: "File Audio & Engine Contro
   end
 end
 
-test_max = ENV['ZENOO_TEST_FRAMES'] ? ENV['ZENOO_TEST_FRAMES'].to_i : 0
-frame_count = 0
-
 Window.loop(1080, 760, "Zenoo Audio & Sound Demo (miniaudio + Ogg Vorbis + SoundEffect)") do
-  frame_count += 1
-  break if test_max > 0 && frame_count >= test_max
-
   # キーボードショートカット (1..7)
   if Input.key_push?(:"1")
     sound_sine.play; current_status = "Playing Sine wave tone (440Hz)"

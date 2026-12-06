@@ -2296,7 +2296,6 @@ end
 Enemy.init_atlas
 game = Game.new
 test_max = ENV['ZENOO_TEST_FRAMES'] ? ENV['ZENOO_TEST_FRAMES'].to_i : 0
-frame_count = 0
 
 # 自動テスト時はタイトルを飛ばしてプレイ画面から開始 (ZENOO_TEST_TITLE 指定時はタイトルをテスト)
 if test_max > 0 && ENV['ZENOO_TEST_TITLE'] != '1'
@@ -2319,18 +2318,14 @@ Window.loop(1280, 720, "Zenoo Survival Shooting Game") do
   end
 
   game.draw_profiler_gui
+end
 
-  if test_max > 0
-    frame_count += 1
-    if frame_count >= test_max
-      puts "Game test completed successfully! (#{frame_count} frames, enemies=#{game.enemies.size})"
-      puts "=== Profiler Average Times (ms) over last 60 frames ==="
-      times = Zenoo::Profiler.average_times(60)
-      times.each do |cat, ms|
-        printf("  %-15s: %6.2f ms\n", cat, ms)
-      end
-      printf("  %-15s: %6.2f ms\n", "TOTAL", times.values.sum)
-      exit
-    end
+if test_max > 0
+  puts "Game test completed successfully! (#{test_max} frames, enemies=#{game.enemies.size})"
+  puts "=== Profiler Average Times (ms) over last 60 frames ==="
+  times = Zenoo::Profiler.average_times(60)
+  times.each do |cat, ms|
+    printf("  %-15s: %6.2f ms\n", cat, ms)
   end
+  printf("  %-15s: %6.2f ms\n", "TOTAL", times.values.sum)
 end

@@ -1178,8 +1178,6 @@ class DemoScene < Zenoo::Scene
     @screen.texture_filter = :nearest
 
     @show_ui = true
-    @frame_count = 0
-    @test_max = ENV['ZENOO_TEST_FRAMES'] ? ENV['ZENOO_TEST_FRAMES'].to_i : 0
 
     # バーチャルパッドの初期プリセット設定 (デフォルト: ワンハンド、タッチ時のみ自動稼働・描画)
     Zenoo::Input.virtual_pad = Zenoo::VirtualPad.one_hand
@@ -1190,9 +1188,6 @@ class DemoScene < Zenoo::Scene
   end
 
   def call
-    @frame_count += 1
-    exit(0) if @test_max > 0 && @frame_count >= @test_max
-
     @menu_cooldown -= 1 if @menu_cooldown > 0
     @show_ui = !@show_ui if Zenoo::Input.key_push?(:h)
 

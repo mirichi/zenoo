@@ -428,9 +428,6 @@ end
 
 sync_ui.call
 
-test_max = ENV['ZENOO_TEST_FRAMES'] ? ENV['ZENOO_TEST_FRAMES'].to_i : 0
-frame_count = 0
-
 Window.loop(WIDTH, HEIGHT, "Zenoo - 2D GPU Particle Designer & Editor") do
   if copy_feedback_frames > 0
     copy_feedback_frames -= 1
@@ -487,7 +484,4 @@ Window.loop(WIDTH, HEIGHT, "Zenoo - 2D GPU Particle Designer & Editor") do
   # 5. 右側 UI パネル
   stage.update
   stage.draw
-
-  frame_count += 1
-  break if test_max > 0 && frame_count >= test_max
 end

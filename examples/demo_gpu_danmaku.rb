@@ -766,19 +766,12 @@ Window.loop(WIDTH, HEIGHT, "Zenoo GPU Danmaku Storm", vsync: false) do
 
   # --- UI / テキスト表示 ---
   frame_count += 1
-  @total_frames ||= 0
-  @total_frames += 1
 
   fps_timer += dt
   if fps_timer >= 0.5
     last_fps = (frame_count / fps_timer).round(1)
     frame_count = 0
     fps_timer = 0.0
-  end
-
-  if ENV["TEST_FRAMES"] && @total_frames >= ENV["TEST_FRAMES"].to_i
-    puts "TEST_FRAMES reached (#{ENV['TEST_FRAMES']} frames). Exiting cleanly."
-    break
   end
 
   total_tested_bullets = groups.sum { |g| g.tested_bullet_positions.size }

@@ -166,13 +166,10 @@ end
 slime_sprite = Sprite.new(770, 490, slime_mesh, anchor: :center, pivot: :center)
 
 t = 0.0
-frame_count = 0
-max_test_frames = ENV["TEST_FRAMES"]&.to_i
 
 Window.loop(1024, 640, "Zenoo Canvas-to-Mesh Showcase") do
   Window.clear([14, 18, 30])
   t += 1.0 / 60.0
-  frame_count += 1
 
   # ----------------------------------------------------
   # ① 左半分: 120個のベクタークリスタル群 (1 Draw Call!)
@@ -236,6 +233,4 @@ Window.loop(1024, 640, "Zenoo Canvas-to-Mesh Showcase") do
 
   Window.draw_text(560, 365, "③ Mesh#deform on Vector Art", size: 18, color: :yellow)
   Window.draw_text(560, 389, "   Canvas で描いたグラデーション図形を直接ソフトボディ頂点変形", size: 14, color: [190, 220, 255])
-
-  break if max_test_frames && frame_count >= max_test_frames
 end

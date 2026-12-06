@@ -18,8 +18,6 @@ module Zenoo
       def current_error=(v); @current_error = v; end           # 捕捉中の例外オブジェクトを設定します
       def auto_reload; @auto_reload; end                       # ホットリロード機能の有効・無効 (`Boolean`)
       def auto_reload=(v); @auto_reload = v; end               # ホットリロード機能の有効・無効を設定します
-      def test_frames; @test_frames; end                       # 自動終了までのフレーム数 (`ZENOO_TEST_FRAMES` 指定時)
-      def test_frames=(v); @test_frames = v; end               # 自動終了までのフレーム数を設定します
       def watch_dirs; @watch_dirs; end                         # 監視対象ディレクトリの配列
       def watch_dirs=(v); @watch_dirs = v; end                 # 監視対象ディレクトリを設定します
       def game_block_active; @game_block_active; end           # ゲームループブロックがアクティブかどうか (`Boolean`)
@@ -30,8 +28,6 @@ module Zenoo
         @auto_reload = true
         @watch_interval_frames = 15 # 約0.25秒おきにチェック
         @frame_counter = 0
-        @test_frames = ENV["ZENOO_TEST_FRAMES"] ? ENV["ZENOO_TEST_FRAMES"].to_i : nil
-        @test_frames_counter = 0
         @file_mtimes = {}
         @current_error = nil
         @last_reported_error = nil

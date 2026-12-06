@@ -10,12 +10,10 @@ require 'zenoo/ui'
 # - local: true  => クリップ矩形の左上を (0, 0) とするローカル相対座標系 (UI ウィンドウ風)
 # ==============================================================================
 
-test_frames = ENV["ZENOO_TEST_FRAMES"] ? ENV["ZENOO_TEST_FRAMES"].to_i : 0
 frame_count = 0
 
 Window.loop(1280, 720, "Zenoo - Hardware Clipping Demo (Window.clip)") do
   frame_count += 1
-  break if test_frames > 0 && frame_count >= test_frames
 
   t = frame_count / 60.0
 
@@ -95,5 +93,3 @@ Window.loop(1280, 720, "Zenoo - Hardware Clipping Demo (Window.clip)") do
   Window.draw_rect(badge_x, 240, 150, 50, radius: 10.0, color: [240, 180, 40, 245], border_width: 2.0, border_color: :white, z: 10.0)
   Window.draw_text(badge_x + 12, 255, "Global Z: 10.0", size: 15, color: :black, z: 10.0)
 end
-
-puts "Clip demo executed successfully! (#{frame_count} frames)" if test_frames > 0

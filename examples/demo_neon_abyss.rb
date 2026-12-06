@@ -2558,6 +2558,4 @@ Window.loop(WIDTH, HEIGHT, "NEON ABYSS — Luminous Leviathan & 2D GI", vsync: f
     show_hud, show_bloom, show_light, show_water, show_distort,
     game_mode, score, combo, sound_bank
   )
-
-  break if test_max_frames > 0 && frame >= test_max_frames
 end

@@ -228,8 +228,6 @@ class DemoScene < Zenoo::Scene
   end
 
   def call
-    exit(0) if ENV['ZENOO_TEST_FRAMES'] && (@frame_count = (@frame_count || 0) + 1) >= ENV['ZENOO_TEST_FRAMES'].to_i
-
     @player.update
     @camera.update
 

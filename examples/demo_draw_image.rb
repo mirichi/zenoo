@@ -267,12 +267,7 @@ Window.loop(1280, 720, "Zenoo - Window.draw_image Showcase") do
   Window.draw(p5_x + 30, p5_y + 245, @orb_img, anchor: :top_left, color: :yellow, blend: :add, scale: orb_pulse * 0.6)
   Window.draw_text(p5_x + 85, p5_y + 256, "エフェクト演出: 加算ブレンドによる美しい発光オーラ・弾幕・ビーム", size: 13, color: [255, 230, 150, 255])
 
-  # キーボード終了 & 自動テスト判定
+  # キーボード終了
   exit if Input.key_pressed?(:escape) || Input.key_pressed?(:q)
-  test_frames = ENV["ZENOO_AUTO_EXIT_FRAMES"] || ENV["ZENOO_TEST_FRAMES"]
-  if test_frames
-    @test_frame_counter = (@test_frame_counter || 0) + 1
-    exit if @test_frame_counter >= test_frames.to_i
-  end
 end
 

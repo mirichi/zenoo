@@ -372,9 +372,6 @@ end
 gallery_timer = 0.0
 gallery_frame = 0
 
-test_max = ENV['ZENOO_TEST_FRAMES'] ? ENV['ZENOO_TEST_FRAMES'].to_i : 0
-frame_count = 0
-
 atlas, slots = build_texture_atlas
 
 Window.loop(1280, 720, "Zenoo Texture Atlas & sub_image Showcase") do
@@ -422,14 +419,5 @@ Window.loop(1280, 720, "Zenoo Texture Atlas & sub_image Showcase") do
   # スペースキーでリセット
   if Input.key_push?(:space)
     particles = Array.new(45) { FloatingSprite.new(rand(0..3)) }
-  end
-
-  # 自動テスト終了
-  if test_max > 0
-    frame_count += 1
-    if frame_count >= test_max
-      puts "Texture Atlas demo test completed successfully! (#{frame_count} frames)"
-      break
-    end
   end
 end

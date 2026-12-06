@@ -8,10 +8,6 @@ include Zenoo
 Input.define_action(:jump, keys: [:space, :w, :up], gamepad: :a)
 Input.define_action(:attack, keys: [:z, :j], mouse: :left, gamepad: :x)
 
-# テスト用変数
-test_max = ENV['ZENOO_TEST_FRAMES'] ? ENV['ZENOO_TEST_FRAMES'].to_i : 0
-frame_count = 0
-
 # 入力履歴・状態保持用
 text_input_log = ""
 wheel_acc_x = 0.0
@@ -24,9 +20,6 @@ player_y = 440.0
 player_speed = 3.0
 
 Window.loop(960, 540, "Zenoo - Input Module All-in-One Showcase") do
-  frame_count += 1
-  break if test_max > 0 && frame_count >= test_max
-
   # 背景描画
   Window.draw_rect(0, 0, 960, 540, color: Color.new(20, 24, 32))
 
