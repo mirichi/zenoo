@@ -138,6 +138,45 @@ static void zen__setup_web_input_bridge(void) {
         if (window.__zen_input_bridge_installed) return;
         window.__zen_input_bridge_installed = true;
 
+        /* 0. ブラウザ主要ショートカット (DevTools / リロード / タブ操作等) は SDL3 に奪わせずブラウザへ通す */
+        var isBrowserShortcut = function(e) {
+            var code = e.code || "";
+            var key = e.key ? e.key.toLowerCase() : "";
+            if (code === "F12" || code === "F5" || code === "F11" ||
+                key === "f12" || key === "f5" || key === "f11") {
+                return true;
+            }
+            var hasCtrl = !!e.ctrlKey;
+            var hasMeta = !!e.metaKey;
+            if (hasCtrl && !e.altKey) {
+                if (e.shiftKey) {
+                    if (key === "i" || key === "j" || key === "c" || key === "r" || key === "t" || key === "n") {
+                        return true;
+                    }
+                } else {
+                    if (key === "r" || key === "w" || key === "t" || key === "n" || key === "l") {
+                        return true;
+                    }
+                }
+            }
+            if (hasMeta && e.altKey && (key === "i" || key === "j" || key === "c")) {
+                return true;
+            }
+            if (hasMeta && !e.altKey && (key === "r" || key === "w" || key === "t" || key === "n" || key === "l")) {
+                return true;
+            }
+            return false;
+        };
+
+        var passthroughBrowserShortcut = function(e) {
+            if (isBrowserShortcut(e)) {
+                e.stopPropagation();
+            }
+        };
+        window.addEventListener("keydown", passthroughBrowserShortcut, true);
+        window.addEventListener("keyup", passthroughBrowserShortcut, true);
+        window.addEventListener("keypress", passthroughBrowserShortcut, true);
+
         var getCanvas = function() {
             return (typeof Module !== "undefined" && Module.canvas)
                 || document.getElementById("canvas")
