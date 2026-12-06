@@ -1923,7 +1923,12 @@ module Zenoo
         _visible, u0, v0, u1, v1, x0, y0, x1, y1, _adv, is_bitmap = glyph_data
         if is_bitmap == true || is_bitmap == 1
           @_cur_is_bmp = 1.0
-          gx = (pen_x * @_txt_vp_scale).round * @_txt_inv_vp_scale + x0.to_f
+          px = (f_size * @_txt_vp_scale).round
+          if px <= Font::BITMAP_OVERSAMPLE_MAX_PX
+            gx = (pen_x + x0).to_f
+          else
+            gx = (pen_x * @_txt_vp_scale).round * @_txt_inv_vp_scale + x0.to_f
+          end
           gy = pen_y + y0.to_f
         else
           @_cur_is_bmp = 0.0
@@ -1991,13 +1996,19 @@ module Zenoo
       return char_offset if line_text.empty?
 
       ctx = @char_ctx
+      prev_cp = 0
       line_text.each_char do |ch|
+        cp = ch.ord
+        if prev_cp != 0
+          pen_x += target_font.kerning(prev_cp, cp, f_size)
+        end
         __prepare_char_ctx(ctx, target_font, ch, char_offset, line_idx, pen_x, pen_y, f_size)
         if @_cur_glyph_visible
           yield(ctx)
           __push_char_ctx(ctx)
         end
         pen_x += @_cur_glyph_adv
+        prev_cp = cp
         char_offset += 1
       end
       char_offset

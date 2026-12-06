@@ -1404,9 +1404,13 @@ void zen_batch_stage_text_line(
     if (!font || !utf8_text || utf8_text[0] == '\0') return;
     float eff_scale = vp_scale < 1.0f ? 1.0f : vp_scale;
     const unsigned char* p = (const unsigned char*)utf8_text;
+    int prev_cp = 0;
 
     while (*p != '\0') {
         int cp = decode_utf8_char(&p);
+        if (prev_cp != 0) {
+            pen_x += zen_font_get_kerning(font, prev_cp, cp, f_size);
+        }
         ZenGlyph g;
         int ok = zen_font_get_glyph(font, cp, f_size, mode, eff_scale, &g);
         float adv = ok ? g.advance_x : (f_size * 0.5f);
@@ -1415,7 +1419,11 @@ void zen_batch_stage_text_line(
             float is_bmp, gx, gy;
             if (g.is_bitmap) {
                 is_bmp = 1.0f;
-                gx = roundf(pen_x * vp_scale) * inv_vp_scale + g.x0;
+                if (g.h_oversample > 1) {
+                    gx = pen_x + g.x0;
+                } else {
+                    gx = roundf(pen_x * vp_scale) * inv_vp_scale + g.x0;
+                }
                 gy = pen_y + g.y0;
             } else {
                 is_bmp = 0.0f;
@@ -1434,6 +1442,7 @@ void zen_batch_stage_text_line(
             }
         }
         pen_x += adv;
+        prev_cp = cp;
     }
 }
 

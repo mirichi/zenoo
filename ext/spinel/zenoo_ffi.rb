@@ -212,6 +212,8 @@ module Zenoo
       ffi_func :zen_ffi_font_line_gap, [:ptr, :float], :float
       ffi_func :zen_font_set_atlas_image, [:ptr], :void
       ffi_func :zen_font_atlas_generation, [], :uint32
+      ffi_func :zen_font_get_kerning, [:ptr, :int, :int, :float], :float
+      ffi_func :zen_font_has_kerning, [:ptr], :int
 
       # ==========================================
       # Audio & Sound

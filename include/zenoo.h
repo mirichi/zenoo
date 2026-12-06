@@ -486,6 +486,7 @@ typedef struct {
     float advance_x;      // 次の文字までの送り幅 (ピクセル)
     int   visible;        // 描画が必要か (空白文字は 0)
     int   is_bitmap;      // 直接ラスタライズビットマップなら 1, SDFなら 0
+    int   h_oversample;   // 水平オーバーサンプリング倍率 (通常 1、小サイズビットマップは 2)
 } ZenGlyph;
 
 enum ZenFontMode {
@@ -499,6 +500,8 @@ ZenFont*     zen_font_load_memory(const unsigned char* data, size_t size, int in
 void         zen_font_destroy(ZenFont* font);
 int          zen_font_get_glyph(ZenFont* font, int codepoint, float font_size, int mode, float render_scale, ZenGlyph* out_glyph);
 void         zen_font_get_metrics(ZenFont* font, float font_size, float* ascent, float* descent, float* line_gap);
+float        zen_font_get_kerning(ZenFont* font, int codepoint1, int codepoint2, float font_size);
+int          zen_font_has_kerning(ZenFont* font);
 void         zen_font_set_atlas_image(ZenImage* image);
 ZenImage*    zen_font_get_atlas_image(void);
 unsigned int zen_font_atlas_generation(void);

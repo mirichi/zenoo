@@ -1145,6 +1145,14 @@ module Zenoo
           C.zen_ffi_glyph_is_bitmap != 0
         ]
       end
+
+      def has_kerning?
+        C.zen_font_has_kerning(@ptr) != 0
+      end
+
+      def kerning(cp1, cp2, size)
+        C.zen_font_get_kerning(@ptr, cp1.to_i, cp2.to_i, size.to_f)
+      end
     end
 
     # ==========================================

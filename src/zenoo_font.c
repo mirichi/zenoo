@@ -178,7 +178,7 @@ static unsigned int hash_key(int font_id, int codepoint, int pixel_size) {
 // 1. 垂直ステム・グリッドフィッティング (漢字の横線が2ピクセルに割れてボヤける現象を1px芯へ収束)
 // 2. 光学的ステム・ダークニング (ヒンティングなしラスタライズでの細선のかすれ・ムラを補正)
 // ----------------------------------------------------------------------------
-static void enhance_bitmap_glyph(unsigned char* pixels, int w, int h, float pixel_size) {
+static void enhance_bitmap_glyph(unsigned char* pixels, int w, int h, float pixel_size, int h_oversample) {
     if (!pixels || w <= 0 || h <= 0) return;
 
     // 1. 垂直方向のステム収束 (2行にまたがって薄く割れた横ストロークを主行へ寄せる)
@@ -214,8 +214,8 @@ static void enhance_bitmap_glyph(unsigned char* pixels, int w, int h, float pixe
         }
     }
 
-    // 2. 水平方向の縦線収束 (2列にまたがって薄く割れた縦ストロークを主列へ寄せる)
-    if (w >= 3 && pixel_size <= 28.0f) {
+    // 2. 水平方向の縦線収束 (2列にまたがって薄く割れた縦ストロークを主列へ寄せる; 水平2xオーバーサンプリング時はサブピクセル精度維持のためスキップ)
+    if (h_oversample == 1 && w >= 3 && pixel_size <= 28.0f) {
         for (int y = 0; y < h; y++) {
             unsigned char* row = pixels + y * w;
             for (int x = 0; x < w - 1; x++) {
@@ -357,7 +357,33 @@ void zen_font_get_metrics(ZenFont* font, float font_size, float* ascent, float* 
     if (line_gap) *line_gap = font->line_gap * scale;
 }
 
-#define BITMAP_SIZE_THRESHOLD 36.0f // 36px以下の文字は直接ラスタライズ + ステム強調フィルタで高精細描画
+int zen_font_has_kerning(ZenFont* font) {
+    if (!font) return 0;
+    return (font->info.kern || font->info.gpos) ? 1 : 0;
+}
+
+float zen_font_get_kerning(ZenFont* font, int codepoint1, int codepoint2, float font_size) {
+    if (!font || codepoint1 <= 0 || codepoint2 <= 0) return 0.0f;
+    if (!font->info.kern && !font->info.gpos) return 0.0f;
+    int g1 = stbtt_FindGlyphIndex(&font->info, codepoint1);
+    int g2 = stbtt_FindGlyphIndex(&font->info, codepoint2);
+    if (g1 == 0 || g2 == 0) return 0.0f;
+    int kern = stbtt_GetGlyphKernAdvance(&font->info, g1, g2);
+    if (kern == 0 && font->info.gpos && font->info.kern) {
+        // GPOS テーブルを持つが欧文カーニングを kern テーブルに格納しているフォント (Times / Arial 等) へのフォールバック
+        stbtt_fontinfo kern_only = font->info;
+        kern_only.gpos = 0;
+        kern = stbtt_GetGlyphKernAdvance(&kern_only, g1, g2);
+    }
+    if (kern == 0) return 0.0f;
+    float actual_size = (font_size > 0.0f) ? font_size : 24.0f;
+    float scale = stbtt_ScaleForPixelHeight(&font->info, actual_size * FONT_OPTICAL_SCALE);
+    return (float)kern * scale;
+}
+
+#define BITMAP_SIZE_THRESHOLD    36.0f // 36px以下の文字は直接ラスタライズ + ステム強調フィルタで高精細描画
+#define BITMAP_OVERSAMPLE_X      2     // 小サイズビットマップの水平オーバーサンプリング倍率
+#define BITMAP_OVERSAMPLE_MAX_PX 72.0f // 水平2xオーバーサンプリングを適用する最大物理ピクセル高さ
 
 // グリフ取得 (キャッシュにあれば即返却、なければビットマップまたはSDF生成してアトラス転送)
 int zen_font_get_glyph(ZenFont* font, int codepoint, float font_size, int mode, float render_scale, ZenGlyph* out_glyph) {
@@ -414,6 +440,7 @@ int zen_font_get_glyph(ZenFont* font, int codepoint, float font_size, int mode, 
     // 未キャッシュ: 生成処理
     float req_pixel_size = use_bitmap ? (float)pixel_size : SDF_BASE_SIZE;
     float scale = stbtt_ScaleForPixelHeight(&font->info, req_pixel_size * FONT_OPTICAL_SCALE);
+    int h_oversample = (use_bitmap && req_pixel_size <= BITMAP_OVERSAMPLE_MAX_PX) ? BITMAP_OVERSAMPLE_X : 1;
 
     int advance_width = 0, lsb = 0;
     stbtt_GetCodepointHMetrics(&font->info, codepoint, &advance_width, &lsb);
@@ -428,21 +455,39 @@ int zen_font_get_glyph(ZenFont* font, int codepoint, float font_size, int mode, 
     base_glyph.advance_x = (float)advance_width * scale;
     base_glyph.visible = !is_empty;
     base_glyph.is_bitmap = use_bitmap;
+    base_glyph.h_oversample = h_oversample;
 
     if (!is_empty) {
         int w = 0, h_out = 0, xoff = 0, yoff = 0;
+        float sub_x = 0.0f, sub_y = 0.0f;
         unsigned char* pixels = NULL;
 
         if (use_bitmap) {
-            pixels = stbtt_GetCodepointBitmap(
-                &font->info,
-                scale, scale,
-                codepoint,
-                &w, &h_out,
-                &xoff, &yoff
-            );
-            if (pixels && w > 0 && h_out > 0) {
-                enhance_bitmap_glyph(pixels, w, h_out, req_pixel_size);
+            float scale_x = scale * (float)h_oversample;
+            float scale_y = scale;
+            int ix0 = 0, iy0 = 0, ix1 = 0, iy1 = 0;
+            stbtt_GetGlyphBitmapBoxSubpixel(&font->info, glyph_index, scale_x, scale_y, 0.0f, 0.0f, &ix0, &iy0, &ix1, &iy1);
+            int raw_w = ix1 - ix0;
+            int raw_h = iy1 - iy0;
+            if (raw_w > 0 && raw_h > 0) {
+                w = raw_w + (h_oversample - 1);
+                h_out = raw_h;
+                xoff = ix0;
+                yoff = iy0;
+                // stbtt__h_prefilter は末尾 (h_oversample - 1) 列が 0 であることを前提とするため calloc で 0 初期化必須
+                pixels = (unsigned char*)calloc(1, (size_t)w * (size_t)h_out);
+                if (pixels) {
+                    stbtt_MakeGlyphBitmapSubpixelPrefilter(
+                        &font->info,
+                        pixels, w, h_out, w,
+                        scale_x, scale_y,
+                        0.0f, 0.0f,
+                        h_oversample, 1,
+                        &sub_x, &sub_y,
+                        glyph_index
+                    );
+                    enhance_bitmap_glyph(pixels, w, h_out, req_pixel_size, h_oversample);
+                }
             }
         } else {
             float dist_scale = (float)SDF_ONEDGE / (float)SDF_PADDING;
@@ -505,7 +550,7 @@ int zen_font_get_glyph(ZenFont* font, int codepoint, float font_size, int mode, 
             glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
 
             if (use_bitmap) {
-                stbtt_FreeBitmap(pixels, NULL);
+                free(pixels);
             } else {
                 stbtt_FreeSDF(pixels, NULL);
             }
@@ -517,9 +562,10 @@ int zen_font_get_glyph(ZenFont* font, int codepoint, float font_size, int mode, 
             base_glyph.v1 = (float)(dest_y + pack_h) / (float)ATLAS_HEIGHT;
 
             // 描画オフセット (ベースラインからの相対位置)
-            base_glyph.x0 = (float)(xoff - pad);
+            float recip_h = (use_bitmap && h_oversample > 1) ? (1.0f / (float)h_oversample) : 1.0f;
+            base_glyph.x0 = (float)(xoff - pad) * recip_h + sub_x;
             base_glyph.y0 = (float)(yoff - pad);
-            base_glyph.x1 = (float)(xoff + w + pad);
+            base_glyph.x1 = (float)(xoff + w + pad) * recip_h + sub_x;
             base_glyph.y1 = (float)(yoff + h_out + pad);
 
             s_atlas_x += pack_w + 1;
@@ -529,7 +575,7 @@ int zen_font_get_glyph(ZenFont* font, int codepoint, float font_size, int mode, 
         } else {
             base_glyph.visible = 0;
             if (pixels) {
-                if (use_bitmap) stbtt_FreeBitmap(pixels, NULL);
+                if (use_bitmap) free(pixels);
                 else stbtt_FreeSDF(pixels, NULL);
             }
         }

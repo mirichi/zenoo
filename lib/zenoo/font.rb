@@ -6,6 +6,8 @@ module Zenoo
   class Font
     # SDF 生成時の基準サイズ（ピクセル）
     SDF_BASE_SIZE = 64.0
+    # 小サイズビットマップで水平 2x オーバーサンプリングを適用する最大物理ピクセル高さ
+    BITMAP_OVERSAMPLE_MAX_PX = 72
 
     def path; @path; end     # フォントファイルのパス
     def index; @index; end   # TTC コレクション内のフォント番号（0始まり）
@@ -20,6 +22,7 @@ module Zenoo
       @path = path
       @index = index.to_i
       @native = Native::Font.load(path, @index)
+      @has_kerning = @native.has_kerning?
       @metrics_cache = {}
       @advance_cache = {}
       @glyph_cache = {}
@@ -107,6 +110,22 @@ module Zenoo
       adv
     end
 
+    # 2文字間のカーニング補正値（ピクセル単位）を取得します。
+    #
+    # - `char_or_cp1` (`String`, `Integer`): 前の文字または Unicode コードポイント
+    # - `char_or_cp2` (`String`, `Integer`): 次の文字または Unicode コードポイント
+    # - `size` (`Numeric`): フォントサイズ（ピクセル単位、デフォルト: 24.0）
+    # - 戻り値: `Float` ピクセル単位のカーニング補正量（詰める場合は負値）
+    def kerning(char_or_cp1, char_or_cp2, size = 24.0)
+      return 0.0 unless @has_kerning
+
+      cp1 = char_or_cp1.is_a?(String) ? char_or_cp1.ord : char_or_cp1.to_i
+      cp2 = char_or_cp2.is_a?(String) ? char_or_cp2.ord : char_or_cp2.to_i
+      s = size.to_f
+      s = 24.0 if s <= 0.0
+      @native.kerning(cp1, cp2, s)
+    end
+
     # 文字列の描画幅 (ピクセル単位) を計算 (キャッシュ対応で高速)
     #
     # - `text` (`String`, `nil`): 計測対象の文字列（改行は考慮しない単一行想定）
@@ -124,8 +143,13 @@ module Zenoo
       s = 24.0 if s <= 0.0
       by_size = (@advance_cache[s] ||= {})
       w = 0.0
+      prev_cp = 0
+      has_kern = @has_kerning
       text.to_s.each_char do |ch|
         cp = ch.ord
+        if has_kern && prev_cp != 0
+          w += @native.kerning(prev_cp, cp, s)
+        end
         adv = by_size[cp]
         unless adv
           g = get_glyph(cp, s)
@@ -133,6 +157,7 @@ module Zenoo
           by_size[cp] = adv
         end
         w += adv
+        prev_cp = cp
       end
       w
     end

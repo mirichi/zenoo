@@ -1201,6 +1201,23 @@ static VALUE cruby_zen_font_atlas_generation(VALUE self) {
     return ULONG2NUM((unsigned long)(ret));
 }
 
+static VALUE cruby_zen_font_get_kerning(VALUE self, VALUE arg0, VALUE arg1, VALUE arg2, VALUE arg3) {
+    (void)self;
+    void* c_arg0 = NIL_P(arg0) ? NULL : (void*)(uintptr_t)NUM2ULL(arg0);
+    int c_arg1 = NUM2INT(arg1);
+    int c_arg2 = NUM2INT(arg2);
+    float c_arg3 = (float)NUM2DBL(arg3);
+    float ret = zen_font_get_kerning(c_arg0, c_arg1, c_arg2, c_arg3);
+    return DBL2NUM((double)(ret));
+}
+
+static VALUE cruby_zen_font_has_kerning(VALUE self, VALUE arg0) {
+    (void)self;
+    void* c_arg0 = NIL_P(arg0) ? NULL : (void*)(uintptr_t)NUM2ULL(arg0);
+    int ret = zen_font_has_kerning(c_arg0);
+    return INT2NUM(ret);
+}
+
 static VALUE cruby_zen_audio_init(VALUE self) {
     (void)self;
     int ret = zen_audio_init();
@@ -2236,6 +2253,8 @@ void Init_zenoo(void) {
     rb_define_singleton_method(rb_mC, "zen_ffi_font_line_gap", cruby_zen_ffi_font_line_gap, 2);
     rb_define_singleton_method(rb_mC, "zen_font_set_atlas_image", cruby_zen_font_set_atlas_image, 1);
     rb_define_singleton_method(rb_mC, "zen_font_atlas_generation", cruby_zen_font_atlas_generation, 0);
+    rb_define_singleton_method(rb_mC, "zen_font_get_kerning", cruby_zen_font_get_kerning, 4);
+    rb_define_singleton_method(rb_mC, "zen_font_has_kerning", cruby_zen_font_has_kerning, 1);
     rb_define_singleton_method(rb_mC, "zen_audio_init", cruby_zen_audio_init, 0);
     rb_define_singleton_method(rb_mC, "zen_audio_shutdown", cruby_zen_audio_shutdown, 0);
     rb_define_singleton_method(rb_mC, "zen_audio_set_master_volume", cruby_zen_audio_set_master_volume, 1);
