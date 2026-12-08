@@ -166,9 +166,9 @@ touch "${DOCS_DIR}/.nojekyll"
 cp examples/web/portal.html "${DOCS_DIR}/index.html"
 # シェルHTMLを同期 (ターゲット指定時はそのデモのみ、未指定/all時は全体)
 if [ "$TARGET" != "all" ]; then
-    DOCS_DIR="${DOCS_DIR}" python3 tools/generate_shells.py "$TARGET"
+    DOCS_DIR="${DOCS_DIR}" ruby tools/generate_shells.rb "$TARGET"
 else
-    DOCS_DIR="${DOCS_DIR}" python3 tools/generate_shells.py
+    DOCS_DIR="${DOCS_DIR}" ruby tools/generate_shells.rb
 fi
 
 # lib/ / ext/ / assets/ / examples/ / tools/ / include/ を Linux 側 /tmp に1回だけステージング (並列ジョブの NTFS I/O 削減)
@@ -284,18 +284,19 @@ COMMON_SPINEL_LINK_FLAGS=(
 )
 
 patch_emscripten_js() {
-    python3 -c "
-import sys
-p = sys.argv[1]
-try:
-    s = open(p, 'r', encoding='utf-8').read()
-    s = s.replace('const total=Number(headers.get(\"Content-Length\")||packageSize);', 'const total=packageSize||Number(headers.get(\"Content-Length\")||0);')
-    if 'totalLoaded+=download.loaded;totalSize+=download.total}' in s and 'totalSize=Math.max(totalSize,totalLoaded);' not in s:
-        s = s.replace('totalLoaded+=download.loaded;totalSize+=download.total}', 'totalLoaded+=download.loaded;totalSize+=download.total}totalSize=Math.max(totalSize,totalLoaded);')
-    open(p, 'w', encoding='utf-8').write(s)
-except Exception as e:
-    print('Failed to patch', p, e)
-" "$1"
+    ruby -e '
+p = ARGV[0]
+begin
+  s = File.read(p, encoding: "UTF-8")
+  s = s.gsub("const total=Number(headers.get(\"Content-Length\")||packageSize);", "const total=packageSize||Number(headers.get(\"Content-Length\")||0);")
+  if s.include?("totalLoaded+=download.loaded;totalSize+=download.total}") && !s.include?("totalSize=Math.max(totalSize,totalLoaded);")
+    s = s.gsub("totalLoaded+=download.loaded;totalSize+=download.total}", "totalLoaded+=download.loaded;totalSize+=download.total}totalSize=Math.max(totalSize,totalLoaded);")
+  end
+  File.write(p, s, mode: "wb:UTF-8")
+rescue => e
+  puts "Failed to patch #{p} #{e}"
+end
+' "$1"
 }
 
 build_item() {

@@ -11,7 +11,7 @@ module Zenoo
 
     def path; @path; end     # フォントファイルのパス（メモリロード時は `nil`）
     def index; @index; end   # TTC コレクション内のフォント番号（0始まり）
-    def native; @native; end # ネイティブフォントハンドル (`Native::Font`)
+    def native; @native; end # @api private ネイティブフォントハンドル (`Native::Font`)
 
 
     # TTF / OTF / TTC ファイルパスから初期化 (index: TTCコレクション内のフォント番号)
@@ -85,6 +85,7 @@ module Zenoo
     # - `size` (`Numeric`): フォントサイズ（ピクセル単位、デフォルト: 24.0）
     # - `sdf` (`Boolean`, `nil`): SDF 生成フラグ（`true`: SDF 強制、`false`: ビットマップ強制、`nil`: 自動判定）
     # - `r_scale` (`Numeric`): レンダーターゲット等の描画スケール倍率（デフォルト: 1.0）
+    # @api private
     def get_glyph(char_or_cp, size = 24.0, sdf = nil, r_scale = 1.0)
       Font.atlas_image # アトラス画像が初回グリフ要求時に確実に登録・一元化されることを保証
       __sync_cache_generation
@@ -260,6 +261,7 @@ module Zenoo
     @cache_epoch = 0
 
     # 内部用: ループ再初期化によるフォントアトラス破棄エポックを返します
+    # @api private
     def self.cache_epoch
       @cache_epoch
     end
@@ -273,6 +275,7 @@ module Zenoo
     end
 
     # 内部用: アセット検索パス候補からフォントファイルを探索してパスを返す
+    # @api private
     def self.find_font_file(filename)
       candidates = [
         "assets/fonts/#{filename}",
@@ -288,6 +291,7 @@ module Zenoo
     end
 
     # 内部用: 標準の M PLUS フォント（見つからない場合は OS 標準フォント）を読み込む
+    # @api private
     def self.load_default_font
       path = find_font_file("MPLUS1p-Regular.ttf")
       unless File.exist?(path)
@@ -311,6 +315,7 @@ module Zenoo
     end
 
     # 内部用: ZX Spectrum 風ビットマップ／ベクターフォントを読み込む
+    # @api private
     def self.load_sinclair_font
       path = find_font_file("zx_spectrum.ttf")
       new(path)
@@ -346,6 +351,7 @@ module Zenoo
     end
 
     # 内部用: グリフ共有用の 2048x2048 R8 フォントアトラス画像を取得・初期化する
+    # @api private
     def self.atlas_image
       @atlas_image ||= begin
         # Native 内部メソッドで R8 アトラス画像を生成 (ユーザーからは見えない)

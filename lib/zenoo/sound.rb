@@ -84,6 +84,7 @@ module Zenoo
       # フレーム毎のオーディオ更新 (フェード制御・タイマー更新)
       #
       # - `dt` (`Float`, `nil`): 経過時間（秒、省略時は `Window.delta_time`）
+      # @api private
       def update(dt = nil)
         frame_dt = dt ? dt.to_f : Window.delta_time
         @audio_time = (@audio_time || 0.0) + frame_dt
@@ -177,11 +178,13 @@ module Zenoo
       end
 
       # オーディオサブシステムを初期化する
+      # @api private
       def init
         Native::Audio.init
       end
 
       # オーディオサブシステムを終了しリソースを解放する
+      # @api private
       def shutdown
         @oneshot_cache.clear
         @oneshot_keys.clear

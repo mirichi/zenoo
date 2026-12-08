@@ -742,6 +742,7 @@ module Zenoo
       class << self
         # MIDI ノート番号を YM2151 の [KC, KF] へ変換する
         # デフォルトクロック (3.579545MHz) で MIDI 69 (A4) -> [0x4A, 0]
+        # @api private
         def midi_to_kc_kf(midi_note, clock: DEFAULT_CLOCK)
           shifted = midi_note.to_f - 12.0 * Math.log2(clock.to_f / DEFAULT_CLOCK)
           rel = shifted - 13.0 # 13 = C#0 -> KC 0x00

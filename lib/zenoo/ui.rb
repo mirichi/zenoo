@@ -25,9 +25,10 @@ module Zenoo
 
     class << self
       def frame; @frame; end     # UI システムの経過フレームカウンタ
-      def frame=(v); @frame = v; end # UI システムの経過フレームカウンタを設定します
+      def frame=(v); @frame = v; end # @api private UI システムの経過フレームカウンタを設定します
 
       # 当たり判定用の再利用 Point コライダーを返す
+      # @api private
       def point_collider(px, py)
         @point_collider.x = px.to_f
         @point_collider.y = py.to_f
@@ -52,15 +53,18 @@ module Zenoo
       end
 
       # 複数 Stage 間でポインタ消費状態をマーク・参照する
+      # @api private
       def claim_pointer!
         @pointer_claimed = true
         @mouse_captured  = true
       end
 
+      # @api private
       def pointer_claimed?
         @pointer_claimed
       end
 
+      # @api private
       def notify_stage_updated
         @updated_this_frame = true
       end
@@ -71,6 +75,7 @@ module Zenoo
       end
 
       # 複数 Stage 間でキーボードフォーカスを排他管理する
+      # @api private
       def notify_focus(stage, widget)
         if widget
           if @focused_stage && !@focused_stage.equal?(stage)
@@ -87,11 +92,13 @@ module Zenoo
       end
 
       # このフレームで希望するマウスカーソル形状を設定する
+      # @api private
       def set_mouse_cursor(shape)
         @requested_cursor = shape
       end
 
       # フレーム開始時の状態リセット（Window.loop 内から自動呼び出し）
+      # @api private
       def begin_frame
         @frame += 1
         @prev_captured      = @mouse_captured
@@ -102,6 +109,7 @@ module Zenoo
       end
 
       # フレーム終了時のカーソル反映（Window.loop 内から自動呼び出し）
+      # @api private
       def end_frame
         if @requested_cursor
           Zenoo::Window.cursor = @requested_cursor

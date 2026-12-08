@@ -17,6 +17,7 @@ module Zenoo
     )
 
     # アニメーション管理コンポーネント (アニメーション使用時のみ遅延生成)
+    # @api private
     class Animator
       def current_name; @current_name; end # 現在再生中のアニメーション名（未再生時は `nil`）
       def frame_index; @frame_index; end   # 現在のコマ番号（0始まり）
@@ -724,22 +725,26 @@ module Zenoo
       @children = nil if ch.empty?
     end
 
+    # @api private
     def world_dirty?
       @world_transform ? @world_transform.dirty : true
     end
 
+    # @api private
     def dirty_world_pos!
       @world_transform.dirty = true if @world_transform
       @collider_shape&.dirty_pos!
       dirty_children_pos! if @children
     end
 
+    # @api private
     def dirty_world_geom!
       @world_transform.dirty = true if @world_transform
       @collider_shape&.dirty_geom!
       dirty_children_geom! if @children
     end
 
+    # @api private
     def dirty_children_pos!
       return unless (ch = @children)
       i = 0
@@ -750,6 +755,7 @@ module Zenoo
       end
     end
 
+    # @api private
     def dirty_children_geom!
       return unless (ch = @children)
       i = 0
@@ -760,10 +766,12 @@ module Zenoo
       end
     end
 
+    # @api private
     def world_transform
       @world_transform ||= WorldTransform.new(true, @x, @y, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0)
     end
 
+    # @api private
     def update_world_transform
       wt = world_transform
       wt.dirty = false
@@ -1178,6 +1186,7 @@ module Zenoo
     end
 
     # 相手のシェイプ1個と自分自身または子孫コライダーのいずれかが衝突しているか (高速走査用)
+    # @api private
     def collide_any_shape?(shape)
       return false if @vanished
       return true if (col = self.collider) && Collision.check(col, shape)
@@ -1206,6 +1215,7 @@ module Zenoo
     end
 
     # 衝突部位の再帰的収集ヘルパー
+    # @api private
     def collect_hit_parts(other, result)
       # 1. 自分自身が衝突しているか
       if self.collider && !@vanished && collide_self?(other)
@@ -1271,6 +1281,7 @@ module Zenoo
     end
 
     # 相手のシェイプ1個と自分自身または子孫コライダーとのめり込みを取得 (高速走査用)
+    # @api private
     def penetration_against_shape(shape)
       return nil if @vanished
       if (col_b = self.collider)
@@ -1490,6 +1501,7 @@ module Zenoo
       Sprite.__set_inh(Sprite.__inh_depth, self, eff_cr, eff_cg, eff_cb, eff_ca, eff_z, eff_cam, eff_blend_id, eff_shader, eff_uniforms)
     end
 
+    # @api private
     def draw_children
       ch = @children
       return unless ch
@@ -1503,6 +1515,7 @@ module Zenoo
       end
     end
 
+    # @api private
     def draw_self
       __sync_color_cache(@color) unless @cached_color.equal?(@color)
       __sync_alpha_cache(@alpha) unless @cached_alpha == @alpha

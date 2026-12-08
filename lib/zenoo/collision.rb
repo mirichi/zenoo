@@ -95,6 +95,7 @@ module Zenoo
     }.freeze
 
     # アンカー解釈共通ヘルパー
+    # @api private
     def self.parse_anchor(val)
       return [0.0, 0.0] if val.nil?
       if val.is_a?(Array)
@@ -107,6 +108,7 @@ module Zenoo
     end
 
     # ピボット解釈共通ヘルパー
+    # @api private
     def self.parse_pivot(val)
       return [0.5, 0.5] if val.nil?
       if val.is_a?(Array)
@@ -185,31 +187,50 @@ module Zenoo
         dirty_geom!
       end
 
+      # @api private
       def is_rounded; false; end
+      # @api private
       def is_aabb; false; end
+      # @api private
       def is_uniform; false; end
+      # @api private
       def vanished?; false; end
       # 自身のコライダー図形 (`self`) を返します（キャッシュが古ければ更新）。
       #
       # - 戻り値: `Zenoo::Collision::Shape`
+      # @api private
       def collider
         update_cache if dirty?
         self
       end
+      # @api private
       def half_w; 0.0; end
+      # @api private
       def half_h; 0.0; end
+      # @api private
       def core_half_w; 0.0; end
+      # @api private
       def core_half_h; 0.0; end
+      # @api private
       def radius; 0.0; end
+      # @api private
       def cos; 1.0; end
+      # @api private
       def sin; 0.0; end
+      # @api private
       def bounding_radius; 0.0; end
+      # @api private
       def dirty?; false; end
+      # @api private
       def update_cache; end
 
+      # @api private
       def dirty_pos!; @dirty_pos = true; end
+      # @api private
       def dirty_geom!; @dirty_geom = true; @dirty_pos = true; end
+      # @api private
       def dirty_angle!; dirty_geom!; end
+      # @api private
       def dirty_size!; dirty_geom!; end
 
       # 現在の X 座標を返す（親がある場合は親の `world_x`）
@@ -318,6 +339,7 @@ module Zenoo
 
       # 親 Sprite が存在する場合のワールド重心座標を1パスで算出
       # コライダー中心の配置先 (at: :center, :bottom_center, :pivot 等) を反映
+      # @api private
       def compute_parent_center(offset_x, offset_y, cos_v, sin_v, sx, sy)
         p = @parent
         pw = p.width
@@ -601,9 +623,9 @@ module Zenoo
 
     # 円 / 楕円 (楕円は不等半径・不等スケールの Circle として包含)
     class Circle < Shape
-      def bounding_radius; @bounding_radius; end   # 広域判定用の外接円半径（ピクセル）
-      def is_true_circle; @is_true_circle; end     # スケール適用後に真円とみなせるかどうか (`Boolean`)
-      def effective_radius; @effective_radius; end # 真円時の有効半径（`is_true_circle` 時のみ有効）
+      def bounding_radius; @bounding_radius; end   # @api private 広域判定用の外接円半径（ピクセル）
+      def is_true_circle; @is_true_circle; end     # @api private スケール適用後に真円とみなせるかどうか (`Boolean`)
+      def effective_radius; @effective_radius; end # @api private 真円時の有効半径（`is_true_circle` 時のみ有効）
 
       # 円または楕円形状を生成する
       #
@@ -628,6 +650,7 @@ module Zenoo
         update_cache
       end
 
+      # @api private
       def shape_type; TYPE_CIRCLE; end
 
       # X 半径を取得する（親があり X・Y ともに `0` の場合は親短辺の半分、X のみ `0` の場合は親幅の半分）
@@ -688,17 +711,22 @@ module Zenoo
         dirty_geom!
       end
 
+      # @api private
       def dirty_pos!; @dirty_pos = true; end
+      # @api private
       def dirty_geom!; @dirty_geom = true; @dirty_pos = true; end
+      # @api private
       def dirty_angle!
         return if @rotation_invariant
         dirty_geom!
       end
 
+      # @api private
       def dirty?
         @dirty_pos || @dirty_geom
       end
 
+      # @api private
       def update_cache
         cur_sx = scale_x
         cur_sy = scale_y
@@ -796,6 +824,7 @@ module Zenoo
       end
 
       # 円・楕円の閉形式サポート写像: M * S(M^T * D) + T
+      # @api private
       def support(dx, dy)
         # 真円なら回転・歪み逆変換不要で直接正規化
         if @is_true_circle
@@ -867,17 +896,23 @@ module Zenoo
         update_cache
       end
 
+      # @api private
       def shape_type; TYPE_POINT; end
 
+      # @api private
       def dirty_pos!; @dirty_pos = true; end
+      # @api private
       def dirty_geom!; @dirty_angle = true; @dirty_pos = true; end
+      # @api private
       def dirty_angle!
         return if @rotation_invariant
         dirty_geom!
       end
 
+      # @api private
       def dirty?; @dirty_pos || @dirty_angle; end
 
+      # @api private
       def update_cache
         cur_ang = angle
         cur_sx = scale_x
@@ -934,6 +969,7 @@ module Zenoo
         end
       end
 
+      # @api private
       def support(_dx, _dy)
         @_support[0] = center_x
         @_support[1] = center_y
@@ -952,20 +988,20 @@ module Zenoo
     # 矩形 / OBB / 角丸矩形 (カプセルを包含)
     class Rect < Shape
       def radius; @radius; end                   # 角丸の半径（ピクセル）
-      def half_w; @half_w; end                   # スケール適用前の半幅 (`width * 0.5`)
-      def half_h; @half_h; end                   # スケール適用前の半高さ (`height * 0.5`)
-      def core_half_w; @core_half_w; end         # 角丸内側矩形の半幅 (`half_w - radius`)
-      def core_half_h; @core_half_h; end         # 角丸内側矩形の半高さ (`half_h - radius`)
-      def is_aabb; @is_aabb; end                 # 非回転かつ等倍の軸平行矩形 (AABB) かどうか (`Boolean`)
-      def is_rounded; @is_rounded; end           # 角丸矩形（カプセル含む）かどうか (`Boolean`)
-      def is_uniform; @is_uniform; end           # X / Y スケールが等倍 (`1.0`) かどうか (`Boolean`)
-      def bounding_radius; @bounding_radius; end # 広域判定用の外接円半径（ピクセル）
-      def cos; @cos; end                         # 回転角の余弦値
-      def sin; @sin; end                         # 回転角の正弦値
-      def m00; @m00; end                         # 2D 回転・スケール変換行列の (0, 0) 成分
-      def m01; @m01; end                         # 2D 回転・スケール変換行列の (0, 1) 成分
-      def m10; @m10; end                         # 2D 回転・スケール変換行列の (1, 0) 成分
-      def m11; @m11; end                         # 2D 回転・スケール変換行列の (1, 1) 成分
+      def half_w; @half_w; end                   # @api private スケール適用前の半幅 (`width * 0.5`)
+      def half_h; @half_h; end                   # @api private スケール適用前の半高さ (`height * 0.5`)
+      def core_half_w; @core_half_w; end         # @api private 角丸内側矩形の半幅 (`half_w - radius`)
+      def core_half_h; @core_half_h; end         # @api private 角丸内側矩形の半高さ (`half_h - radius`)
+      def is_aabb; @is_aabb; end                 # @api private 非回転かつ等倍の軸平行矩形 (AABB) かどうか (`Boolean`)
+      def is_rounded; @is_rounded; end           # @api private 角丸矩形（カプセル含む）かどうか (`Boolean`)
+      def is_uniform; @is_uniform; end           # @api private X / Y スケールが等倍 (`1.0`) かどうか (`Boolean`)
+      def bounding_radius; @bounding_radius; end # @api private 広域判定用の外接円半径（ピクセル）
+      def cos; @cos; end                         # @api private 回転角の余弦値
+      def sin; @sin; end                         # @api private 回転角の正弦値
+      def m00; @m00; end                         # @api private 2D 回転・スケール変換行列の (0, 0) 成分
+      def m01; @m01; end                         # @api private 2D 回転・スケール変換行列の (0, 1) 成分
+      def m10; @m10; end                         # @api private 2D 回転・スケール変換行列の (1, 0) 成分
+      def m11; @m11; end                         # @api private 2D 回転・スケール変換行列の (1, 1) 成分
 
       # 矩形・OBB・角丸矩形形状を生成する
       #
@@ -995,6 +1031,7 @@ module Zenoo
         update_cache
       end
 
+      # @api private
       def shape_type; TYPE_RECT; end
 
       # 矩形の幅を返す（親があり `0` の場合は親の幅）
@@ -1049,14 +1086,19 @@ module Zenoo
         dirty_size!
       end
 
+      # @api private
       def dirty_pos!; @dirty_pos = true; @_dirty_world_verts = true; end
+      # @api private
       def dirty_geom!; @dirty_angle = true; @dirty_scale = true; @dirty_pos = true; @_dirty_world_verts = true; end
+      # @api private
       def dirty_size!; @dirty_size = true; dirty_geom!; end
 
+      # @api private
       def dirty?
         @dirty_pos || @dirty_angle || @dirty_scale || @dirty_size
       end
 
+      # @api private
       def update_cache
         cur_w = width
         cur_h = height
@@ -1153,6 +1195,7 @@ module Zenoo
       end
 
       # OBB / 角丸矩形 / 不等スケール角丸矩形の完全サポート写像
+      # @api private
       def support(dx, dy)
         ldx = @m00 * dx + @m10 * dy
         ldy = @m01 * dx + @m11 * dy
@@ -1240,8 +1283,8 @@ module Zenoo
     # 凸多角形 (Convex Polygon: 回転・不等スケーリング対応)
     class Polygon < Shape
       def vertices; @vertices; end               # ワールド変換済みの頂点座標配列 `[[wx, wy], ...]`
-      def local_vertices; @local_vertices; end   # ローカル空間の頂点座標配列 `[[lx, ly], ...]`
-      def bounding_radius; @bounding_radius; end # 広域判定用の外接円半径（ピクセル）
+      def local_vertices; @local_vertices; end   # @api private ローカル空間の頂点座標配列 `[[lx, ly], ...]`
+      def bounding_radius; @bounding_radius; end # @api private 広域判定用の外接円半径（ピクセル）
 
       # 凸多角形形状を生成する
       #
@@ -1264,6 +1307,7 @@ module Zenoo
         update_cache
       end
 
+      # @api private
       def shape_type; TYPE_POLYGON; end
 
       # ローカル頂点座標の配列を再設定する
@@ -1271,14 +1315,19 @@ module Zenoo
       # - `v` (`Array<Array<Float>>`): 頂点配列 `[[x0, y0], ...]`
       def vertices=(v); @vertices = v.map { |pt| [pt[0].to_f, pt[1].to_f] }; dirty_verts!; end
 
+      # @api private
       def dirty_pos!; @dirty_pos = true; @_dirty_world_verts = true; end
+      # @api private
       def dirty_geom!; @dirty_angle = true; @dirty_scale = true; @dirty_pos = true; @_dirty_world_verts = true; end
+      # @api private
       def dirty_verts!; @dirty_verts = true; dirty_geom!; end
 
+      # @api private
       def dirty?
         @dirty_pos || @dirty_angle || @dirty_scale || @dirty_verts
       end
 
+      # @api private
       def update_cache
         cur_ang = angle
         cur_sx = scale_x
@@ -1568,6 +1617,7 @@ module Zenoo
     end
 
     # 真円 vs 等倍矩形 (回転・角丸対応 SDF 判定)
+    # @api private
     def self.check_circle_rect(circle, rect, dx, dy)
       ldx = dx * rect.cos + dy * rect.sin
       ldy = -dx * rect.sin + dy * rect.cos
@@ -1584,6 +1634,7 @@ module Zenoo
     end
 
     # 点 vs 等倍矩形 (回転・角丸対応 SDF 判定)
+    # @api private
     def self.check_point_rect(pt, rect, dx, dy)
       ldx = dx * rect.cos + dy * rect.sin
       ldy = -dx * rect.sin + dy * rect.cos
@@ -1603,6 +1654,7 @@ module Zenoo
     end
 
     # 2D OBB vs OBB の分離軸テスト (SAT: 4軸射影・等倍矩形特化)
+    # @api private
     def self.check_obb_obb(a, b, dx, dy)
       cos_rel = b.cos * a.cos + b.sin * a.sin
       sin_rel = b.sin * a.cos - b.cos * a.sin
@@ -1629,6 +1681,7 @@ module Zenoo
     end
 
     # GJK コアアルゴリズム (任意凸形状・回転・不等スケーリングに完全対応)
+    # @api private
     def self.gjk(shape_a, shape_b, init_dx, init_dy, dist_sq)
       dx = init_dx
       dy = init_dy
@@ -2181,6 +2234,7 @@ module Zenoo
     end
 
     # 真円 vs 真円の押し出し
+    # @api private
     def self.penetration_circle_circle(a, b, dx, dy, dist_sq)
       r_sum = a.effective_radius + b.effective_radius
       return nil if dist_sq >= r_sum * r_sum
@@ -2203,6 +2257,7 @@ module Zenoo
     end
 
     # AABB vs AABB の押し出し
+    # @api private
     def self.penetration_aabb_aabb(a, b, dx, dy)
       ox = (a.half_w + b.half_w) - (dx >= 0.0 ? dx : -dx)
       oy = (a.half_h + b.half_h) - (dy >= 0.0 ? dy : -dy)
@@ -2229,6 +2284,7 @@ module Zenoo
     end
 
     # 点 vs 真円の押し出し
+    # @api private
     def self.penetration_point_circle(point, circle, dx, dy, dist_sq)
       r = circle.effective_radius
       return nil if dist_sq >= r * r
@@ -2247,11 +2303,13 @@ module Zenoo
     end
 
     # 点 vs 等倍矩形 (回転・角丸対応 SDF 方式)
+    # @api private
     def self.penetration_point_rect(point, rect, dx, dy)
       __penetration_point_or_circle_rect(point.center_x, point.center_y, 0.0, rect, dx, dy)
     end
 
     # 真円 vs 矩形 (回転・角丸対応 SDF 方式)
+    # @api private
     def self.penetration_circle_rect(circle, rect, dx, dy)
       __penetration_point_or_circle_rect(circle.center_x, circle.center_y, circle.effective_radius, rect, dx, dy)
     end
@@ -2318,6 +2376,7 @@ module Zenoo
     end
 
     # OBB vs OBB の 4軸 SAT 押し出し
+    # @api private
     def self.penetration_obb_obb(a, b, dx, dy)
       cos_rel = b.cos * a.cos + b.sin * a.sin
       sin_rel = b.sin * a.cos - b.cos * a.sin
@@ -2387,6 +2446,7 @@ module Zenoo
     end
 
     # 多角形・楕円等を含む汎用 2D SAT 押し出し
+    # @api private
     def self.penetration_generic_sat(shape_a, shape_b, dx, dy)
       if shape_a.shape_type == TYPE_POINT
         return penetration_point_generic(shape_a, shape_b, dx, dy)
@@ -2444,6 +2504,7 @@ module Zenoo
     end
 
     # 点 vs 汎用凸形状 (多角形・楕円・非等倍矩形) の押し出しベクトル算出
+    # @api private
     def self.penetration_point_generic(pt, shape, dx, dy)
       return nil unless gjk(pt, shape, dx, dy, dx * dx + dy * dy)
 
@@ -2485,6 +2546,7 @@ module Zenoo
     end
 
     # 接触点導出 (法線コーン摂動により、どちらが「面 (Reference)」でどちらが「角 (Incident)」かを幾何学的に判定)
+    # @api private
     def self.calculate_contact_point(shape_a, shape_b, nx, ny, depth)
       # 微小回転 (約 2.5度: cos=0.999048, sin=0.043619)
       cw_nx = nx * 0.999048 + ny * 0.043619
@@ -2530,6 +2592,7 @@ module Zenoo
       end
     end
 
+    # @api private
     def self.project_shape(axis_x, axis_y, shape)
       if shape.shape_type == TYPE_CIRCLE && shape.is_true_circle
         project_circle(axis_x, axis_y, shape)
@@ -2575,6 +2638,7 @@ module Zenoo
       end
     end
 
+    # @api private
     def self.collect_sat_axes(shape_a, shape_b)
       axes = []
       verts_a = (shape_a.shape_type == TYPE_RECT || shape_a.shape_type == TYPE_POLYGON) ? shape_a.world_vertices : nil
@@ -2652,6 +2716,7 @@ module Zenoo
       axes
     end
 
+    # @api private
     def self.project_polygon(axis_x, axis_y, verts)
       return [0.0, 0.0] if verts.empty?
       min = axis_x * verts[0][0] + axis_y * verts[0][1]
@@ -2667,6 +2732,7 @@ module Zenoo
       [min, max]
     end
 
+    # @api private
     def self.project_circle(axis_x, axis_y, circle)
       center_dot = axis_x * circle.center_x + axis_y * circle.center_y
       r = circle.effective_radius
@@ -2788,6 +2854,7 @@ module Zenoo
     # 配列プール機構により、毎フレームの Array / Hash 生成をゼロに抑えて再利用します。
     # Spinel / Clang 最適化のため ensure は一切使用せず、フラットなシーケンシャル制御と
     # while ループで構築されています。
+    # @api private
     class SpatialWorkspace
       STRIDE = 4000
       HALF_STRIDE = 2000

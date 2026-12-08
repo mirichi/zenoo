@@ -22,7 +22,7 @@ module Zenoo
     @custom_accessors = {} # { prop_sym => [getter_proc, setter_proc] }
 
     class << self
-      def custom_accessors; @custom_accessors; end # 登録済みカスタムプロパティの `[getter, setter]` マップ
+      def custom_accessors; @custom_accessors; end # @api private 登録済みカスタムプロパティの `[getter, setter]` マップ
 
       # カスタムプロパティ用の Getter / Setter を Proc で登録
       #
@@ -37,6 +37,7 @@ module Zenoo
       # プロパティ アクセス用ヘルパー (Spinel AOT 最適化)
       # send を完全排除し、主要プロパティへの直接アクセスとカスタム Proc 呼び出し
       # ----------------------------------------------------------------
+      # @api private
       def _get_prop(target, prop)
         return 0.0 unless target
         case prop
@@ -56,6 +57,7 @@ module Zenoo
         end
       end
 
+      # @api private
       def _set_prop(target, prop, val)
         return unless target
         case prop

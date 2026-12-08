@@ -48,9 +48,11 @@ module Zenoo
         set_default_collider if @interactive && !@collider_shape
       end
 
+      # @api private
       def collider_radius = nil
 
       # 自身のサイズやテーマに合わせてコライダー形状を同期する
+      # @api private
       def sync_collider_shape
         col = @collider_shape
         return unless col && col.shape_type == Collision::TYPE_RECT
@@ -60,6 +62,7 @@ module Zenoo
       end
 
       # 既定コライダーを設定する
+      # @api private
       def set_default_collider
         rad = collider_radius
         if rad && rad > 0.0
@@ -81,6 +84,7 @@ module Zenoo
         mark_layout_dirty!
       end
 
+      # @api private
       def dirty_world_geom!
         super
         if (col = @collider_shape)
@@ -100,8 +104,11 @@ module Zenoo
         true
       end
 
+      # @api private
       def popup_open?  = (st = stage) ? st.popup_open?(self) : false
+      # @api private
       def open_popup!  = (stage&.open_popup(self); self)
+      # @api private
       def close_popup! = (stage&.close_popup(self); self)
 
       # 所属している最寄りの Stage を辿る
@@ -136,11 +143,16 @@ module Zenoo
       end
 
       # 画面上の描画矩形 (Pivot・Scale 反映)
+      # @api private
       def screen_left   = world_pivot_x - @pivot_x * width * world_scale_x
+      # @api private
       def screen_top    = world_pivot_y - @pivot_y * height * world_scale_y
+      # @api private
       def screen_width  = width * world_scale_x
+      # @api private
       def screen_height = height * world_scale_y
 
+      # @api private
       def clip_bounds
         [screen_left, screen_top, screen_width, screen_height]
       end
@@ -324,26 +336,32 @@ module Zenoo
         Sprite.__set_inh(prev_depth, prev_parent, prev_cr, prev_cg, prev_cb, prev_ca, prev_z, prev_cam, prev_blend_id, prev_shader, prev_uniforms)
       end
 
+      # @api private
       def draw_overlay
       end
 
+      # @api private
       def ui_font
         theme.font || Font.default
       end
 
+      # @api private
       def ui_z
         Sprite.__inh_depth > 0 ? Sprite.__inh_z : world_z
       end
 
+      # @api private
       def ui_camera?
         Sprite.__inh_depth > 0 ? Sprite.__inh_camera : world_camera?
       end
 
+      # @api private
       def ui_blend
         bid = Sprite.__inh_depth > 0 ? Sprite.__inh_blend_id : @blend_id
         bid >= 0 ? bid : :alpha
       end
 
+      # @api private
       def ui_color(col)
         return nil if col.nil?
         return col if Sprite.__inh_depth <= 0
@@ -356,6 +374,7 @@ module Zenoo
         [(c4[0] * cr * 255.0).round, (c4[1] * cg * 255.0).round, (c4[2] * cb * 255.0).round, (c4[3] * ca * 255.0).round]
       end
 
+      # @api private
       def ui_push_clip(cx, cy, cw, ch, z: nil)
         actual_z = z.nil? ? ui_z : z.to_f
         if ui_camera?
@@ -371,6 +390,7 @@ module Zenoo
         end
       end
 
+      # @api private
       def ui_draw_rect(x, y, w, h, color: nil, radius: 0.0, border_color: nil, border_width: nil,
                        shadow_blur: 0.0, shadow_color: nil, angle: 0.0, pivot: nil, image: nil, z: nil)
         eff_col = color ? ui_color(color) : (image ? ui_color(:white) : nil)
@@ -386,6 +406,7 @@ module Zenoo
         )
       end
 
+      # @api private
       def ui_draw_circle(x, y, r, ry = nil, color: nil, border_color: nil, border_width: nil, z: nil)
         eff_col = color ? ui_color(color) : nil
         eff_bd  = border_color ? ui_color(border_color) : nil
@@ -396,6 +417,7 @@ module Zenoo
         )
       end
 
+      # @api private
       def ui_draw_triangle(x1, y1, x2, y2, x3, y3, color: :white, z: nil)
         Zenoo::Window.draw_triangle(
           x1, y1, x2, y2, x3, y3,
@@ -403,6 +425,7 @@ module Zenoo
         )
       end
 
+      # @api private
       def ui_draw_line(x1, y1, x2, y2, color: :white, width: 1.0, z: nil)
         Zenoo::Window.draw_line(
           x1, y1, x2, y2,
@@ -411,6 +434,7 @@ module Zenoo
         )
       end
 
+      # @api private
       def ui_draw_text(x, y, text, size: 14, color: :white, align: :left, valign: :top, font: nil, z: nil)
         Zenoo::Window.draw_text(
           x, y, text,
@@ -420,6 +444,7 @@ module Zenoo
         )
       end
 
+      # @api private
       def draw_focus_ring(x, y, w, h, radius: 4.0, z: nil)
         ui_draw_rect(
           x - 1.5, y - 1.5, w + 3.0, h + 3.0,
@@ -428,6 +453,7 @@ module Zenoo
         )
       end
 
+      # @api private
       def draw_self
         if @image
           __draw_self_with(
@@ -439,6 +465,7 @@ module Zenoo
       end
 
       # 自身への当たり判定 (Sprite の Collider による統合判定)
+      # @api private
       def hit_test_self?(px, py)
         return false if @vanished || !@visible || !@enabled || !@interactive
         col = self.collider
@@ -452,6 +479,7 @@ module Zenoo
       end
 
       # Z順優先・同Z時は配列末尾（手前）優先で最前面のヒット対象を探索
+      # @api private
       def find_hit(px, py)
         return nil if @vanished || !@visible || !@enabled
 
@@ -565,6 +593,7 @@ module Zenoo
       end
 
       # 指定の子を最前面（描画配列の末尾）へ移動する
+      # @api private
       def bring_child_to_front!(child)
         return false unless @children && @children.include?(child)
         return true if @children.last.equal?(child)
@@ -574,51 +603,53 @@ module Zenoo
       end
 
       # --- イベント受け口 (Module / サブクラス向けフック) ---
-      def ensure_layout;                end
-      def mark_layout_dirty!;           end
-      def cursor_shape                 = :arrow
-      def can_focus?                   = false
-      def captures_text_input?         = false
-      def on_ui_accept                 = false
-      def on_ui_cancel                 = false
-      def on_ui_step(_dx, _dy)         = false
-      def bring_to_front_on_click?     = false
-      def on_pointer_enter;            end
-      def on_pointer_move(_mx, _my);   end
-      def on_pointer_leave;            end
-      def on_pointer_down(_mx, _my);   end
-      def on_pointer_drag(_mx, _my);   end
-      def on_pointer_up(_mx, _my, _in); end
-      def on_wheel(_dy)                = false
-      def on_focus;                    end
-      def on_blur;                     end
-      def on_focused_update;           end
-      def hit_test_popup?(_mx, _my)    = false
-      def popup_cursor_shape           = :arrow
-      def on_popup_open;               end
-      def on_popup_close;              end
-      def on_popup_move(_mx, _my);     end
-      def on_popup_down(_mx, _my);     end
-      def on_popup_wheel(_dy)          = false
-      def draw_popup;                  end
+      def ensure_layout;                end # @api private
+      def mark_layout_dirty!;           end # @api private
+      def cursor_shape                 = :arrow # @api private
+      def can_focus?                   = false  # @api private
+      def captures_text_input?         = false  # @api private
+      def on_ui_accept                 = false  # @api private
+      def on_ui_cancel                 = false  # @api private
+      def on_ui_step(_dx, _dy)         = false  # @api private
+      def bring_to_front_on_click?     = false  # @api private
+      def on_pointer_enter;            end # @api private
+      def on_pointer_move(_mx, _my);   end # @api private
+      def on_pointer_leave;            end # @api private
+      def on_pointer_down(_mx, _my);   end # @api private
+      def on_pointer_drag(_mx, _my);   end # @api private
+      def on_pointer_up(_mx, _my, _in); end # @api private
+      def on_wheel(_dy)                = false # @api private
+      def on_focus;                    end # @api private
+      def on_blur;                     end # @api private
+      def on_focused_update;           end # @api private
+      def hit_test_popup?(_mx, _my)    = false # @api private
+      def popup_cursor_shape           = :arrow # @api private
+      def on_popup_open;               end # @api private
+      def on_popup_close;              end # @api private
+      def on_popup_move(_mx, _my);     end # @api private
+      def on_popup_down(_mx, _my);     end # @api private
+      def on_popup_wheel(_dy)          = false # @api private
+      def draw_popup;                  end # @api private
     end
 
     # クリック操作を提供するミックスイン
     module Clickable
       def pressed? = !!@pressed
       def clicked? = @clicked_frame == UI.frame
-      def cursor_shape = :hand
+      def cursor_shape = :hand # @api private
 
       def on_click(&block)
         @on_click_proc = block
         self
       end
 
+      # @api private
       def on_pointer_down(mx, my)
         @pressed = true
         super
       end
 
+      # @api private
       def on_pointer_up(mx, my, inside)
         was_pressed = @pressed
         @pressed = false
@@ -626,6 +657,7 @@ module Zenoo
         super
       end
 
+      # @api private
       def trigger_click!
         @clicked_frame = UI.frame
         @on_click_proc&.call(self)
@@ -648,6 +680,7 @@ module Zenoo
       def on_drag(_dx, _dy);       end
       def on_drag_end;             end
 
+      # @api private
       def on_pointer_down(mx, my)
         @dragging = true
         @drag_start_mx = mx
@@ -662,6 +695,7 @@ module Zenoo
         super
       end
 
+      # @api private
       def on_pointer_drag(mx, my)
         if @dragging
           dx = mx - @drag_start_mx
@@ -677,6 +711,7 @@ module Zenoo
         super
       end
 
+      # @api private
       def on_pointer_up(mx, my, inside)
         if @dragging
           @dragging = false
@@ -688,7 +723,7 @@ module Zenoo
 
     # キーボードフォーカス対象を表すミックスイン
     module Focusable
-      def can_focus? = @enabled
+      def can_focus? = @enabled # @api private
       def focus!     = (stage&.set_focus(self); self)
       def blur!      = (stage&.set_focus(nil) if focused?; self)
     end
@@ -697,6 +732,7 @@ module Zenoo
     module Scrollable
       def scroll_y; @scroll_y; end # 現在の縦スクロール量（ピクセル）
 
+      # @api private
       def init_scrollable
         @scroll_y = 0.0
         @clip_children = true
@@ -717,10 +753,12 @@ module Zenoo
         [content_height - height, 0.0].max
       end
 
+      # @api private
       def scroll_offset_y
         @scroll_y || 0.0
       end
 
+      # @api private
       def on_wheel(dy)
         return false if max_scroll_y <= 0.0
         self.scroll_y = (@scroll_y || 0.0) - dy * 28.0

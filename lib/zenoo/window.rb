@@ -12,6 +12,7 @@ module Zenoo
     # 現在の描画先レンダーターゲットを設定します（通常は `Image.render_to` により自動管理されます）。
     #
     # - `target` (`Image`, `nil`): 描画先 `Image`（`nil` でメイン画面に戻す）
+    # @api private
     def self.current_target=(target)
       Backend.current_target = target
     end
@@ -921,6 +922,7 @@ module Zenoo
     # - `local:` (`Boolean`): `true` の場合、スコープ内の描画座標原点をクリップ矩形左上に設定（デフォルト: `false`）
     # - `z:` (`Numeric`, `nil`): 親描画キューにおける Z ソート順（デフォルト: `nil` で内部コマンドの Z を維持）
     # - 戻り値: `Array<Float>` `pop_clip_scope` に渡す復元用オフセット `[prev_ox, prev_oy]`
+    # @api private
     def self.push_clip_scope(x, y, w, h, local: false, z: nil)
       prev_ox = @offset_x
       prev_oy = @offset_y
@@ -968,6 +970,7 @@ module Zenoo
     #
     # - `prev_ox` (`Float`): `push_clip_scope` が返した前の X オフセット
     # - `prev_oy` (`Float`): `push_clip_scope` が返した前の Y オフセット
+    # @api private
     def self.pop_clip_scope(prev_ox, prev_oy)
       Backend.pop_clip
       @offset_x = prev_ox
@@ -1631,6 +1634,7 @@ module Zenoo
     # `Window.draw_text` で使用される SDF テキスト描画用シェーダーを取得します。
     #
     # - 戻り値: `Shader`
+    # @api private
     def self.sdf_font_shader
       @sdf_font_shader ||= Shader.new(Shaders::FONT_SDF_VERTEX, Shaders::FONT_SDF_FRAGMENT)
     end
@@ -1703,6 +1707,7 @@ module Zenoo
       end
 
       # 内部用: 再利用インスタンスを次の文字の初期状態にリセットする
+      # @api private
       def reset(char, index, gx, gy, gw, gh, default_color, def_out_w, def_out_c, def_weight = 0.0, line_index = 0)
         @char = char
         @index = index

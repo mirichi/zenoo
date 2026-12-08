@@ -383,8 +383,8 @@ module Zenoo
     def local_space; @local_space; end       # エミッター座標に追従させるかどうか (`Boolean`)
     def local_space=(v); @local_space = v; end # ローカル空間追従の有無を設定します
     def max_particles; @max_particles; end   # リングバッファの最大同時パーティクル数
-    def write_cursor; @write_cursor; end     # リングバッファ内の現在の書き込み位置インデックス
-    def used_count; @used_count; end         # リングバッファ内の使用済みスロット数
+    def write_cursor; @write_cursor; end     # @api private リングバッファ内の現在の書き込み位置インデックス
+    def used_count; @used_count; end         # @api private リングバッファ内の使用済みスロット数
     def time; @time; end                     # エミッターの経過フレーム数
 
     # --- 放出 (Emission & Spawn Shape) ---
@@ -762,6 +762,7 @@ module Zenoo
     #
     # - `count` (`Integer`): 充填するパーティクル数（省略時は `max_particles`）
     # - 戻り値: `self`
+    # @api private
     def fill_loop_pool!(count = @max_particles)
       clear
       @loop_mode = true

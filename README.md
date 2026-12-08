@@ -240,8 +240,8 @@ zenoo/
 ├── tools/                     # エンジン付属ツール & Web シェル生成スクリプト
 │   ├── particle_editor.rb     # GPU パーティクルエディタ
 │   ├── sound_generator.rb     # レトロ効果音ジェネレータ
-│   ├── generate_shells.py     # デモ用 Wasm シェル HTML 生成
-│   └── generate_sample_pages.py # サンプル一覧・Wasm シェル HTML 生成
+│   ├── generate_shells.rb     # デモ用 Wasm シェル HTML 生成
+│   └── generate_sample_pages.rb # サンプル一覧・Wasm シェル HTML 生成
 ├── include/                   # C 言語ヘッダー & サードパーティライブラリ
 │   ├── zenoo.h                # マイクロカーネル C API
 │   ├── miniaudio.h            # miniaudio オーディオエンジン

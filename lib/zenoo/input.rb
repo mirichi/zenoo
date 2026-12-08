@@ -13,8 +13,8 @@ module Zenoo
     def prev_x; @prev_x; end     # 前フレームの論理 X 座標
     def prev_y; @prev_y; end     # 前フレームの論理 Y 座標
     def duration; @duration; end # 押下継続フレーム数
-    def vpad_stick; @vpad_stick; end         # このタッチを捕捉している VirtualPad::Stick（未捕捉時は nil）
-    def vpad_stick=(v); @vpad_stick = v; end # このタッチを捕捉している VirtualPad::Stick を設定します
+    def vpad_stick; @vpad_stick; end         # @api private このタッチを捕捉している VirtualPad::Stick（未捕捉時は nil）
+    def vpad_stick=(v); @vpad_stick = v; end # @api private このタッチを捕捉している VirtualPad::Stick を設定します
 
     # 新しいタッチセッションを初期化します（通常は `Input` 内部で自動生成されます）。
     #
@@ -265,6 +265,7 @@ module Zenoo
     #
     # - `key` (`Symbol`, `Integer`): `KEY_MAP` のキーシンボルまたはキーコード
     # - 戻り値: `Integer`
+    # @api private
     def self.resolve_key(key)
       return key if key.is_a?(Integer)
       code = KEY_MAP[key]
@@ -276,6 +277,7 @@ module Zenoo
     #
     # - `button` (`Symbol`, `Integer`): `:left`, `:right`, `:middle` またはボタン番号
     # - 戻り値: `Integer`
+    # @api private
     def self.resolve_mouse(button)
       return button if button.is_a?(Integer)
       code = MOUSE_MAP[button]
@@ -679,6 +681,7 @@ module Zenoo
     #
     # - `btn` (`Symbol`, `Integer`): `:a`, `:b`, `:x`, `:y`, `:lb`, `:rb`, `:start`, `:back`, `:dpad_up` 等、またはボタン ID
     # - 戻り値: `Integer`
+    # @api private
     def self.resolve_gamepad_button(btn)
       return btn.to_i if btn.is_a?(Integer)
       case btn
@@ -706,6 +709,7 @@ module Zenoo
     #
     # - `axis` (`Symbol`, `Integer`): `:lx`, `:ly`, `:rx`, `:ry`, `:lt`, `:rt`（`:left_x`, `:left_trigger` 等も可）または軸 ID
     # - 戻り値: `Integer`
+    # @api private
     def self.resolve_gamepad_axis(axis)
       return axis if axis.is_a?(Integer)
       case axis
@@ -813,6 +817,7 @@ module Zenoo
     # - `vy` (`Numeric`): Y 軸生入力値
     # - `deadzone` (`Numeric`): 不感帯しきい値（`0.0 〜 1.0`、デフォルト: 0.2）
     # - 戻り値: `Array<Float>` `[x, y]`
+    # @api private
     def self.apply_deadzone(vx, vy, deadzone = 0.2)
       len = Math.sqrt(vx * vx + vy * vy)
       if len <= deadzone

@@ -4,6 +4,7 @@ require_relative 'sound'
 require_relative 'fm/patch'
 require_relative 'fm/chip'
 require_relative 'fm/presets'
+require_relative 'fm/mml'
 
 module Zenoo
   # YM2151 (OPM) 互換 FM 音源拡張モジュール
@@ -57,6 +58,7 @@ module Zenoo
       end
 
       # MIDI ノート番号を YM2151 の [KC, KF] へ変換する
+      # @api private
       def midi_to_kc_kf(midi_note, clock: Chip::DEFAULT_CLOCK)
         Chip.midi_to_kc_kf(midi_note, clock: clock)
       end
@@ -163,7 +165,8 @@ module Zenoo
         loop_end_frame   = loop_end ? (loop_end.to_f * sr).to_i : nil
 
         chip = Chip.new(sample_rate: sr, clock: clock)
-        ch_alg_fb = Array.new(8, 0)
+        ch_alg_fb  = Array.new(8, 0)
+        ch_patches = Array.new(8)
         gain = 0.22 * volume.to_f
         buf = []
 
@@ -181,7 +184,7 @@ module Zenoo
             cur_frame = target_frame
           end
 
-          apply_event(chip, ev, ch_alg_fb)
+          apply_event(chip, ev, ch_alg_fb, ch_patches)
           si += 1
         end
 
@@ -220,9 +223,68 @@ module Zenoo
         sound
       end
 
+      # MML ソースをコンパイルしてステレオ PCM 配列とループフレーム位置を生成する
+      # 戻り値: [pcm_array, loop_start_frame, loop_end_frame]
+      def mml_pcm(
+        source,
+        patches: nil,
+        default_patch: nil,
+        tempo: 120,
+        volume: 0.8,
+        clock: Chip::DEFAULT_CLOCK,
+        sample_rate: 44100
+      )
+        compiled = MML.compile(
+          source,
+          patches: patches,
+          default_patch: default_patch,
+          tempo: tempo
+        )
+        render_events_pcm(
+          compiled[:events],
+          duration: compiled[:duration],
+          loop_start: compiled[:loop_start],
+          loop_end: compiled[:loop_end],
+          volume: volume,
+          clock: clock,
+          sample_rate: sample_rate
+        )
+      end
+
+      # MML ソースから 1本のループ対応 Zenoo::Sound を生成する
+      def mml(
+        source,
+        patches: nil,
+        default_patch: nil,
+        tempo: 120,
+        volume: 0.8,
+        clock: Chip::DEFAULT_CLOCK,
+        sample_rate: 44100,
+        bus: :bgm
+      )
+        compiled = MML.compile(
+          source,
+          patches: patches,
+          default_patch: default_patch,
+          tempo: tempo
+        )
+        sound = render_events(
+          compiled[:events],
+          duration: compiled[:duration],
+          loop_start: compiled[:loop_start],
+          loop_end: compiled[:loop_end],
+          volume: volume,
+          clock: clock,
+          sample_rate: sample_rate,
+          bus: bus
+        )
+        sound.looping = true if compiled[:loop_start]
+        sound
+      end
+
       private
 
-      def apply_event(chip, ev, ch_alg_fb)
+      def apply_event(chip, ev, ch_alg_fb, ch_patches)
         etype = ev[:type]
         case etype
         when :patch
@@ -231,9 +293,13 @@ module Zenoo
           vel = ev.key?(:velocity) ? ev[:velocity] : 1.0
           ag  = ev.key?(:apply_global) ? !!ev[:apply_global] : false
           p.apply_to(chip, ch, velocity: vel, apply_global: ag)
-          ch_alg_fb[ch] = ((p.fb & 7) << 3) | (p.alg & 7)
+          ch_alg_fb[ch]  = ((p.fb & 7) << 3) | (p.alg & 7)
+          ch_patches[ch] = p
         when :note_on
           ch = ev[:ch].to_i & 7
+          if ev.key?(:velocity) && ch_patches[ch]
+            ch_patches[ch].apply_velocity(chip, ch, ev[:velocity])
+          end
           detune = ev.key?(:detune_cents) ? ev[:detune_cents] : 0.0
           chip.set_note(ch, ev[:note], detune_cents: detune)
           mask = ev.key?(:slot_mask) ? ev[:slot_mask] : 0x0F

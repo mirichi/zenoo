@@ -31,7 +31,7 @@ mkdir -p "${DOCS_SAMPLES_DIR}"
 touch "${PAGES_ROOT}/.nojekyll"
 
 # サンプル一覧目次 (../zenoo-pages/samples/index.html) を更新
-DOCS_SAMPLES_DIR="${DOCS_SAMPLES_DIR}" python3 tools/generate_sample_pages.py
+DOCS_SAMPLES_DIR="${DOCS_SAMPLES_DIR}" ruby tools/generate_sample_pages.rb
 
 # ビルドモード判定 (サイズより速度優先)
 case "${BUILD_MODE:-dev}" in
@@ -120,18 +120,19 @@ COMMON_SPINEL_LINK_FLAGS=(
 )
 
 patch_emscripten_js() {
-    python3 -c "
-import sys
-p = sys.argv[1]
-try:
-    s = open(p, 'r', encoding='utf-8').read()
-    s = s.replace('const total=Number(headers.get(\"Content-Length\")||packageSize);', 'const total=packageSize||Number(headers.get(\"Content-Length\")||0);')
-    if 'totalLoaded+=download.loaded;totalSize+=download.total}' in s and 'totalSize=Math.max(totalSize,totalLoaded);' not in s:
-        s = s.replace('totalLoaded+=download.loaded;totalSize+=download.total}', 'totalLoaded+=download.loaded;totalSize+=download.total}totalSize=Math.max(totalSize,totalLoaded);')
-    open(p, 'w', encoding='utf-8').write(s)
-except Exception as e:
-    print('Failed to patch', p, e)
-" "$1"
+    ruby -e '
+p = ARGV[0]
+begin
+  s = File.read(p, encoding: "UTF-8")
+  s = s.gsub("const total=Number(headers.get(\"Content-Length\")||packageSize);", "const total=packageSize||Number(headers.get(\"Content-Length\")||0);")
+  if s.include?("totalLoaded+=download.loaded;totalSize+=download.total}") && !s.include?("totalSize=Math.max(totalSize,totalLoaded);")
+    s = s.gsub("totalLoaded+=download.loaded;totalSize+=download.total}", "totalLoaded+=download.loaded;totalSize+=download.total}totalSize=Math.max(totalSize,totalLoaded);")
+  end
+  File.write(p, s, mode: "wb:UTF-8")
+rescue => e
+  puts "Failed to patch #{p} #{e}"
+end
+' "$1"
 }
 
 build_single_sample() {
@@ -159,7 +160,7 @@ build_single_sample() {
         --link "--shell-file=${STAGE_DIR}/${shell_file}"
 
     patch_emscripten_js "${tmp_out}/index.js"
-    python3 tools/generate_sample_pages.py --inject "${tmp_out}/index.html" "${src_rb}"
+    ruby tools/generate_sample_pages.rb --inject "${tmp_out}/index.html" "${src_rb}"
 
     cp "${tmp_out}"/* "${out_dir}/"
     rm -rf "${tmp_out}"
@@ -170,7 +171,7 @@ TARGET="${1:-all}"
 
 if [ "$TARGET" = "all" ]; then
     echo "=== Building ALL Samples ==="
-    for sample_name in $(python3 tools/generate_sample_pages.py --list); do
+    for sample_name in $(ruby tools/generate_sample_pages.rb --list); do
         build_single_sample "$sample_name"
     done
 else

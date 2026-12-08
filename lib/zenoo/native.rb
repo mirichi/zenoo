@@ -233,6 +233,7 @@ module Zenoo
     # GC 等により解放された `Image` ハンドル総数を返します（プロファイル・テスト用）。
     #
     # - 戻り値: `Integer`
+    # @api private
     def self.free_count
       Native::C.zen_ffi_image_free_count
     end
@@ -454,6 +455,7 @@ module Zenoo
       @ptr
     end
 
+    # @api private
     def initialize(vert_src, frag_src)
       ptr = Native::C.zen_ffi_shader_create(vert_src ? vert_src.to_s : "", frag_src ? frag_src.to_s : "")
       raise RuntimeError, "Failed to compile shader" unless ptr
@@ -463,31 +465,37 @@ module Zenoo
       Native.install_finalizer(self, @box, Native::KIND_SHADER)
     end
 
+    # int 型 uniform 変数を設定します
     def set_int(name, val)
       Native::C.zen_shader_set_int(@ptr, name.to_s, val.to_i)
       nil
     end
 
+    # float 型 uniform 変数を設定します
     def set_float(name, val)
       Native::C.zen_shader_set_float(@ptr, name.to_s, val.to_f)
       nil
     end
 
+    # vec2 型 uniform 変数を設定します
     def set_vec2(name, x, y)
       Native::C.zen_shader_set_vec2(@ptr, name.to_s, x.to_f, y.to_f)
       nil
     end
 
+    # vec3 型 uniform 変数を設定します
     def set_vec3(name, x, y, z)
       Native::C.zen_shader_set_vec3(@ptr, name.to_s, x.to_f, y.to_f, z.to_f)
       nil
     end
 
+    # vec4 型 uniform 変数を設定します
     def set_vec4(name, x, y, z, w)
       Native::C.zen_shader_set_vec4(@ptr, name.to_s, x.to_f, y.to_f, z.to_f, w.to_f)
       nil
     end
 
+    # vec4 配列の uniform 変数を設定します
     def set_vec4_array(name, data)
       str = data.is_a?(Array) ? data.pack("f*") : data.to_s
       count = str.bytesize / 16
@@ -495,6 +503,7 @@ module Zenoo
       nil
     end
 
+    # mat4 (4x4 行列) uniform 変数を設定します
     def set_mat4(name, mat)
       str = mat.is_a?(Array) ? mat.pack("f*") : mat.to_s
       raise ArgumentError, "Expected 16-element Array of floats or 64-byte String for mat4" if str.bytesize < 64
@@ -503,6 +512,7 @@ module Zenoo
       nil
     end
 
+    # sampler2D (テクスチャ) uniform 変数を設定します
     def set_texture(name, unit, image)
       Native::C.zen_shader_set_texture(@ptr, name.to_s, unit.to_i, image ? image.__ptr : nil)
       nil

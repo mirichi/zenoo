@@ -187,6 +187,7 @@ module Zenoo
     #
     # - `body` (`PhysicsSprite`, `Sprite`, `Zenoo::Collision::Shape`, `nil`): 対象オブジェクト（`PhysicsSprite` の `0` または負の質量、および `PhysicsSprite` 以外は静的扱いとして `0.0`）
     # - 戻り値: `Float`
+    # @api private
     def self.inv_mass_of(body)
       body.is_a?(PhysicsSprite) ? body.inv_mass : 0.0
     end
@@ -196,6 +197,7 @@ module Zenoo
     # - `body` (`PhysicsSprite`, `Sprite`, `Zenoo::Collision::Shape`, `nil`): 対象オブジェクト
     # - `mass` (`Float`, `nil`): 互換用の未使用引数（`PhysicsSprite` は自身の `mass` を使用）
     # - 戻り値: `Float`
+    # @api private
     def self.inv_inertia_of(body, mass = nil)
       body.is_a?(PhysicsSprite) ? body.inv_inertia : 0.0
     end
@@ -214,6 +216,7 @@ module Zenoo
     # - `ty` (`Float`): 単位接線 Y 成分
     # - `bounce_threshold` (`Float`): 微小衝突時に反発を無効化する速度閾値
     # - 戻り値: `Array<Float>`（`[jn, jt, total_jx, total_jy]`）
+    # @api private
     def self.compute_contact_impulse(vn, vt, kn, kt, restitution, friction, nx, ny, tx, ty, bounce_threshold: 0.5)
       jn = 0.0
       jt = 0.0

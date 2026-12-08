@@ -18,6 +18,7 @@ module Zenoo
     # - `win_w` (`Numeric`): 論理画面幅
     # - `win_h` (`Numeric`): 論理画面高さ
     # - 戻り値: `Boolean`
+    # @api private
     def self.in_zone?(zone, px, py, win_w, win_h)
       case zone
       when :left_half
@@ -65,15 +66,15 @@ module Zenoo
       def border_color=(v); @border_color = v; end # 外周ベースの枠線色を設定します
       def knob_color; @knob_color; end             # ノブの色 (`0..255`)
       def knob_color=(v); @knob_color = v; end     # ノブの色を設定します
-      def touch; @touch; end                       # 現在スティックを捕捉中の `Touch` インスタンス (`nil` で未捕捉)
-      def ox; @ox; end                             # 現在のスティック基準中心 X 座標
-      def oy; @oy; end                             # 現在のスティック基準中心 Y 座標
-      def cx; @cx; end                             # 現在のノブ中心 X 座標
-      def cy; @cy; end                             # 現在のノブ中心 Y 座標
-      def vx; @vx; end                             # 正規化入力 X 成分 (`-1.0..1.0`)
-      def vy; @vy; end                             # 正規化入力 Y 成分 (`-1.0..1.0`)
-      def last_ox; @last_ox; end                   # 直前に離した時点でのスティック基準中心 X 座標
-      def last_oy; @last_oy; end                   # 直前に離した時点でのスティック基準中心 Y 座標
+      def touch; @touch; end                       # @api private 現在スティックを捕捉中の `Touch` インスタンス (`nil` で未捕捉)
+      def ox; @ox; end                             # @api private 現在のスティック基準中心 X 座標
+      def oy; @oy; end                             # @api private 現在のスティック基準中心 Y 座標
+      def cx; @cx; end                             # @api private 現在のノブ中心 X 座標
+      def cy; @cy; end                             # @api private 現在のノブ中心 Y 座標
+      def vx; @vx; end                             # @api private 正規化入力 X 成分 (`-1.0..1.0`)
+      def vy; @vy; end                             # @api private 正規化入力 Y 成分 (`-1.0..1.0`)
+      def last_ox; @last_ox; end                   # @api private 直前に離した時点でのスティック基準中心 X 座標
+      def last_oy; @last_oy; end                   # @api private 直前に離した時点でのスティック基準中心 Y 座標
 
       # バーチャルアナログスティックを初期化します。
       #
@@ -138,6 +139,7 @@ module Zenoo
       # - `touches` (`Array<Touch>`): アクティブなタッチ配列
       # - `win_w` (`Float`): 論理画面幅
       # - `win_h` (`Float`): 論理画面高さ
+      # @api private
       def update(touches, win_w, win_h)
         @vx = 0.0
         @vy = 0.0
@@ -220,6 +222,7 @@ module Zenoo
       # スティックの外周ベースとノブを描画します（フローティング時は一定条件を満たすまで非表示）。
       #
       # - `z` (`Numeric`): 描画 Z オーダー
+      # @api private
       def draw(z)
         if @fixed_x && @fixed_y
           Window.draw_circle(@ox, @oy, @radius, color: @color, border_width: 3, border_color: @border_color, z: z)
@@ -259,8 +262,8 @@ module Zenoo
       def active_border_color=(v); @active_border_color = v; end # 押下時の枠線色を設定します
       def pressed; @pressed; end                             # 現在押下されているかどうか (`Boolean`)
       def pressed=(v); @pressed = v; end                     # 押下状態を設定します
-      def touch; @touch; end                                 # ボタンを捕捉中の `Touch` インスタンス (`nil` で未捕捉)
-      def touch=(v); @touch = v; end                         # 捕捉中の `Touch` インスタンスを設定します
+      def touch; @touch; end                                 # @api private ボタンを捕捉中の `Touch` インスタンス (`nil` で未捕捉)
+      def touch=(v); @touch = v; end                         # @api private 捕捉中の `Touch` インスタンスを設定します
 
       # バーチャルパッドの円形アクションボタンを初期化します。
       # `x:` / `y:` に負値を指定すると画面右端／下端からの相対座標として配置されます。
@@ -298,6 +301,7 @@ module Zenoo
       #
       # - `win_w` (`Numeric`): 論理画面幅
       # - 戻り値: `Float`
+      # @api private
       def screen_x(win_w)
         @x < 0.0 ? (win_w + @x) : @x
       end
@@ -306,6 +310,7 @@ module Zenoo
       #
       # - `win_h` (`Numeric`): 論理画面高さ
       # - 戻り値: `Float`
+      # @api private
       def screen_y(win_h)
         @y < 0.0 ? (win_h + @y) : @y
       end
@@ -321,6 +326,7 @@ module Zenoo
       # - `win_w` (`Numeric`): 論理画面幅
       # - `win_h` (`Numeric`): 論理画面高さ
       # - `z` (`Numeric`): 描画 Z オーダー
+      # @api private
       def draw(win_w, win_h, z)
         bx = screen_x(win_w)
         by = screen_y(win_h)
@@ -406,6 +412,7 @@ module Zenoo
       # - `stick_moving` (`Boolean`): いずれかのスティックが現在移動中か
       # - `win_w` (`Numeric`): 論理画面幅
       # - `win_h` (`Numeric`): 論理画面高さ
+      # @api private
       def update(touches, sticks, stick_moving, win_w, win_h)
         # 既に終了して存在しないタッチ参照を掃除
         ci = 0
@@ -448,6 +455,7 @@ module Zenoo
       # - `win_w` (`Numeric`): 論理画面幅
       # - `win_h` (`Numeric`): 論理画面高さ
       # - `z` (`Numeric`): 描画 Z オーダー
+      # @api private
       def draw(win_w, win_h, z)
         return unless @guide_text && !@guide_text.empty?
         gx = @guide_x ? (@guide_x < 0.0 ? win_w + @guide_x : @guide_x) : (win_w * 0.5)
@@ -689,6 +697,7 @@ module Zenoo
     end
 
     # `mouse_input = true` 時に追跡中の擬似マウスタッチを消費済みにします（`Input.consume_mouse!` から内部的に呼ばれます）。
+    # @api private
     def consume_mouse_touch!
       @mouse_touch.consume! if @mouse_touch
     end

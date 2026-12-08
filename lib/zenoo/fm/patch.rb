@@ -454,6 +454,27 @@ module Zenoo
         self
       end
 
+      # ノートごとのベロシティ (0.0..1.0) に応じてキャリアオペレータの TL レジスタを更新する
+      def apply_velocity(chip, ch, velocity)
+        ch_idx = ch.to_i & 7
+        vel = velocity.to_f
+        vel = 0.001 if vel < 0.001
+        vel = 1.0 if vel > 1.0
+        vel_tl_offset = vel < 1.0 ? (-20.0 * Math.log10(vel) / 0.75).round : 0
+        mask = CARRIER_MASKS[@alg]
+
+        op = 0
+        while op < 4
+          if (mask & (1 << op)) != 0
+            op_p = @operators[op]
+            eff_tl = clamp_int(op_p.tl + vel_tl_offset, 0, 127)
+            chip.write(0x60 + OP_TO_REG_OFFSET[op] + ch_idx, eff_tl & 127)
+          end
+          op += 1
+        end
+        self
+      end
+
       # VOPM (.opm) 形式で出力する
       def to_opm(number: 0)
         pan_val = case @pan

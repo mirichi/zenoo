@@ -260,6 +260,7 @@ if __FILE__ == $0
   export_box     = nil
   btn_copy_opm   = nil
   btn_copy_ruby  = nil
+  tb_mml         = nil
   lbl_status     = nil
 
   # 前方宣言用の Proc 参照
@@ -857,6 +858,22 @@ if __FILE__ == $0
       row.button("Arp", flex: 1)   { play_phrase.call(:arp) }
       row.button("Chord", flex: 1) { play_phrase.call(:chord) }
       row.button("Bass", flex: 1)  { play_phrase.call(:bass) }
+    end
+
+    play_mml_preview = lambda do
+      begin
+        pcm, = FM.mml_pcm(tb_mml.text, default_patch: patch, volume: 0.9, sample_rate: SAMPLE_RATE)
+        play_pcm_buffer.call(pcm, "Playing MML [#{patch.name}]")
+      rescue ArgumentError => e
+        status_msg = "MML Error: #{e.message}"
+        lbl_status.text = "Status: #{status_msg}" if lbl_status
+      end
+    end
+
+    w.hbox(padding: 0, gap: 6, height: 24) do |row|
+      tb_mml = row.text_box("t140 o4 l8 c e g >c< b g e c", flex: 1, placeholder: "MML phrase...")
+      tb_mml.on_submit { play_mml_preview.call }
+      row.button("Play MML", width: 78) { play_mml_preview.call }
     end
 
     lbl_waveinfo = w.label("Waveform (#{sound_dur_sec.round(2)}s | #{sound_frames} frames)", size: 11, color: [165, 180, 200])

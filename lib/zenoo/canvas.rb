@@ -30,6 +30,7 @@ module Zenoo
     # 2D 変換行列 [a, c, e; b, d, f; 0, 0, 1]
     # x' = a*x + c*y + e
     # y' = b*x + d*y + f
+    # @api private
     class Transform
       def a; @a; end         # 2x3 アフィン変換行列の (0, 0) 成分（X スケール/回転）
       def a=(v); @a = v; end # 変換行列の a 成分を設定します
@@ -102,6 +103,7 @@ module Zenoo
       end
     end
 
+    # @api private
     class SubPath
       def points; @points; end         # サブパスを構成する頂点座標 `[x, y]` の配列
       def points=(v); @points = v; end # サブパスの頂点配列を設定します

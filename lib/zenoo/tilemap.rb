@@ -105,10 +105,10 @@ module Zenoo
       def total_frames; @total_frames; end   # アニメーションの総コマ数
       def current_frame; @current_frame; end # 現在のコマ番号（0始まり）
       def current_frame=(v); @current_frame = v; end # 現在のコマ番号を設定します
-      def timer; @timer; end                 # 現在コマの経過フレーム数カウンタ
-      def timer=(v); @timer = v; end         # 経過フレーム数カウンタを設定します
-      def changed; @changed; end             # 直前の `step!` でコマが切り替わったかどうか (`Boolean`)
-      def changed=(v); @changed = v; end     # コマ切り替わりフラグを設定します
+      def timer; @timer; end                 # @api private 現在コマの経過フレーム数カウンタ
+      def timer=(v); @timer = v; end         # @api private 経過フレーム数カウンタを設定します
+      def changed; @changed; end             # @api private 直前の `step!` でコマが切り替わったかどうか (`Boolean`)
+      def changed=(v); @changed = v; end     # @api private コマ切り替わりフラグを設定します
 
       # アニメーションタイル定義を初期化します。
       #
@@ -139,6 +139,7 @@ module Zenoo
       end
 
       # 1フレーム進める (コマが切り替わったら true を返す)
+      # @api private
       def step!
         return false if @total_frames <= 1
         @changed = false
@@ -152,6 +153,7 @@ module Zenoo
         @changed
       end
 
+      # @api private
       def reset!
         @current_frame = 0
         @timer = 0
@@ -262,6 +264,7 @@ module Zenoo
       end
 
       # 行列サイズの更新と、行管理バッファのリサイズ
+      # @api private
       def refresh_size!
         @rows = @data.is_a?(Array) ? @data.size : 0
         max_c = 0
@@ -294,6 +297,7 @@ module Zenoo
       end
 
       # レイヤー全体の Mesh を再構築対象としてマーク
+      # @api private
       def invalidate!
         @all_dirty = true
       end
@@ -449,6 +453,7 @@ module Zenoo
       end
 
       # アニメーションコマが変化した行の IBO (インデックスバッファ) のみを高速更新
+      # @api private
       def update_animations
         return if @row_anim_entries.empty?
 
@@ -911,13 +916,14 @@ module Zenoo
     def cols; @cols; end                               # マップ列数
     def rows; @rows; end                               # マップ行数
     def layers; @layers; end                           # レイヤーハッシュ (`{ name => Layer }`)
-    def max_root_offset; @max_root_offset; end         # 背高タイルの最大根元オフセット行数
-    def max_tall_tile_rows; @max_tall_tile_rows; end   # マップ内の最大背高タイル行数
-    def base_texture_image; @base_texture_image; end   # タイルセットの基準テクスチャ画像 (`Image`)
+    def max_root_offset; @max_root_offset; end         # @api private 背高タイルの最大根元オフセット行数
+    def max_tall_tile_rows; @max_tall_tile_rows; end   # @api private マップ内の最大背高タイル行数
+    def base_texture_image; @base_texture_image; end   # @api private タイルセットの基準テクスチャ画像 (`Image`)
 
     # 消滅済みかどうかを返します（タイルマップは常に `false`）。
     #
     # - 戻り値: `Boolean`
+    # @api private
     def vanished?; false; end
 
     # タイルマップを初期化
@@ -1054,6 +1060,7 @@ module Zenoo
     #
     # - `tile_id` (`Integer`, `nil`): タイル ID
     # - 戻り値: `Integer` 根元までの下方向行数
+    # @api private
     def tile_root_offset(tile_id)
       return 0 if tile_id.nil? || tile_id < 0
       @tile_root_offsets[tile_id] || 0
@@ -1185,6 +1192,7 @@ module Zenoo
     end
 
     # 全レイヤーの最大行列サイズを再集計
+    # @api private
     def refresh_size!
       max_r = 0
       max_c = 0

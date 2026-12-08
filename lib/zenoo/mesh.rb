@@ -92,8 +92,8 @@ module Zenoo
     def rows; @rows; end                   # 格子メッシュの縦分割数
     def vertex_count; @vertex_count; end   # 頂点バッファ内の総頂点数
     def index_count; @index_count; end     # インデックス配列の要素数
-    def pipeline; @pipeline; end           # 使用する描画パイプライン (`Backend::Pipeline`)
-    def native_mesh; @native_mesh; end     # ネイティブ GPU メッシュハンドル (`Native::Mesh`)
+    def pipeline; @pipeline; end           # @api private 使用する描画パイプライン (`Backend::Pipeline`)
+    def native_mesh; @native_mesh; end     # @api private ネイティブ GPU メッシュハンドル (`Native::Mesh`)
     def vertices; @vertices; end           # 現在の頂点配列（各要素 8 floats）
     def base_vertices; @base_vertices; end # 初期状態の基準頂点配列（`reset!` 用）
     def indices; @indices; end             # インデックス配列 (`Array<Integer>`)
@@ -1005,6 +1005,7 @@ module Zenoo
     end
 
     # 変形により Dirty になっている場合のみ VRAM の VBO を更新
+    # @api private
     def sync_to_gpu_if_dirty!
       return unless @dirty && @managed && @vertices && @native_mesh
       @data = @vertices.pack("f*")
@@ -1035,6 +1036,7 @@ module Zenoo
       end
     end
 
+    # @api private
     def initialize_copy(other)
       @vertices = other.vertices ? other.vertices.dup : nil
       @base_vertices = other.base_vertices ? other.base_vertices.dup : nil
@@ -1065,6 +1067,7 @@ module Zenoo
       end
     end
 
+    # @api private
     def pipeline=(new_pipeline)
       @pipeline = resolve_pipeline(new_pipeline)
       rebuild_raw_native_mesh if !@managed && @data && @count > 0
@@ -1073,30 +1076,37 @@ module Zenoo
     # ------------------------------------------------------------------
     # 4. Image 互換インターフェース & 描画メソッド
     # ------------------------------------------------------------------
+    # @api private
     def x
       @image ? @image.x : 0
     end
 
+    # @api private
     def y
       @image ? @image.y : 0
     end
 
+    # @api private
     def texture_width
       @image ? @image.texture_width : 1
     end
 
+    # @api private
     def texture_height
       @image ? @image.texture_height : 1
     end
 
+    # @api private
     def texture_id
       @image ? @image.texture_id : 0
     end
 
+    # @api private
     def uv
       @image ? @image.uv : [0.0, 0.0, 1.0, 1.0]
     end
 
+    # @api private
     def sub_image?
       @image ? @image.sub_image? : false
     end
@@ -1156,6 +1166,7 @@ module Zenoo
     end
 
     # アルファ値の正規化 (0〜255 -> 0.0..1.0)
+    # @api private
     def self.normalize_alpha_val(val)
       return 1.0 if val.nil?
       (val.to_f * INV_255).clamp(0.0, 1.0)
@@ -1353,7 +1364,7 @@ module Zenoo
     def layout; @layout; end               # インスタンス属性の頂点レイアウト (`Array<Integer>`)
     def count; @count; end                 # 描画対象のインスタンス数
     def data; @data; end                   # CPU 側に保持されたバイナリデータ (`retain_data: false` 時は `nil`)
-    def native_buffer; @native_buffer; end # ネイティブ GPU インスタンスバッファハンドル
+    def native_buffer; @native_buffer; end # @api private ネイティブ GPU インスタンスバッファハンドル
 
     # インスタンスバッファを生成する
     #

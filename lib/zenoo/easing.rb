@@ -181,6 +181,7 @@ module Zenoo
     #
     # - `t` (`Float`): 経過進捗率（`0.0 〜 1.0`）
     # - 戻り値: `Float`
+    # @api private
     def calc_bounce_out(t)
       if t < (1.0 / 2.75)
         7.5625 * t * t

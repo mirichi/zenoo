@@ -3,6 +3,7 @@
 module Zenoo
   module UI
     # Spinel AOT で Float/RbVal の .clamp が未定義になるケースを避ける型明示ヘルパー
+    # @api private
     def self.clamp_f(val, min_val, max_val)
       v = val.to_f
       lo = min_val.to_f
@@ -12,6 +13,7 @@ module Zenoo
       v
     end
 
+    # @api private
     def self.clamp_i(val, min_val, max_val)
       v = val.to_i
       lo = min_val.to_i
@@ -31,6 +33,7 @@ module Zenoo
         super(x, y, width: width, height: height, interactive: false, **opts)
       end
 
+      # @api private
       def draw_self
         th = theme
         ry = (screen_top + screen_height * 0.5).floor
@@ -80,8 +83,10 @@ module Zenoo
       def image=(val)
         @source_image = val
       end
+      # @api private
       def collider_radius = @radius
 
+      # @api private
       def draw_self
         rx = screen_left
         ry = screen_top
@@ -161,6 +166,7 @@ module Zenoo
       def width     = @width || ui_font.text_width(@text, font_size)
       def height    = @height || (font_size + 4.0)
 
+      # @api private
       def draw_self
         return if @text.empty?
         th = theme
@@ -186,9 +192,12 @@ module Zenoo
       end
 
       def active? = !!@active
+      # @api private
       def collider_radius = theme.radius
+      # @api private
       def on_ui_accept = (trigger_click!; true)
 
+      # @api private
       def draw_self
         th = theme
         bg = if pressed?
@@ -248,8 +257,10 @@ module Zenoo
         @checked = !!val
       end
       def on_change(&block) = (@on_change_proc = block; self)
+      # @api private
       def on_ui_accept = (trigger_click!; true)
 
+      # @api private
       def trigger_click!
         self.checked = !@checked
         @on_change_proc&.call(@checked)
@@ -259,6 +270,7 @@ module Zenoo
 
     # 四角チェックボックス
     class Checkbox < ToggleBase
+      # @api private
       def draw_self
         th = theme
         lx = screen_left
@@ -299,6 +311,7 @@ module Zenoo
         super
       end
 
+      # @api private
       def draw_self
         th = theme
         lx = screen_left
@@ -361,8 +374,10 @@ module Zenoo
 
       def checked? = @checked
       def on_change(&block) = (@on_change_proc = block; self)
+      # @api private
       def on_ui_accept = (trigger_click!; true)
 
+      # @api private
       def trigger_click!
         unless @checked
           scope_root = (!@group.nil? && (st = stage)) ? st : @parent
@@ -373,6 +388,7 @@ module Zenoo
         super
       end
 
+      # @api private
       def draw_self
         th = theme
         sy = world_scale_y
@@ -449,6 +465,7 @@ module Zenoo
         UI.clamp_f((@value - @min) / span, 0.0, 1.0)
       end
 
+      # @api private
       def draw_self
         th = theme
         rx = screen_left
@@ -505,6 +522,7 @@ module Zenoo
         self.drag_target = nil
       end
 
+      # @api private
       def set_default_collider
         ox, oy, tw, th_b, rad = track_local_bounds
         set_collider(:rect, width: tw, height: th_b,
@@ -512,6 +530,7 @@ module Zenoo
                      at: :top_left, radius: rad)
       end
 
+      # @api private
       def sync_collider_shape
         col = @collider_shape
         return unless col && col.shape_type == Collision::TYPE_RECT
@@ -523,6 +542,7 @@ module Zenoo
         col.radius = rad
       end
 
+      # @api private
       def cursor_shape = :hand
       def on_change(&block) = (@on_change_proc = block; self)
 
@@ -530,6 +550,7 @@ module Zenoo
         @value = snap_value(UI.clamp_f(v, @min, @max))
       end
 
+      # @api private
       def on_ui_step(dx, _dy)
         return false if dx == 0
         delta = @step || ((@max - @min) * 0.05)
@@ -537,11 +558,13 @@ module Zenoo
         true
       end
 
+      # @api private
       def on_pointer_down(mx, my)
         super
         update_value_from_x(mx)
       end
 
+      # @api private
       def on_pointer_drag(mx, my)
         super
         update_value_from_x(mx) if dragging?
@@ -595,6 +618,7 @@ module Zenoo
         super(label, value, min, max, x, y, width: width, height: height, step: step, format: format, unit: unit, **opts, &block)
       end
 
+      # @api private
       def track_local_bounds
         th = theme
         rw = width
@@ -606,6 +630,7 @@ module Zenoo
         [ox, bar_y, tw, bar_h, th.radius]
       end
 
+      # @api private
       def draw_self
         th = theme
         lx = screen_left
@@ -651,12 +676,14 @@ module Zenoo
         @height || (theme.control_height + 6.0)
       end
 
+      # @api private
       def track_local_bounds
         th = theme
         bar_y = th.font_size + 2.0
         [0.0, bar_y, [width, 1.0].max, 17.0, 4.0]
       end
 
+      # @api private
       def draw_self
         th = theme
         lx = screen_left
@@ -708,6 +735,7 @@ module Zenoo
         super(x, y, width: width, height: height, **opts)
       end
 
+      # @api private
       def cursor_shape = @hover_part ? :hand : :arrow
       def on_change(&block) = (@on_change_proc = block; self)
 
@@ -715,12 +743,14 @@ module Zenoo
         @value = clamp_val(val)
       end
 
+      # @api private
       def on_ui_step(dx, _dy)
         return false if dx == 0
         set_value_from_user(@value + dx * @step)
         true
       end
 
+      # @api private
       def set_default_collider
         ox, oy, cw, ch, rad = ctrl_local_bounds
         set_collider(:rect, width: cw, height: ch,
@@ -728,6 +758,7 @@ module Zenoo
                      at: :top_left, radius: rad)
       end
 
+      # @api private
       def sync_collider_shape
         col = @collider_shape
         return unless col && col.shape_type == Collision::TYPE_RECT
@@ -739,14 +770,17 @@ module Zenoo
         col.radius = rad
       end
 
+      # @api private
       def on_pointer_move(mx, _my)
         @hover_part = hit_part(mx)
       end
 
+      # @api private
       def on_pointer_leave
         @hover_part = nil
       end
 
+      # @api private
       def on_pointer_down(mx, _my)
         super
         part = hit_part(mx)
@@ -757,6 +791,7 @@ module Zenoo
         end
       end
 
+      # @api private
       def draw_self
         th = theme
         lx = screen_left
@@ -848,7 +883,7 @@ module Zenoo
       def label=(v); @label = v; end         # ラベル文字列を設定します
       def items; @items; end                 # 選択肢文字列の配列 (`Array<String>`)
       def selected_index; @selected_index; end # 現在選択中のインデックス (`-1` で未選択)
-      def popup_collider; @popup_collider; end # 展開中ポップアップの当たり判定用コライダー (`Collision::Rect`)
+      def popup_collider; @popup_collider; end # @api private 展開中ポップアップの当たり判定用コライダー (`Collision::Rect`)
 
       def initialize(items = [], selected_index = 0, x = 0.0, y = 0.0,
                      width: 200.0, height: nil, label: "", max_items: 8, **opts, &block)
@@ -863,12 +898,16 @@ module Zenoo
         super(x, y, width: width, height: height, **opts)
       end
 
+      # @api private
       def cursor_shape       = :hand
+      # @api private
       def popup_cursor_shape = :hand
+      # @api private
       def collider_radius    = theme.radius
       def on_change(&block)  = (@on_change_proc = block; self)
       def selected_item      = (@selected_index >= 0) ? @items[@selected_index] : nil
 
+      # @api private
       def open_popup!
         return self if @items.empty?
         super
@@ -892,11 +931,13 @@ module Zenoo
         end
       end
 
+      # @api private
       def on_pointer_down(_mx, _my)
         super
         popup_open? ? close_popup! : open_popup! unless @items.empty?
       end
 
+      # @api private
       def on_ui_accept
         return false if @items.empty?
         if popup_open?
@@ -917,12 +958,14 @@ module Zenoo
         true
       end
 
+      # @api private
       def on_ui_cancel
         return false unless popup_open?
         close_popup!
         true
       end
 
+      # @api private
       def on_ui_step(_dx, dy)
         return false unless popup_open? && dy != 0 && !@items.empty?
         base = @hover_item_idx.nil? ? (@selected_index >= 0 ? @selected_index : 0) : @hover_item_idx
@@ -937,22 +980,26 @@ module Zenoo
         true
       end
 
+      # @api private
       def on_popup_open
         @hover_item_idx = nil
         ensure_selected_visible
         compute_popup_layout
       end
 
+      # @api private
       def on_popup_close
         @hover_item_idx = nil
       end
 
+      # @api private
       def hit_test_popup?(mx, my)
         return false if @items.empty?
         compute_popup_layout
         Collision.check(UI.point_collider(mx, my), @popup_collider)
       end
 
+      # @api private
       def on_popup_move(mx, my)
         unless hit_test_popup?(mx, my)
           @hover_item_idx = nil
@@ -968,6 +1015,7 @@ module Zenoo
         end
       end
 
+      # @api private
       def on_popup_wheel(dy)
         max_scroll = [@items.length - @max_items, 0].max
         return false if max_scroll <= 0
@@ -975,6 +1023,7 @@ module Zenoo
         true
       end
 
+      # @api private
       def on_popup_down(mx, my)
         on_popup_move(mx, my)
         return unless @hover_item_idx
@@ -984,6 +1033,7 @@ module Zenoo
         @on_change_proc&.call(@selected_index, selected_item) if @selected_index != old
       end
 
+      # @api private
       def draw_self
         th = theme
         rx = screen_left
@@ -1019,6 +1069,7 @@ module Zenoo
         draw_focus_ring(rx, ry, rw, rh, radius: th.radius) if focused?
       end
 
+      # @api private
       def draw_popup
         return if @items.empty?
         th = theme
@@ -1147,7 +1198,9 @@ module Zenoo
         super(x, y, width: width, height: height, **opts)
       end
 
+      # @api private
       def captures_text_input? = true
+      # @api private
       def cursor_shape = :ibeam
       def on_change(&block) = (@on_change_proc = block; self)
       def on_submit(&block) = (@on_submit_proc = block; self)
@@ -1168,6 +1221,7 @@ module Zenoo
         @scroll_x = 0.0 if @text.empty?
       end
 
+      # @api private
       def set_default_collider
         ox, oy, bw, bh, rad = box_local_bounds
         set_collider(:rect, width: bw, height: bh,
@@ -1175,6 +1229,7 @@ module Zenoo
                      at: :top_left, radius: rad)
       end
 
+      # @api private
       def sync_collider_shape
         col = @collider_shape
         return unless col && col.shape_type == Collision::TYPE_RECT
@@ -1186,6 +1241,7 @@ module Zenoo
         col.radius = rad
       end
 
+      # @api private
       def on_pointer_down(mx, _my)
         super
         idx = index_at_mouse_x(mx)
@@ -1201,6 +1257,7 @@ module Zenoo
         @blink_start_frame = UI.frame
       end
 
+      # @api private
       def on_pointer_drag(mx, _my)
         super
         return unless @dragging_sel
@@ -1209,16 +1266,19 @@ module Zenoo
         @blink_start_frame = UI.frame
       end
 
+      # @api private
       def on_pointer_up(_mx, _my, _inside)
         @dragging_sel = false
         @sel_anchor = nil if @sel_anchor == @cursor_pos
         super
       end
 
+      # @api private
       def on_focus
         @blink_start_frame = UI.frame
       end
 
+      # @api private
       def on_blur
         @sel_anchor = nil
         @dragging_sel = false
@@ -1228,6 +1288,7 @@ module Zenoo
         Input.set_ime_position(-1, -1)
       end
 
+      # @api private
       def on_focused_update
         return unless @enabled
 
@@ -1370,6 +1431,7 @@ module Zenoo
         Input.consume_keyboard!
       end
 
+      # @api private
       def draw_self
         th = theme
         unless @label.empty?
@@ -1606,7 +1668,9 @@ module Zenoo
         super(x, y, width: width, height: height, **opts)
       end
 
+      # @api private
       def cursor_shape = :hand
+      # @api private
       def collider_radius = theme.radius
       def on_change(&block) = (@on_change_proc = block; self)
       def selected_item = @items[@selected_index]
@@ -1621,14 +1685,17 @@ module Zenoo
         @selected_index = @items.empty? ? 0 : UI.clamp_i(idx, 0, @items.length - 1)
       end
 
+      # @api private
       def on_pointer_move(mx, _my)
         @hover_index = tab_index_at(mx)
       end
 
+      # @api private
       def on_pointer_leave
         @hover_index = nil
       end
 
+      # @api private
       def on_pointer_down(mx, _my)
         super
         idx = tab_index_at(mx)
@@ -1638,6 +1705,7 @@ module Zenoo
         end
       end
 
+      # @api private
       def on_ui_step(dx, _dy)
         return false if dx == 0 || @items.empty?
         ni = UI.clamp_i(@selected_index + dx, 0, @items.length - 1)
@@ -1648,6 +1716,7 @@ module Zenoo
         true
       end
 
+      # @api private
       def draw_self
         rx = screen_left
         ry = screen_top
@@ -1731,6 +1800,7 @@ module Zenoo
         super(x, y, width: width, height: height, **opts)
       end
 
+      # @api private
       def cursor_shape = (@selectable && !@hover_index.nil?) ? :hand : :arrow
       def on_change(&block) = (@on_change_proc = block; self)
       def selected_row = (@selected_index && @selected_index >= 0) ? @rows[@selected_index] : nil
@@ -1750,6 +1820,7 @@ module Zenoo
         @selected_index = normalize_selected_index(idx)
       end
 
+      # @api private
       def set_default_collider
         ox, oy, tw, th_b, rad = table_local_bounds
         set_collider(:rect, width: tw, height: th_b,
@@ -1757,6 +1828,7 @@ module Zenoo
                      at: :top_left, radius: rad)
       end
 
+      # @api private
       def sync_collider_shape
         col = @collider_shape
         return unless col && col.shape_type == Collision::TYPE_RECT
@@ -1768,14 +1840,17 @@ module Zenoo
         col.radius = rad
       end
 
+      # @api private
       def on_pointer_move(mx, my)
         @hover_index = @selectable ? row_index_at(mx, my) : nil
       end
 
+      # @api private
       def on_pointer_leave
         @hover_index = nil
       end
 
+      # @api private
       def on_wheel(dy)
         max_s = max_scroll_y
         return false if max_s <= 0.0
@@ -1783,6 +1858,7 @@ module Zenoo
         true
       end
 
+      # @api private
       def on_pointer_down(mx, my)
         super
         return unless @selectable
@@ -1793,6 +1869,7 @@ module Zenoo
         end
       end
 
+      # @api private
       def on_ui_step(_dx, dy)
         return false if !@selectable || dy == 0 || @rows.empty?
         ni = @selected_index.nil? ? (dy > 0 ? 0 : @rows.length - 1) : UI.clamp_i(@selected_index + dy, 0, @rows.length - 1)
@@ -1804,6 +1881,7 @@ module Zenoo
         true
       end
 
+      # @api private
       def draw_self
         th = theme
         sx = world_scale_x
@@ -2046,6 +2124,7 @@ module Zenoo
         super(x, y, width: width, height: height, **opts)
       end
 
+      # @api private
       def on_pointer_move(mx, my)
         rx = screen_left
         ry = screen_top
@@ -2068,10 +2147,12 @@ module Zenoo
         end
       end
 
+      # @api private
       def on_pointer_leave
         @hover_bar = nil
       end
 
+      # @api private
       def draw_self
         rx = screen_left
         ry = screen_top

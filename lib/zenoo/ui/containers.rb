@@ -29,8 +29,11 @@ module Zenoo
         self
       end
 
+      # @api private
       def hovered?(w)    = @hovered_widget.equal?(w)
+      # @api private
       def focused?(w)    = @focused_widget.equal?(w)
+      # @api private
       def popup_open?(w) = @popup_widget.equal?(w)
 
       # このステージがいずれかのポインタ状態（ドラッグ/ホバー/ポップアップ）を保持しているか
@@ -46,6 +49,7 @@ module Zenoo
         @focused_widget&.on_focus
       end
 
+      # @api private
       def open_popup(w)
         return if @popup_widget.equal?(w)
         if @popup_widget
@@ -57,6 +61,7 @@ module Zenoo
         w&.on_popup_open
       end
 
+      # @api private
       def close_popup(w = nil)
         return unless @popup_widget
         return if w && !@popup_widget.equal?(w)
@@ -112,6 +117,7 @@ module Zenoo
         super
       end
 
+      # @api private
       def focusable_widgets
         list = []
         collect_focusables(self, list)
@@ -413,6 +419,7 @@ module Zenoo
       def padding = @explicit_pad || theme.padding
       def height  = @height || content_height
 
+      # @api private
       def mark_layout_dirty!
         @layout_dirty = true
         @parent.mark_layout_dirty! if @parent.is_a?(Widget)
@@ -430,14 +437,19 @@ module Zenoo
         @layout_dirty = true if height != old_h
       end
 
+      # @api private
       def scroll_offset_y
         0.0
       end
 
+      # @api private
       def top_padding    = padding
+      # @api private
       def right_padding  = padding
+      # @api private
       def bottom_padding = padding
 
+      # @api private
       def ensure_layout
         perform_layout if @layout_dirty
       end
@@ -466,6 +478,7 @@ module Zenoo
         tp + bp + sum + ((@direction == :column && count > 1) ? g * (count - 1) : 0.0)
       end
 
+      # @api private
       def perform_layout
         @layout_dirty = false
         ch = @children
@@ -569,10 +582,14 @@ module Zenoo
         super(x, y, width: width, height: height, padding: padding, gap: gap, clip_children: true, interactive: true, **opts)
       end
 
+      # @api private
       def collider_radius = theme.radius
+      # @api private
       def cursor_shape    = (@hover_sb || @dragging_sb) ? :hand : :arrow
+      # @api private
       def right_padding   = padding + (max_scroll_y > 0.0 ? SB_WIDTH : 0.0)
 
+      # @api private
       def perform_layout
         max_s = max_scroll_y
         @scroll_y = max_s if @scroll_y > max_s
@@ -580,6 +597,7 @@ module Zenoo
         super
       end
 
+      # @api private
       def find_hit(px, py)
         return nil if @vanished || !@visible || !@enabled
         ensure_layout
@@ -589,14 +607,17 @@ module Zenoo
         super
       end
 
+      # @api private
       def on_pointer_move(mx, my)
         @hover_sb = max_scroll_y > 0.0 && in_scrollbar_track?(mx, my)
       end
 
+      # @api private
       def on_pointer_leave
         @hover_sb = false
       end
 
+      # @api private
       def on_pointer_down(mx, my)
         super
         return unless max_scroll_y > 0.0 && in_scrollbar_track?(mx, my)
@@ -610,6 +631,7 @@ module Zenoo
         end
       end
 
+      # @api private
       def on_pointer_drag(_mx, my)
         super
         return unless @dragging_sb
@@ -617,15 +639,18 @@ module Zenoo
         update_scroll_from_pointer(my, ty, th, thumb_h)
       end
 
+      # @api private
       def on_pointer_up(mx, my, inside)
         @dragging_sb = false
         super
       end
 
+      # @api private
       def draw_overlay
         draw_scrollbar if max_scroll_y > 0.0
       end
 
+      # @api private
       def draw_self
         th = theme
         ui_draw_rect(screen_left, screen_top, screen_width, screen_height,
@@ -698,12 +723,15 @@ module Zenoo
         super(x, y, width: width, height: height, clip_children: true, interactive: interactive, **opts)
       end
 
+      # @api private
       def collider_radius = @radius || (theme.radius + 2.0)
 
+      # @api private
       def top_padding
         @title.empty? ? padding : (padding + theme.header_height)
       end
 
+      # @api private
       def draw_self
         th = theme
         rad = @radius || (th.radius + 2.0)
@@ -724,6 +752,7 @@ module Zenoo
       include Draggable
 
       # ウィンドウ右下のリサイズハンドル
+      # @api private
       class ResizeGrip < Widget
         include Draggable
 
@@ -777,8 +806,11 @@ module Zenoo
         @body.add(child)
       end
 
+      # @api private
       def bring_to_front_on_click? = true
+      # @api private
       def cursor_shape             = :arrow
+      # @api private
       def collider_radius          = theme.radius + 2.0
 
       def width=(v)
@@ -801,6 +833,7 @@ module Zenoo
         end
       end
 
+      # @api private
       def on_pointer_down(mx, my)
         return if @header_h > 0.0 && my > screen_top + @header_h * world_scale_y
         super
@@ -818,6 +851,7 @@ module Zenoo
         end
       end
 
+      # @api private
       def draw_self
         th = theme
         bd = dragging? ? th.win_border_active : th.win_border
