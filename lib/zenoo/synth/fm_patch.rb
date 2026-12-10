@@ -227,9 +227,11 @@ module Zenoo
       end
 
       def decay_inc_per_tick(er)
+        return 0.0 if er <= 0
+        return 8.0 if er >= 60
         q = er >> 2
         r = er & 3
-        (4.0 + r.to_f) * (2.0 ** (q - 13))
+        (4.0 + r.to_f) * (2.0 ** (q - 14))
       end
 
       def decay_seconds_for_er(er)
@@ -238,7 +240,7 @@ module Zenoo
       end
 
       def attack_seconds_for_er(er)
-        k = decay_inc_per_tick(er) * 0.015
+        k = decay_inc_per_tick(er) * 0.0625
         k = 0.99 if k > 0.99
         ticks = Math.log(1.0 / 1024.0) / Math.log(1.0 - k)
         ticks / eg_tick_rate

@@ -311,6 +311,7 @@ struct ZenSynth {
 
     int      fm_lfo_freq;
     int      fm_lfo_wave;
+    int      fm_lfo_reset;
     int      fm_pmd;
     int      fm_amd;
     double   fm_lfo_phase;
@@ -364,10 +365,15 @@ static const int    s_op_to_reg_off[4]   = { 0x00, 0x10, 0x08, 0x18 };
 static const int    s_kc_note_to_semi[16]= { 0, 1, 2, 2, 3, 4, 5, 5, 6, 7, 8, 8, 9, 10, 11, 11 };
 static const int    s_semi_to_kc_note[12]= { 0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14 };
 static const int    s_carrier_masks[8]   = { 0x08, 0x08, 0x08, 0x08, 0x0A, 0x0E, 0x0E, 0x0F };
-static const double s_fb_scale[8]        = { 0.0, 1.0 / 64.0, 1.0 / 32.0, 1.0 / 16.0, 1.0 / 8.0, 0.25, 0.5, 1.0 };
-static const double s_pms_cents[8]       = { 0.0, 5.0, 10.0, 20.0, 40.0, 80.0, 240.0, 480.0 };
-static const double s_ams_scale[4]       = { 0.0, 0.25, 0.5, 1.0 };
-static const double s_dt1_mag[4]         = { 0.0, 0.0012, 0.0026, 0.0044 };
+static const double s_fb_scale[8]        = { 0.0, 1.0 / 32.0, 1.0 / 16.0, 1.0 / 8.0, 0.25, 0.5, 1.0, 2.0 };
+static const double s_pms_cents[8]       = { 0.0, 5.0, 10.0, 20.0, 50.0, 100.0, 400.0, 700.0 };
+static const double s_ams_scale[4]       = { 0.0, 2.0, 4.0, 8.0 };
+static const uint8_t s_dt1_table[4][32]  = {
+    { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+    { 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 6, 6, 7, 8, 8, 8, 8 },
+    { 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 6, 6, 7, 8, 8, 9,10,11,12,13,14,16,16,16,16 },
+    { 2, 2, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 6, 6, 7, 8, 8, 9,10,11,12,13,14,16,17,19,20,22,22,22,22 }
+};
 
 static ZenFmPatchData  s_stage_fm;
 static ZenPsgPatchData s_stage_psg;
@@ -526,7 +532,9 @@ int zen_synth_pcm_loop_end(const ZenSynthPcm* pcm) {
 // YM2151 (FM 8ch) ヘルパ
 // ==========================================
 static void fm_update_lfo_inc(ZenSynth* s) {
-    double freq_hz = (s->clock / (4096.0 * (16.0 - (double)(s->fm_lfo_freq & 15)) * pow(2.0, (double)(15 - (s->fm_lfo_freq >> 4))))) * 0.125;
+    int hi = (s->fm_lfo_freq >> 4) & 0x0F;
+    int lo = s->fm_lfo_freq & 0x0F;
+    double freq_hz = (s->clock * (double)(16 + lo)) / pow(2.0, (double)(36 - hi));
     s->fm_lfo_inc = freq_hz * s->inv_sr;
 }
 
@@ -544,23 +552,28 @@ static void fm_update_op_phase_inc(ZenSynth* s, int idx) {
     double dt2_r = s_dt2_ratio[s->fm_op_dt2[idx] & 3];
 
     int dt1 = s->fm_op_dt1[idx];
-    double dt1_mag = s_dt1_mag[dt1 & 3];
+    int kc5 = s->fm_ch_key_code[ch] & 31;
     double dt1_sign = (dt1 >= 4) ? -1.0 : 1.0;
-    double dt1_hz = dt1_sign * dt1_mag * s->fm_ch_base_hz[ch] * (double)(s->fm_ch_key_code[ch] + 4) * 0.1;
+    double dt1_hz = dt1_sign * (double)s_dt1_table[dt1 & 3][kc5] * (s->clock / 67108864.0);
 
-    double freq = s->fm_ch_base_hz[ch] * mul_f * dt2_r + dt1_hz;
+    double freq = (s->fm_ch_base_hz[ch] * dt2_r + dt1_hz) * mul_f;
     if (freq < 0.0) freq = 0.0;
     s->fm_op_phase_inc[idx] = freq * s->inv_sr;
+}
+
+static double fm_eg_inc_per_tick(int er) {
+    if (er <= 0) return 0.0;
+    if (er >= 60) return 8.0;
+    int q = er >> 2;
+    int r = er & 3;
+    return (4.0 + (double)r) * pow(2.0, (double)(q - 14));
 }
 
 static double fm_calc_decay_step(ZenSynth* s, int rate, int rks, int is_release) {
     if (rate <= 0) return 0.0;
     int er = is_release ? (rate * 4 + 2 + rks) : (rate * 2 + rks);
     if (er > 63) er = 63;
-    int q = er >> 2;
-    int r = er & 3;
-    double inc_per_tick = (4.0 + (double)r) * pow(2.0, (double)(q - 13));
-    return inc_per_tick * s->eg_ticks_per_sample;
+    return fm_eg_inc_per_tick(er) * s->eg_ticks_per_sample;
 }
 
 static void fm_update_op_eg_steps(ZenSynth* s, int idx) {
@@ -578,9 +591,7 @@ static void fm_update_op_eg_steps(ZenSynth* s, int idx) {
         if (er >= 62) {
             s->fm_op_ar_k[idx] = 1.0;
         } else {
-            int q = er >> 2;
-            int r = er & 3;
-            double k = (4.0 + (double)r) * pow(2.0, (double)(q - 13)) * 0.015;
+            double k = fm_eg_inc_per_tick(er) * 0.0625;
             if (k > 0.99) k = 0.99;
             s->fm_op_ar_k[idx] = 1.0 - pow(1.0 - k, s->eg_ticks_per_sample);
         }
@@ -641,7 +652,9 @@ static void fm_handle_key_on_off(ZenSynth* s, int d) {
                 s->fm_op_eg_level[idx] = 0.0;
                 s->fm_op_eg_state[idx] = FM_EG_DECAY1;
             } else {
-                s->fm_op_eg_level[idx] = 1023.0;
+                if (s->fm_op_eg_level[idx] > 1023.0) {
+                    s->fm_op_eg_level[idx] = 1023.0;
+                }
                 s->fm_op_eg_state[idx] = FM_EG_ATTACK;
             }
             s->fm_ch_active[ch] = 1;
@@ -658,7 +671,8 @@ static void fm_write_reg_locked(ZenSynth* s, int addr, int data) {
     int d = data & 0xFF;
 
     if (a == 0x01) {
-        if ((d & 0x02) != 0) s->fm_lfo_phase = 0.0;
+        s->fm_lfo_reset = (d & 0x02) != 0;
+        if (s->fm_lfo_reset) s->fm_lfo_phase = 0.0;
         return;
     }
     if (a == 0x08) {
@@ -1026,6 +1040,7 @@ static void synth_reset_voices_locked(ZenSynth* s) {
 
     s->fm_lfo_freq = 0;
     s->fm_lfo_wave = 0;
+    s->fm_lfo_reset = 0;
     s->fm_pmd = 0;
     s->fm_amd = 0;
     s->fm_lfo_phase = 0.0;
@@ -1160,12 +1175,18 @@ static int synth_any_voice_active_locked(const ZenSynth* s) {
     return 0;
 }
 
+static inline double fm_sin_mod(double phase, double mod_cycles) {
+    return s_sin_table[(int)((phase + mod_cycles + 16.0) * 1024.0) & ZEN_SYNTH_SIN_MASK];
+}
+
 static void synth_render_sample_locked(ZenSynth* s, float* out_l, float* out_r) {
     int has_lfo = (s->fm_pmd > 0 || s->fm_amd > 0);
     double pm_norm = 0.0;
     double am_norm = 0.0;
 
-    if (has_lfo) {
+    if (s->fm_lfo_reset) {
+        s->fm_lfo_phase = 0.0;
+    } else {
         s->fm_lfo_phase += s->fm_lfo_inc;
         if (s->fm_lfo_phase >= 1.0) {
             s->fm_lfo_phase -= (double)(int)s->fm_lfo_phase;
@@ -1174,6 +1195,9 @@ static void synth_render_sample_locked(ZenSynth* s, float* out_l, float* out_r) 
                 s->fm_lfo_lfsr = (s->fm_lfo_lfsr >> 1) | (bit << 16);
             }
         }
+    }
+
+    if (has_lfo) {
         double lp = s->fm_lfo_phase;
         if (s->fm_lfo_wave == 0) {
             pm_norm = lp * 2.0 - 1.0;
@@ -1220,7 +1244,7 @@ static void synth_render_sample_locked(ZenSynth* s, float* out_l, float* out_r) 
         double am_atten_base = 0.0;
         int ams_idx = s->fm_ch_ams[ch];
         if (has_lfo && ams_idx > 0 && s->fm_amd > 0) {
-            am_atten_base = am_norm * ((double)s->fm_amd * 3.0) * s_ams_scale[ams_idx];
+            am_atten_base = am_norm * (double)s->fm_amd * s_ams_scale[ams_idx];
         }
 
         double amp[4] = { 0.0, 0.0, 0.0, 0.0 };
@@ -1287,7 +1311,7 @@ static void synth_render_sample_locked(ZenSynth* s, float* out_l, float* out_r) 
 
         int fb_lv = s->fm_ch_fb[ch];
         double fb_mod = (fb_lv > 0) ? ((s->fm_ch_fb_out1[ch] + s->fm_ch_fb_out2[ch]) * 0.5 * s_fb_scale[fb_lv]) : 0.0;
-        double out0 = s_sin_table[(int)((ph[0] + fb_mod) * 1024.0) & ZEN_SYNTH_SIN_MASK] * amp[0];
+        double out0 = fm_sin_mod(ph[0], fb_mod) * amp[0];
         s->fm_ch_fb_out2[ch] = s->fm_ch_fb_out1[ch];
         s->fm_ch_fb_out1[ch] = out0;
 
@@ -1296,45 +1320,45 @@ static void synth_render_sample_locked(ZenSynth* s, float* out_l, float* out_r) 
         double out1, out2, out3, ch_out;
 
         if (alg == 0) {
-            out1 = s_sin_table[(int)((ph[1] + out0 * 2.0) * 1024.0) & ZEN_SYNTH_SIN_MASK] * amp[1];
-            out2 = s_sin_table[(int)((ph[2] + out1 * 2.0) * 1024.0) & ZEN_SYNTH_SIN_MASK] * amp[2];
-            out3 = use_noise ? (s->fm_noise_out * amp[3]) : (s_sin_table[(int)((ph[3] + out2 * 2.0) * 1024.0) & ZEN_SYNTH_SIN_MASK] * amp[3]);
+            out1 = fm_sin_mod(ph[1], out0 * 4.0) * amp[1];
+            out2 = fm_sin_mod(ph[2], out1 * 4.0) * amp[2];
+            out3 = use_noise ? (s->fm_noise_out * amp[3]) : (fm_sin_mod(ph[3], out2 * 4.0) * amp[3]);
             ch_out = out3;
         } else if (alg == 1) {
-            out1 = s_sin_table[(int)(ph[1] * 1024.0) & ZEN_SYNTH_SIN_MASK] * amp[1];
-            out2 = s_sin_table[(int)((ph[2] + (out0 + out1) * 2.0) * 1024.0) & ZEN_SYNTH_SIN_MASK] * amp[2];
-            out3 = use_noise ? (s->fm_noise_out * amp[3]) : (s_sin_table[(int)((ph[3] + out2 * 2.0) * 1024.0) & ZEN_SYNTH_SIN_MASK] * amp[3]);
+            out1 = fm_sin_mod(ph[1], 0.0) * amp[1];
+            out2 = fm_sin_mod(ph[2], (out0 + out1) * 4.0) * amp[2];
+            out3 = use_noise ? (s->fm_noise_out * amp[3]) : (fm_sin_mod(ph[3], out2 * 4.0) * amp[3]);
             ch_out = out3;
         } else if (alg == 2) {
-            out1 = s_sin_table[(int)(ph[1] * 1024.0) & ZEN_SYNTH_SIN_MASK] * amp[1];
-            out2 = s_sin_table[(int)((ph[2] + out1 * 2.0) * 1024.0) & ZEN_SYNTH_SIN_MASK] * amp[2];
-            out3 = use_noise ? (s->fm_noise_out * amp[3]) : (s_sin_table[(int)((ph[3] + (out0 + out2) * 2.0) * 1024.0) & ZEN_SYNTH_SIN_MASK] * amp[3]);
+            out1 = fm_sin_mod(ph[1], 0.0) * amp[1];
+            out2 = fm_sin_mod(ph[2], out1 * 4.0) * amp[2];
+            out3 = use_noise ? (s->fm_noise_out * amp[3]) : (fm_sin_mod(ph[3], (out0 + out2) * 4.0) * amp[3]);
             ch_out = out3;
         } else if (alg == 3) {
-            out1 = s_sin_table[(int)((ph[1] + out0 * 2.0) * 1024.0) & ZEN_SYNTH_SIN_MASK] * amp[1];
-            out2 = s_sin_table[(int)(ph[2] * 1024.0) & ZEN_SYNTH_SIN_MASK] * amp[2];
-            out3 = use_noise ? (s->fm_noise_out * amp[3]) : (s_sin_table[(int)((ph[3] + (out1 + out2) * 2.0) * 1024.0) & ZEN_SYNTH_SIN_MASK] * amp[3]);
+            out1 = fm_sin_mod(ph[1], out0 * 4.0) * amp[1];
+            out2 = fm_sin_mod(ph[2], 0.0) * amp[2];
+            out3 = use_noise ? (s->fm_noise_out * amp[3]) : (fm_sin_mod(ph[3], (out1 + out2) * 4.0) * amp[3]);
             ch_out = out3;
         } else if (alg == 4) {
-            out1 = s_sin_table[(int)((ph[1] + out0 * 2.0) * 1024.0) & ZEN_SYNTH_SIN_MASK] * amp[1];
-            out2 = s_sin_table[(int)(ph[2] * 1024.0) & ZEN_SYNTH_SIN_MASK] * amp[2];
-            out3 = use_noise ? (s->fm_noise_out * amp[3]) : (s_sin_table[(int)((ph[3] + out2 * 2.0) * 1024.0) & ZEN_SYNTH_SIN_MASK] * amp[3]);
+            out1 = fm_sin_mod(ph[1], out0 * 4.0) * amp[1];
+            out2 = fm_sin_mod(ph[2], 0.0) * amp[2];
+            out3 = use_noise ? (s->fm_noise_out * amp[3]) : (fm_sin_mod(ph[3], out2 * 4.0) * amp[3]);
             ch_out = out1 + out3;
         } else if (alg == 5) {
-            double mod0 = out0 * 2.0;
-            out1 = s_sin_table[(int)((ph[1] + mod0) * 1024.0) & ZEN_SYNTH_SIN_MASK] * amp[1];
-            out2 = s_sin_table[(int)((ph[2] + mod0) * 1024.0) & ZEN_SYNTH_SIN_MASK] * amp[2];
-            out3 = use_noise ? (s->fm_noise_out * amp[3]) : (s_sin_table[(int)((ph[3] + mod0) * 1024.0) & ZEN_SYNTH_SIN_MASK] * amp[3]);
+            double mod0 = out0 * 4.0;
+            out1 = fm_sin_mod(ph[1], mod0) * amp[1];
+            out2 = fm_sin_mod(ph[2], mod0) * amp[2];
+            out3 = use_noise ? (s->fm_noise_out * amp[3]) : (fm_sin_mod(ph[3], mod0) * amp[3]);
             ch_out = out1 + out2 + out3;
         } else if (alg == 6) {
-            out1 = s_sin_table[(int)((ph[1] + out0 * 2.0) * 1024.0) & ZEN_SYNTH_SIN_MASK] * amp[1];
-            out2 = s_sin_table[(int)(ph[2] * 1024.0) & ZEN_SYNTH_SIN_MASK] * amp[2];
-            out3 = use_noise ? (s->fm_noise_out * amp[3]) : (s_sin_table[(int)(ph[3] * 1024.0) & ZEN_SYNTH_SIN_MASK] * amp[3]);
+            out1 = fm_sin_mod(ph[1], out0 * 4.0) * amp[1];
+            out2 = fm_sin_mod(ph[2], 0.0) * amp[2];
+            out3 = use_noise ? (s->fm_noise_out * amp[3]) : (fm_sin_mod(ph[3], 0.0) * amp[3]);
             ch_out = out1 + out2 + out3;
         } else {
-            out1 = s_sin_table[(int)(ph[1] * 1024.0) & ZEN_SYNTH_SIN_MASK] * amp[1];
-            out2 = s_sin_table[(int)(ph[2] * 1024.0) & ZEN_SYNTH_SIN_MASK] * amp[2];
-            out3 = use_noise ? (s->fm_noise_out * amp[3]) : (s_sin_table[(int)(ph[3] * 1024.0) & ZEN_SYNTH_SIN_MASK] * amp[3]);
+            out1 = fm_sin_mod(ph[1], 0.0) * amp[1];
+            out2 = fm_sin_mod(ph[2], 0.0) * amp[2];
+            out3 = use_noise ? (s->fm_noise_out * amp[3]) : (fm_sin_mod(ph[3], 0.0) * amp[3]);
             ch_out = out0 + out1 + out2 + out3;
         }
 
