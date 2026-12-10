@@ -16,8 +16,7 @@
 #include "miniaudio.h"
 
 #include "zenoo.h"
-
-extern void* zen__alloc(size_t size);
+#include "zenoo_internal.h"
 
 struct ZenSound {
     ma_sound sound;
@@ -132,9 +131,132 @@ void zen_audio_shutdown(void) {
         return;
     }
 
+    zen__synth_shutdown_all();
     ma_engine_uninit(&s_engine);
     ma_resource_manager_uninit(&s_resource_manager);
     s_audio_initialized = false;
+}
+
+void* zen__audio_get_engine(void) {
+    if (!s_audio_initialized && !zen_audio_init()) {
+        return NULL;
+    }
+    return (void*)&s_engine;
+}
+
+int zen__audio_is_initialized(void) {
+    return s_audio_initialized ? 1 : 0;
+}
+
+int zen__audio_decode_file_f32(
+    const char* filepath,
+    float** out_frames,
+    uint64_t* out_frame_count,
+    uint32_t* out_channels,
+    uint32_t* out_sample_rate,
+    uint64_t* out_loop_start,
+    uint64_t* out_loop_end,
+    int* out_has_loop
+) {
+    if (!filepath || !out_frames || !out_frame_count || !out_channels || !out_sample_rate) {
+        return 0;
+    }
+
+    ma_decoding_backend_vtable* custom_backends[] = {
+        &g_ma_decoding_backend_vtable_stbvorbis
+    };
+
+    ma_decoder_config dec_cfg = ma_decoder_config_init(ma_format_f32, 0, 0);
+    dec_cfg.ppCustomBackendVTables = custom_backends;
+    dec_cfg.customBackendCount = (ma_uint32)(sizeof(custom_backends) / sizeof(custom_backends[0]));
+
+    ma_decoder decoder;
+    ma_result res = ma_decoder_init_file(filepath, &dec_cfg, &decoder);
+    if (res != MA_SUCCESS) {
+        return 0;
+    }
+
+    if (decoder.outputChannels > 2) {
+        ma_decoder_uninit(&decoder);
+        dec_cfg = ma_decoder_config_init(ma_format_f32, 2, 0);
+        dec_cfg.ppCustomBackendVTables = custom_backends;
+        dec_cfg.customBackendCount = (ma_uint32)(sizeof(custom_backends) / sizeof(custom_backends[0]));
+        res = ma_decoder_init_file(filepath, &dec_cfg, &decoder);
+        if (res != MA_SUCCESS) {
+            return 0;
+        }
+    }
+
+    ma_uint32 ch = decoder.outputChannels;
+    ma_uint32 sr = decoder.outputSampleRate;
+    if (ch == 0 || sr == 0) {
+        ma_decoder_uninit(&decoder);
+        return 0;
+    }
+
+    const ma_uint64 chunk_frames = 4096;
+    float* chunk_buf = (float*)malloc((size_t)(chunk_frames * ch) * sizeof(float));
+    if (!chunk_buf) {
+        ma_decoder_uninit(&decoder);
+        return 0;
+    }
+
+    float* buf = NULL;
+    ma_uint64 cap_frames = 0;
+    ma_uint64 total_frames = 0;
+
+    for (;;) {
+        ma_uint64 frames_read = 0;
+        res = ma_decoder_read_pcm_frames(&decoder, chunk_buf, chunk_frames, &frames_read);
+        if (frames_read > 0) {
+            if (total_frames + frames_read > cap_frames) {
+                ma_uint64 new_cap = cap_frames ? cap_frames * 2 : 8192;
+                while (new_cap < total_frames + frames_read) {
+                    new_cap *= 2;
+                }
+                float* next_buf = (float*)realloc(buf, (size_t)(new_cap * ch) * sizeof(float));
+                if (!next_buf) {
+                    free(buf);
+                    free(chunk_buf);
+                    ma_decoder_uninit(&decoder);
+                    return 0;
+                }
+                buf = next_buf;
+                cap_frames = new_cap;
+            }
+            memcpy(buf + total_frames * ch, chunk_buf, (size_t)(frames_read * ch) * sizeof(float));
+            total_frames += frames_read;
+        }
+        if (res != MA_SUCCESS || frames_read < chunk_frames) {
+            break;
+        }
+    }
+
+    free(chunk_buf);
+    ma_decoder_uninit(&decoder);
+
+    if (total_frames == 0 || !buf) {
+        free(buf);
+        return 0;
+    }
+
+    float* trimmed = (float*)realloc(buf, (size_t)(total_frames * ch) * sizeof(float));
+    if (trimmed) {
+        buf = trimmed;
+    }
+
+    *out_frames = buf;
+    *out_frame_count = (uint64_t)total_frames;
+    *out_channels = (uint32_t)ch;
+    *out_sample_rate = (uint32_t)sr;
+
+    uint64_t ls = 0, le = 0;
+    int has_loop = parse_ogg_comments_for_loop(filepath, &ls, &le);
+    if (out_has_loop) *out_has_loop = has_loop;
+    if (out_loop_start) *out_loop_start = ls;
+    if (out_loop_end) *out_loop_end = le;
+
+    return 1;
 }
 
 void zen_audio_set_master_volume(float volume) {

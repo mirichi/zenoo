@@ -25,7 +25,7 @@ GROUPS = [
   { file: "camera.md",      title: "Camera",              sources: ["lib/zenoo/camera.rb"] },
   { file: "image.md",       title: "Image / TextureAtlas", sources: ["lib/zenoo/image.rb", "lib/zenoo/native.rb"], only_namespace: "Zenoo::Image" },
   { file: "sound.md",       title: "Audio / Sound",       sources: ["lib/zenoo/sound.rb", "lib/zenoo/sound_effect.rb"] },
-  { file: "fm.md",          title: "FM Synthesizer (YM2151 / MML)", require: "zenoo/fm", sources: ["lib/zenoo/fm.rb", "lib/zenoo/fm/mml.rb", "lib/zenoo/fm/patch.rb", "lib/zenoo/fm/presets.rb", "lib/zenoo/fm/chip.rb"] },
+  { file: "synth.md",       title: "Integrated Synthesizer (YM2151 FM / PSG / PCM / MML)", require: "zenoo/synth", sources: ["lib/zenoo/synth.rb", "lib/zenoo/synth/player.rb", "lib/zenoo/synth/mml.rb", "lib/zenoo/synth/fm_patch.rb", "lib/zenoo/synth/psg_patch.rb", "lib/zenoo/synth/pcm_patch.rb", "lib/zenoo/synth/presets.rb"] },
   { file: "tween.md",       title: "Tween / Easing",      sources: ["lib/zenoo/tween.rb", "lib/zenoo/easing.rb"] },
   { file: "tilemap.md",     title: "Tilemap",             sources: ["lib/zenoo/tilemap.rb"] },
   { file: "particle.md",    title: "Particle",            require: "zenoo/particle", sources: ["lib/zenoo/particle.rb"] },

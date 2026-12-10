@@ -13,7 +13,7 @@
 | [Camera](camera.md) | コア (`require 'zenoo'`) | Zenoo::Camera | 37 |
 | [Image / TextureAtlas](image.md) | コア (`require 'zenoo'`) | Zenoo::Image | 33 |
 | [Audio / Sound](sound.md) | コア (`require 'zenoo'`) | Zenoo::Audio, Zenoo::Sound, Zenoo::SoundEffect | 66 |
-| [FM Synthesizer (YM2151 / MML)](fm.md) | `require 'zenoo/fm'` | Zenoo::FM, Zenoo::FM::MML, Zenoo::FM::OperatorPatch, Zenoo::FM::Patch, Zenoo::FM::Presets, Zenoo::FM::Chip | 102 |
+| [Integrated Synthesizer (YM2151 FM / PSG / PCM / MML)](synth.md) | `require 'zenoo/synth'` | Zenoo::Synth, Zenoo::Synth::Player, Zenoo::Synth::MML, Zenoo::Synth::OperatorPatch, Zenoo::Synth::FMPatch, Zenoo::Synth::PSGPatch, Zenoo::Synth::PCMPatch, Zenoo::Synth::Presets | 216 |
 | [Tween / Easing](tween.md) | コア (`require 'zenoo'`) | Zenoo::Tween, Zenoo::Tweenable, Zenoo::Easing | 27 |
 | [Tilemap](tilemap.md) | コア (`require 'zenoo'`) | Zenoo::Tilemap, Zenoo::Tilemap::Animation, Zenoo::Tilemap::Layer | 88 |
 | [Particle](particle.md) | `require 'zenoo/particle'` | Zenoo::ParticleEmitter, Zenoo::ParticleSystem | 109 |

@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Zenoo
-  module FM
+  module Synth
     # YM2151 (OPM) 1オペレータ分の音色パラメータ
     # 内部値は YM2151 レジスタ値（整数）を正とし、直感パラメータとの相互変換を提供する。
     class OperatorPatch
@@ -265,9 +265,9 @@ module Zenoo
       end
     end
 
-    # YM2151 (OPM) 4オペレータ音色パッチ
+    # YM2151 (OPM) 4オペレータ FM 音色パッチ (FM ch 0..7 用)
     # オペレータ配列は論理順 [M1, C1, M2, C2] (インデックス 0, 1, 2, 3) で保持する。
-    class Patch
+    class FMPatch
       # ALG 0..7 ごとのキャリア判定ビットマスク (bit0=M1, bit1=C1, bit2=M2, bit3=C2)
       CARRIER_MASKS = [
         0b1000, # ALG 0: M1 -> C1 -> M2 -> C2
@@ -290,6 +290,7 @@ module Zenoo
         center: 0xC0
       }.freeze
 
+      def patch_type; :fm; end
       def name; @name; end
       def name=(v); @name = v.to_s; end
       def alg; @alg; end
@@ -365,7 +366,7 @@ module Zenoo
           ]
         else
           unless operators.is_a?(Array) && operators.length == 4
-            raise ArgumentError, "FM::Patch operators must be an Array of 4 items [M1, C1, M2, C2]"
+            raise ArgumentError, "Synth::FMPatch operators must be an Array of 4 items [M1, C1, M2, C2]"
           end
           @operators = Array.new(4)
           i = 0
@@ -396,7 +397,7 @@ module Zenoo
           @operators[2].clone_patch,
           @operators[3].clone_patch
         ]
-        Patch.new(
+        FMPatch.new(
           name: @name,
           alg: @alg,
           fb: @fb,
@@ -413,66 +414,13 @@ module Zenoo
         )
       end
 
-      # YM2151 チップの指定チャンネルへ音色レジスタを書き込む
-      def apply_to(chip, ch, velocity: 1.0, apply_global: false)
-        ch_idx = ch.to_i & 7
+      # 内部用: C 側 Native::Synth へこのパッチを登録しパッチ ID を返す
+      # @api private
+      def __register_to(native_synth)
         rl = PAN_TO_RL[@pan]
-        chip.write(0x20 + ch_idx, rl | ((@fb & 7) << 3) | (@alg & 7))
-        chip.write(0x38 + ch_idx, ((@pms & 7) << 4) | (@ams & 3))
-
-        vel = velocity.to_f
-        vel = 0.001 if vel < 0.001
-        vel = 1.0 if vel > 1.0
-        vel_tl_offset = vel < 1.0 ? (-20.0 * Math.log10(vel) / 0.75).round : 0
-        mask = CARRIER_MASKS[@alg]
-
-        op = 0
-        while op < 4
-          op_p = @operators[op]
-          off = OP_TO_REG_OFFSET[op] + ch_idx
-          eff_tl = op_p.tl
-          if vel_tl_offset != 0 && ((mask & (1 << op)) != 0)
-            eff_tl = clamp_int(eff_tl + vel_tl_offset, 0, 127)
-          end
-
-          chip.write(0x40 + off, ((op_p.dt1 & 7) << 4) | (op_p.mul & 15))
-          chip.write(0x60 + off, eff_tl & 127)
-          chip.write(0x80 + off, ((op_p.ks & 3) << 6) | (op_p.ar & 31))
-          chip.write(0xA0 + off, ((op_p.ams_en & 1) << 7) | (op_p.d1r & 31))
-          chip.write(0xC0 + off, ((op_p.dt2 & 3) << 6) | (op_p.d2r & 31))
-          chip.write(0xE0 + off, ((op_p.d1l & 15) << 4) | (op_p.rr & 15))
-          op += 1
-        end
-
-        if apply_global || @noise_enable || @pmd > 0 || @amd > 0
-          chip.write(0x18, @lfo_freq & 255)
-          chip.write(0x19, 0x80 | (@pmd & 127))
-          chip.write(0x19, @amd & 127)
-          chip.write(0x1B, @lfo_wave & 3)
-          chip.write(0x0F, @noise_enable ? (0x80 | (@noise_freq & 31)) : 0x00)
-        end
-        self
-      end
-
-      # ノートごとのベロシティ (0.0..1.0) に応じてキャリアオペレータの TL レジスタを更新する
-      def apply_velocity(chip, ch, velocity)
-        ch_idx = ch.to_i & 7
-        vel = velocity.to_f
-        vel = 0.001 if vel < 0.001
-        vel = 1.0 if vel > 1.0
-        vel_tl_offset = vel < 1.0 ? (-20.0 * Math.log10(vel) / 0.75).round : 0
-        mask = CARRIER_MASKS[@alg]
-
-        op = 0
-        while op < 4
-          if (mask & (1 << op)) != 0
-            op_p = @operators[op]
-            eff_tl = clamp_int(op_p.tl + vel_tl_offset, 0, 127)
-            chip.write(0x60 + OP_TO_REG_OFFSET[op] + ch_idx, eff_tl & 127)
-          end
-          op += 1
-        end
-        self
+        native_synth.register_fm_patch(
+          @alg, @fb, rl, @pms, @ams, @lfo_freq, @lfo_wave, @pmd, @amd, @noise_enable, @noise_freq, @operators
+        )
       end
 
       # VOPM (.opm) 形式で出力する
@@ -509,7 +457,7 @@ module Zenoo
       def to_ruby_code
         op_names = ["M1", "C1", "M2", "C2"]
         lines = []
-        lines << "FM::Patch.new("
+        lines << "Synth::FMPatch.new("
         lines << "  name: #{@name.inspect}, alg: #{@alg}, fb: #{@fb}, pan: #{@pan.inspect},"
         lines << "  pms: #{@pms}, ams: #{@ams}, lfo_freq: #{@lfo_freq}, lfo_wave: #{@lfo_wave}, pmd: #{@pmd}, amd: #{@amd},"
         lines << "  noise_enable: #{@noise_enable}, noise_freq: #{@noise_freq},"
@@ -528,7 +476,7 @@ module Zenoo
       end
 
       class << self
-        # VOPM (.opm) テキストをパースして Patch 配列を返す
+        # VOPM (.opm) テキストをパースして FMPatch 配列を返す
         def parse_opm(text)
           patches = []
           current = nil
@@ -547,7 +495,7 @@ module Zenoo
               parts = rest.split(/\s+/, 2)
               pname = parts.length >= 2 ? parts[1].strip : "Patch#{parts[0]}"
               pname = "Init" if pname.empty?
-              current = Patch.new(name: pname)
+              current = FMPatch.new(name: pname)
               next
             end
 
@@ -604,7 +552,7 @@ module Zenoo
           patches
         end
 
-        # VOPM (.opm) ファイルを読み込んで Patch 配列を返す
+        # VOPM (.opm) ファイルを読み込んで FMPatch 配列を返す
         def load_opm(filepath)
           parse_opm(File.read(filepath))
         end

@@ -85,10 +85,23 @@ void        zen_texture_release(ZenTexture* texture);
 void        zen__texture_release(ZenTexture* texture);
 
 // ------------------------------------------
-// batch / font (終了時クリーンアップ)
+// batch / font / audio / synth (内部連携)
 // ------------------------------------------
-void zen__batch_shutdown(void);
-void zen__font_shutdown(void);
-void zen__font_release_retired_atlases(void);
+void  zen__batch_shutdown(void);
+void  zen__font_shutdown(void);
+void  zen__font_release_retired_atlases(void);
+void* zen__audio_get_engine(void);
+int   zen__audio_is_initialized(void);
+int   zen__audio_decode_file_f32(
+    const char* filepath,
+    float** out_frames,
+    uint64_t* out_frame_count,
+    uint32_t* out_channels,
+    uint32_t* out_sample_rate,
+    uint64_t* out_loop_start,
+    uint64_t* out_loop_end,
+    int* out_has_loop
+);
+void  zen__synth_shutdown_all(void);
 
 #endif // ZENOO_INTERNAL_H

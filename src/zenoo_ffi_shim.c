@@ -9,12 +9,14 @@
 #include "zenoo.h"
 
 enum ZenFfiHandleKind {
-    ZEN_FFI_KIND_IMAGE    = 1,
-    ZEN_FFI_KIND_SHADER   = 2,
-    ZEN_FFI_KIND_MESH     = 3,
-    ZEN_FFI_KIND_FONT     = 4,
-    ZEN_FFI_KIND_SOUND    = 5,
-    ZEN_FFI_KIND_SNAPSHOT = 6
+    ZEN_FFI_KIND_IMAGE     = 1,
+    ZEN_FFI_KIND_SHADER    = 2,
+    ZEN_FFI_KIND_MESH      = 3,
+    ZEN_FFI_KIND_FONT      = 4,
+    ZEN_FFI_KIND_SOUND     = 5,
+    ZEN_FFI_KIND_SNAPSHOT  = 6,
+    ZEN_FFI_KIND_SYNTH     = 7,
+    ZEN_FFI_KIND_SYNTH_PCM = 8
 };
 
 static int s_ffi_image_free_count = 0;
@@ -44,6 +46,12 @@ void zen_ffi_destroy_handle(void* ptr, int kind) {
             break;
         case ZEN_FFI_KIND_SNAPSHOT:
             zen_snapshot_destroy((ZenSnapshot*)ptr);
+            break;
+        case ZEN_FFI_KIND_SYNTH:
+            zen_synth_destroy((ZenSynth*)ptr);
+            break;
+        case ZEN_FFI_KIND_SYNTH_PCM:
+            zen_synth_pcm_release((ZenSynthPcm*)ptr);
             break;
         default:
             break;
@@ -450,4 +458,9 @@ void zen_ffi_sound_set_loop_end_pcm(ZenSound* sound, int64_t end_pcm) {
         zen_sound_get_loop_points_pcm(sound, &s, NULL);
         zen_sound_set_loop_points_pcm(sound, s, (uint64_t)(end_pcm >= 0 ? end_pcm : 0));
     }
+}
+
+ZenSynthPcm* zen_ffi_synth_pcm_create_memory(const void* pcm_data, int frame_count, int channels, int sample_rate) {
+    if (!pcm_data || frame_count <= 0) return NULL;
+    return zen_synth_pcm_create_memory((const float*)pcm_data, frame_count, channels, sample_rate);
 }

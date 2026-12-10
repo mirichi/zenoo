@@ -77,6 +77,7 @@ build_c_kernel_obj "src/zenoo_image.c" "${CACHE_DIR}/zenoo_image.o"
 build_c_kernel_obj "src/zenoo_gfx.c" "${CACHE_DIR}/zenoo_gfx.o"
 build_c_kernel_obj "src/zenoo_font.c" "${CACHE_DIR}/zenoo_font.o"
 build_c_kernel_obj "src/zenoo_audio.c" "${CACHE_DIR}/zenoo_audio.o"
+build_c_kernel_obj "src/zenoo_synth.c" "${CACHE_DIR}/zenoo_synth.o"
 build_c_kernel_obj "src/zenoo_batch.c" "${CACHE_DIR}/zenoo_batch.o"
 build_c_kernel_obj "src/zenoo_ffi_shim.c" "${CACHE_DIR}/zenoo_ffi_shim.o"
 
@@ -90,6 +91,7 @@ echo "=== [2/2] Building Wasm + WebGL Application via Spinel (Mode: ${BUILD_MODE
     --link "${CACHE_DIR}/zenoo_gfx.o" \
     --link "${CACHE_DIR}/zenoo_font.o" \
     --link "${CACHE_DIR}/zenoo_audio.o" \
+    --link "${CACHE_DIR}/zenoo_synth.o" \
     --link "${CACHE_DIR}/zenoo_batch.o" \
     --link "${CACHE_DIR}/zenoo_ffi_shim.o" \
     --link -sUSE_SDL=3 \

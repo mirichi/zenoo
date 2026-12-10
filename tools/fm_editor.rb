@@ -9,7 +9,7 @@
 
 require_relative '../lib/zenoo'
 require 'zenoo/ui'
-require 'zenoo/fm'
+require 'zenoo/synth'
 
 module FMEditorUtil
   module_function
@@ -43,7 +43,7 @@ module FMEditorUtil
   def generate_random_patch(rng = Random.new)
     alg = rng.rand(8)
     fb  = rng.rand(8)
-    carrier_mask = FM::Patch::CARRIER_MASKS[alg]
+    carrier_mask = Synth::FMPatch::CARRIER_MASKS[alg]
     use_noise = (rng.rand < 0.15)
     use_lfo   = (rng.rand < 0.35)
 
@@ -61,14 +61,14 @@ module FMEditorUtil
       dt1 = rng.rand(8)
       dt2 = (rng.rand < 0.25) ? rng.rand(4) : 0
       ams_en = use_lfo && (rng.rand < 0.4) ? 1 : 0
-      ops[i] = FM::OperatorPatch.new(
+      ops[i] = Synth::OperatorPatch.new(
         ar: ar, d1r: d1r, d2r: d2r, rr: rr, d1l: d1l, tl: tl,
         ks: rng.rand(3), mul: mul, dt1: dt1, dt2: dt2, ams_en: ams_en
       )
       i += 1
     end
 
-    FM::Patch.new(
+    Synth::FMPatch.new(
       name: "Random #{rng.rand(100..999)}",
       alg: alg,
       fb: fb,
@@ -197,10 +197,10 @@ if __FILE__ == $0
   LFO_WAVES = ["Saw", "Sq", "Tri", "Rnd"].freeze
   OCTAVES   = [2, 3, 4, 5].freeze
 
-  preset_names = FM.preset_names
+  preset_names = Synth.fm_preset_names
   preset_strs  = preset_names.map(&:to_s)
 
-  patch           = FM.preset(preset_names[0])
+  patch           = Synth.preset(preset_names[0])
   selected_op_idx = 3 # 最初は主要キャリア C2 を選択
   easy_mode       = false
   export_mode     = 0 # 0: VOPM (.opm), 1: Ruby Code
@@ -208,7 +208,7 @@ if __FILE__ == $0
   gate_sec        = 0.35
   last_note_sym   = :c4
 
-  pcm_cache      = FM.tone_pcm(patch, note: :c4, gate: gate_sec, release: 0.4, sample_rate: SAMPLE_RATE)
+  pcm_cache      = Synth.tone_pcm(patch, note: :c4, gate: gate_sec, release: 0.4, sample_rate: SAMPLE_RATE)
   current_sound  = Sound.from_pcm(pcm_cache, channels: 2, sample_rate: SAMPLE_RATE, bus: :se)
   sound_frames   = (pcm_cache.length / 2)
   sound_dur_sec  = sound_frames.to_f / SAMPLE_RATE.to_f
@@ -286,7 +286,7 @@ if __FILE__ == $0
 
   play_single_note = lambda do |note_sym|
     last_note_sym = note_sym
-    pcm = FM.tone_pcm(patch, note: note_sym, gate: gate_sec, release: 0.45, volume: 0.9, sample_rate: SAMPLE_RATE)
+    pcm = Synth.tone_pcm(patch, note: note_sym, gate: gate_sec, release: 0.45, volume: 0.9, sample_rate: SAMPLE_RATE)
     play_pcm_buffer.call(pcm, "Playing [#{patch.name}] @ #{note_sym.to_s.upcase}")
   end
 
@@ -300,7 +300,7 @@ if __FILE__ == $0
         evs << { type: :note_on, time: t0, ch: 0, note: n }
         evs << { type: :note_off, time: t0 + 0.12, ch: 0 }
       end
-      pcm, = FM.render_events_pcm(evs, duration: 1.0, volume: 0.9, sample_rate: SAMPLE_RATE)
+      pcm, = Synth.render_events_pcm(evs, duration: 1.0, volume: 0.9, sample_rate: SAMPLE_RATE)
       play_pcm_buffer.call(pcm, "Playing Arpeggio (C-E-G-C) [#{patch.name}]")
     elsif kind == :chord
       notes = [:"c#{cur_octave}", :"e#{cur_octave}", :"g#{cur_octave}"]
@@ -309,7 +309,7 @@ if __FILE__ == $0
         evs << { type: :note_on, time: 0.0, ch: ch, note: n, velocity: 0.85 }
         evs << { type: :note_off, time: 0.55, ch: ch }
       end
-      pcm, = FM.render_events_pcm(evs, duration: 1.05, volume: 0.9, sample_rate: SAMPLE_RATE)
+      pcm, = Synth.render_events_pcm(evs, duration: 1.05, volume: 0.9, sample_rate: SAMPLE_RATE)
       play_pcm_buffer.call(pcm, "Playing Chord (C-E-G) [#{patch.name}]")
     elsif kind == :bass
       b_oct = [cur_octave - 1, 1].max
@@ -319,7 +319,7 @@ if __FILE__ == $0
         evs << { type: :note_on, time: t0, ch: 0, note: n }
         evs << { type: :note_off, time: t0 + 0.10, ch: 0 }
       end
-      pcm, = FM.render_events_pcm(evs, duration: 1.15, volume: 0.9, sample_rate: SAMPLE_RATE)
+      pcm, = Synth.render_events_pcm(evs, duration: 1.15, volume: 0.9, sample_rate: SAMPLE_RATE)
       play_pcm_buffer.call(pcm, "Playing Bass Riff [#{patch.name}]")
     end
   end
@@ -331,7 +331,7 @@ if __FILE__ == $0
     txt.split("\n").each do |line|
       col = if line.start_with?("//") || line.strip.start_with?("#")
               [120, 195, 145]
-            elsif line.start_with?("@:") || line.include?("FM::Patch.new")
+            elsif line.start_with?("@:") || line.include?("Synth::FMPatch.new")
               [255, 220, 110]
             else
               [205, 218, 235]
@@ -435,7 +435,7 @@ if __FILE__ == $0
   # ==========================================================================
   stage.panel(14, 56, width: 310, height: 622, title: "Channel / Algorithm / Presets") do |w|
     dd_preset = w.dropdown(preset_strs, 0, label: "Preset") do |idx, _txt|
-      patch = FM.preset(preset_names[idx])
+      patch = Synth.preset(preset_names[idx])
       status_msg = "Loaded preset: #{patch.name}"
       sync_all_ui.call
       play_single_note.call(last_note_sym)
@@ -445,13 +445,13 @@ if __FILE__ == $0
       row.button("Load", flex: 1) do
         idx = dd_preset.selected_index
         idx = 0 if idx < 0
-        patch = FM.preset(preset_names[idx])
+        patch = Synth.preset(preset_names[idx])
         status_msg = "Reloaded preset: #{patch.name}"
         sync_all_ui.call
         play_single_note.call(last_note_sym)
       end
       row.button("Init", flex: 1) do
-        patch = FM::Patch.new(name: "Init")
+        patch = Synth::FMPatch.new(name: "Init")
         status_msg = "Reset to Init Patch"
         sync_all_ui.call
         play_single_note.call(last_note_sym)
@@ -783,7 +783,7 @@ if __FILE__ == $0
 
       box.hbox(padding: 0, gap: 4, height: 22) do |row|
         row.label("DT2:", width: 34, size: 11, color: [170, 185, 210])
-        FM::OperatorPatch::DT2_CENTS.each_with_index do |cents, dt2_idx|
+        Synth::OperatorPatch::DT2_CENTS.each_with_index do |cents, dt2_idx|
           lbl = (cents == 0) ? "0c" : "+#{cents}c"
           dt2_btns[dt2_idx] = row.button(lbl, flex: 1) do
             patch.operators[selected_op_idx].dt2 = dt2_idx
@@ -862,7 +862,7 @@ if __FILE__ == $0
 
     play_mml_preview = lambda do
       begin
-        pcm, = FM.mml_pcm(tb_mml.text, default_patch: patch, volume: 0.9, sample_rate: SAMPLE_RATE)
+        pcm, = Synth.render_mml_pcm(tb_mml.text, default_patch: patch, volume: 0.9, sample_rate: SAMPLE_RATE)
         play_pcm_buffer.call(pcm, "Playing MML [#{patch.name}]")
       rescue ArgumentError => e
         status_msg = "MML Error: #{e.message}"
@@ -935,12 +935,12 @@ if __FILE__ == $0
         Input.clipboard = patch.to_ruby_code
         copy_frames = 120
         btn_copy_ruby.label = "Copied!"
-        status_msg = "Copied Ruby FM::Patch code to clipboard"
+        status_msg = "Copied Ruby Synth::FMPatch code to clipboard"
         lbl_status.text = "Status: #{status_msg}" if lbl_status
       end
       row.button("Paste .opm", flex: 1) do
         clip = Input.clipboard.to_s
-        parsed = FM::Patch.parse_opm(clip)
+        parsed = Synth::FMPatch.parse_opm(clip)
         if parsed.empty?
           status_msg = "Clipboard has no valid VOPM (.opm) patch"
           lbl_status.text = "Status: #{status_msg}" if lbl_status
@@ -979,7 +979,7 @@ if __FILE__ == $0
   # ==========================================================================
   # メインループ (フレームベース: 60fps)
   # ==========================================================================
-  Window.loop(1280, 720, "Zenoo::FM - YM2151 (OPM) FM Voice Editor") do
+  Window.loop(1280, 720, "Zenoo::Synth - YM2151 (OPM) FM Voice Editor") do
     Window.clear([18, 21, 28])
 
     if copy_frames > 0
@@ -1001,7 +1001,7 @@ if __FILE__ == $0
     if Input.pasted?
       clip = Input.clipboard.to_s
       if clip.include?("@:")
-        parsed = FM::Patch.parse_opm(clip)
+        parsed = Synth::FMPatch.parse_opm(clip)
         unless parsed.empty?
           patch = parsed[0]
           status_msg = "Pasted .opm voice: #{patch.name}"
@@ -1024,7 +1024,7 @@ if __FILE__ == $0
     end
 
     Window.draw_rect(0, 0, 1280, 50, color: [26, 31, 42])
-    Window.draw_text(18, 12, "Zenoo::FM - YM2151 (OPM) FM Voice Editor", size: 22, color: [110, 200, 255])
+    Window.draw_text(18, 12, "Zenoo::Synth - YM2151 (OPM) FM Voice Editor", size: 22, color: [110, 200, 255])
     Window.draw_text(490, 18, "Space: Replay | Z-M: Piano | Ctrl+V: Paste .opm", size: 13, color: [165, 178, 200])
 
     Window.draw_rect(0, 686, 1280, 34, color: [24, 28, 38])
