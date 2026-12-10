@@ -1002,15 +1002,13 @@ if __FILE__ == $PROGRAM_NAME
 
     w.label("Channel Mute (FM0..FM7 + SegaPCM):", size: 11, color: [165, 195, 215])
     w.hbox(padding: 0, gap: 4, height: 24) do |row|
-      ch = 0
-      while ch < 8
-        channel_idx = ch
+      (0..7).each do |channel_idx|
+        btn = nil
         btn = row.button("FM#{channel_idx}", flex: 1) do
           btn.active = !btn.active
           current_player.set_track_mute(channel_idx, btn.active) if current_player
         end
         mute_btns[channel_idx] = btn
-        ch += 1
       end
       spcm_btn = row.button("SPCM", width: 52) do
         spcm_btn.active = !spcm_btn.active
