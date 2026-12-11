@@ -564,6 +564,85 @@ module Ym2151VgmParser
     out.string
   end
 
+  # 指定時刻時点の YM2151 レジスタ状態をイベント先頭から再現し、整形テキストを返す
+  def dump_regs_at(meta, cur_time)
+    regs = Array.new(256, 0)
+    pmd = 0
+    amd = 0
+    lfo_reset = 0
+    key_on = Array.new(8, 0)
+
+    t_limit = cur_time.to_f
+    events = meta[:events]
+    i = 0
+    len = events.length
+    while i < len
+      ev = events[i]
+      break if ev[:time] > t_limit
+
+      if ev[:type] == :reg
+        a = ev[:addr] & 0xFF
+        d = ev[:data] & 0xFF
+        regs[a] = d
+        if a == 0x01
+          lfo_reset = (d & 0x02) != 0 ? 1 : 0
+        elsif a == 0x08
+          key_on[d & 7] = (d >> 3) & 0x0F
+        elsif a == 0x19
+          if (d & 0x80) != 0
+            pmd = d & 0x7F
+          else
+            amd = d & 0x7F
+          end
+        end
+      end
+      i += 1
+    end
+
+    lines = []
+    lines << format(
+      "File: %s | Time: %.2fs | Clock: %dHz | Dual: %s",
+      meta[:source_name], t_limit, meta[:clock].to_i, meta[:dual_chip]
+    )
+    lines << format(
+      "LFO: freq=0x%02X wave=%d pmd=%d amd=%d reset=%d | Noise(0x0F): en=%d freq=%d",
+      regs[0x18], regs[0x1B] & 3, pmd, amd, lfo_reset,
+      (regs[0x0F] & 0x80) != 0 ? 1 : 0, regs[0x0F] & 0x1F
+    )
+
+    op_defs = [["M1", 0x00], ["C1", 0x10], ["M2", 0x08], ["C2", 0x18]]
+    ch = 0
+    while ch < 8
+      r20 = regs[0x20 + ch]
+      r28 = regs[0x28 + ch]
+      r30 = regs[0x30 + ch]
+      r38 = regs[0x38 + ch]
+      lines << format(
+        "FM%d: RL=%d FB=%d ALG=%d KC=0x%02X KF=%d PMS=%d AMS=%d KON=0x%X",
+        ch, (r20 >> 6) & 3, (r20 >> 3) & 7, r20 & 7,
+        r28 & 0x7F, (r30 >> 2) & 0x3F, (r38 >> 4) & 7, r38 & 3, key_on[ch]
+      )
+      op_defs.each do |op_name, op_off|
+        slot = op_off + ch
+        r40 = regs[0x40 + slot]
+        r60 = regs[0x60 + slot]
+        r80 = regs[0x80 + slot]
+        rA0 = regs[0xA0 + slot]
+        rC0 = regs[0xC0 + slot]
+        rE0 = regs[0xE0 + slot]
+        lines << format(
+          "  %-2s: MUL=%2d DT1=%d DT2=%d TL=%3d KS=%d AR=%2d D1R=%2d D1L=%2d D2R=%2d RR=%2d AMS_EN=%d",
+          op_name, r40 & 0x0F, (r40 >> 4) & 7, (rC0 >> 6) & 3, r60 & 0x7F,
+          (r80 >> 6) & 3, r80 & 0x1F, rA0 & 0x1F, (rE0 >> 4) & 0x0F,
+          rC0 & 0x1F, rE0 & 0x0F, (rA0 >> 7) & 1
+        )
+      end
+      ch += 1
+    end
+
+    lines.join("\n")
+  end
+
   def decompress_gzip(raw_bytes)
     gz = Zlib::GzipReader.new(StringIO.new(raw_bytes))
     data = gz.read
@@ -825,8 +904,12 @@ if __FILE__ == $PROGRAM_NAME
   current_player = nil
   current_meta   = nil
   bgm_loop       = true
-  status_text    = "Ready"
-  status_color   = [150, 225, 130]
+  status_text      = "Ready"
+  status_color     = [150, 225, 130]
+  pending_load     = nil
+  load_wait_frames = 0
+  btn_copy_regs    = nil
+  copy_regs_frames = 0
 
   stage = UI::Stage.new(width: WIN_W, height: WIN_H, theme: UI::Theme.new(:compact, padding: 8, gap: 5))
 
@@ -948,15 +1031,32 @@ if __FILE__ == $PROGRAM_NAME
     end
   end
 
+  request_load = lambda do |kind, path_str = nil, auto_play: true|
+    label = if kind == :builtin
+              "builtin_demo.vgz"
+            else
+              s = path_str.to_s.strip
+              if (s.start_with?('"') && s.end_with?('"')) || (s.start_with?("'") && s.end_with?("'"))
+                s = s[1..-2]
+              end
+              s.empty? ? "file" : File.basename(s)
+            end
+    status_text = "Loading #{label}..."
+    status_color = [245, 200, 100]
+    pending_load = { kind: kind, path: path_str, auto_play: auto_play }
+    load_wait_frames = 2
+    Window.cursor = :wait
+  end
+
   # --- 左パネル: 読み込み & 再生コントロール & オシロスコープ ---
   stage.panel(18, 60, width: 492, height: 536, title: "YM2151 VGZ / VGM Player") do |w|
-    w.label("VGZ / VGM File Path (CRuby Zlib + Synth :reg sequencer):", size: 11, color: [165, 185, 210])
+    w.label("VGZ / VGM File Path (or Drag & Drop a file onto this window):", size: 11, color: [165, 185, 210])
     tb_path = w.text_box(ARGV[0] ? ARGV[0].to_s : "", height: 24)
-    tb_path.on_submit { load_from_path.call(tb_path.text, auto_play: true) }
+    tb_path.on_submit { request_load.call(:file, tb_path.text, auto_play: true) }
 
     w.hbox(padding: 0, gap: 6, height: 26) do |row|
-      row.button("Load File", flex: 1) { load_from_path.call(tb_path.text, auto_play: true) }
-      row.button("Built-in Demo VGZ", flex: 1) { load_builtin_demo.call(auto_play: true) }
+      row.button("Load File", flex: 1) { request_load.call(:file, tb_path.text, auto_play: true) }
+      row.button("Built-in Demo VGZ", flex: 1) { request_load.call(:builtin, nil, auto_play: true) }
     end
 
     w.divider
@@ -1073,21 +1173,61 @@ if __FILE__ == $PROGRAM_NAME
     w.label("- YM2151 (0x54) plays on FM ch 0..7 via :reg sequencer.", size: 10, color: [175, 188, 208])
     w.label("- SegaPCM (0x67 type 0x80 + 0xC0) decodes via PCMPatch.from_pcm.", size: 10, color: [175, 188, 208])
     w.label("- Other chips (PSG/OPN/OKIM/etc.) are skipped safely in sync.", size: 10, color: [175, 188, 208])
-    w.label("- Tip: Paste a .vgz/.vgm path above and press Enter.", size: 10, color: [150, 220, 195])
-  end
+    w.label("- Tip: Drag & drop a .vgz/.vgm file here, or paste a path above.", size: 10, color: [150, 220, 195])
 
-  # 起動時ロード (引数があればファイルを、なければ内蔵デモ VGZ を再生)
-  load_builtin_demo.call(auto_play: false)
-  if ARGV[0] && !ARGV[0].strip.empty?
-    load_from_path.call(ARGV[0], auto_play: true)
-  else
-    current_player.play if current_player
-    if current_meta
-      status_text = "Playing #{current_meta[:source_name]} (#{current_meta[:ym2151_writes]} YM2151 writes)"
+    w.divider
+    btn_copy_regs = w.button("Copy FM Regs (Current Time) to Clipboard", height: 28) do
+      if current_meta && current_player
+        t_cur = current_player.time
+        Input.clipboard = Ym2151VgmParser.dump_regs_at(current_meta, t_cur)
+        btn_copy_regs.label = "Copied FM Regs!"
+        copy_regs_frames = 90
+        status_text = "Copied FM0..7 registers at #{format('%.2f', t_cur)}s to clipboard"
+        status_color = [150, 225, 130]
+      end
     end
   end
 
+  # 起動時ロード (自動再生はせず停止状態で待機)
+  load_builtin_demo.call(auto_play: false)
+  if ARGV[0] && !ARGV[0].strip.empty?
+    load_from_path.call(ARGV[0], auto_play: false)
+  end
+
   Window.loop(WIN_W, WIN_H, "Zenoo::Synth - YM2151 VGZ / VGM Player (CRuby Sample)") do
+    if copy_regs_frames > 0
+      copy_regs_frames -= 1
+      if copy_regs_frames == 0 && btn_copy_regs
+        btn_copy_regs.label = "Copy FM Regs (Current Time) to Clipboard"
+      end
+    end
+
+    if pending_load
+      if load_wait_frames > 0
+        load_wait_frames -= 1
+        Window.cursor = :wait
+      else
+        req = pending_load
+        pending_load = nil
+        if req[:kind] == :builtin
+          load_builtin_demo.call(auto_play: req[:auto_play])
+        else
+          load_from_path.call(req[:path], auto_play: req[:auto_play])
+        end
+        Window.cursor = :arrow
+      end
+    else
+      dropped = Input.dropped_files
+      unless dropped.empty?
+        path = dropped[0]
+        tb_path.text = path if tb_path
+        request_load.call(:file, path, auto_play: true)
+      end
+
+      stage.update
+      Window.cursor = :wait if pending_load
+    end
+
     Window.clear([18, 22, 30])
 
     if current_player
@@ -1104,7 +1244,6 @@ if __FILE__ == $PROGRAM_NAME
     Window.draw_rect(0, WIN_H - 34, WIN_W, 34, color: [24, 28, 38])
     Window.draw_text(20, WIN_H - 25, "Status: #{status_text}", size: 13, color: status_color)
 
-    stage.update
     stage.draw
   end
 end

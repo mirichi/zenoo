@@ -30,6 +30,18 @@ static uint32_t s_char_queue[ZEN_CHAR_QUEUE_MAX] = {0};
 static int s_char_queue_count = 0;
 static int s_char_queue_read_idx = 0;
 
+#define ZEN_DROP_FILES_MAX 64
+static char* s_dropped_files[ZEN_DROP_FILES_MAX] = {NULL};
+static int   s_dropped_file_count = 0;
+
+static void zen__drop_files_clear(void) {
+    for (int i = 0; i < s_dropped_file_count; i++) {
+        free(s_dropped_files[i]);
+        s_dropped_files[i] = NULL;
+    }
+    s_dropped_file_count = 0;
+}
+
 #define ZEN_IME_TEXT_MAX 1024
 static char s_ime_text[ZEN_IME_TEXT_MAX] = {0};
 static int  s_ime_cursor = 0;
@@ -445,6 +457,7 @@ void zen__input_shutdown(void) {
     s_ime_area_active = -1;
     s_ime_area_x = 0;
     s_ime_area_y = 0;
+    zen__drop_files_clear();
     for (int i = 0; i < ZEN_MAX_GAMEPADS; i++) {
         if (s_gamepads[i]) {
             SDL_CloseGamepad(s_gamepads[i]);
@@ -589,6 +602,18 @@ void zen__input_handle_event(const SDL_Event* event) {
         s_ime_area_active = -1;
         zen__vibration_stop_all();
         break;
+    case SDL_EVENT_DROP_FILE: {
+        const char* path = event->drop.data;
+        if (path && path[0] != '\0' && s_dropped_file_count < ZEN_DROP_FILES_MAX) {
+            size_t len = strlen(path);
+            char* copy = (char*)malloc(len + 1);
+            if (copy) {
+                memcpy(copy, path, len + 1);
+                s_dropped_files[s_dropped_file_count++] = copy;
+            }
+        }
+        break;
+    }
     default:
         break;
     }
@@ -690,6 +715,7 @@ void zen__input_end_frame(void) {
     s_char_queue_read_idx = 0;
     s_ime_activity_this_frame = (s_ime_text[0] != '\0') ? 1 : 0;
     s_paste_pushed = 0;
+    zen__drop_files_clear();
 }
 
 void zen__input_notify_paste(void) {
@@ -972,4 +998,13 @@ float zen_get_touch_event_y(int idx) {
 
 void zen_clear_touch_events(void) {
     s_touch_queue_count = 0;
+}
+
+int zen_get_dropped_file_count(void) {
+    return s_dropped_file_count;
+}
+
+const char* zen_get_dropped_file(int idx) {
+    if (idx < 0 || idx >= s_dropped_file_count) return NULL;
+    return s_dropped_files[idx];
 }

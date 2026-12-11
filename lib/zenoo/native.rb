@@ -1028,6 +1028,19 @@ module Zenoo
         C.zen_push_touch(id.to_i, type.to_i, x.to_f, y.to_f)
         nil
       end
+
+      def self.dropped_files
+        count = C.zen_get_dropped_file_count
+        return [] if count <= 0
+        result = []
+        i = 0
+        while i < count
+          path = C.zen_get_dropped_file(i)
+          result << path if path
+          i += 1
+        end
+        result
+      end
     end
 
     # ==========================================

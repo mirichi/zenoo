@@ -674,6 +674,19 @@ static VALUE cruby_zen_clear_touch_events(VALUE self) {
     return Qnil;
 }
 
+static VALUE cruby_zen_get_dropped_file_count(VALUE self) {
+    (void)self;
+    int ret = zen_get_dropped_file_count();
+    return INT2NUM(ret);
+}
+
+static VALUE cruby_zen_get_dropped_file(VALUE self, VALUE arg0) {
+    (void)self;
+    int c_arg0 = NUM2INT(arg0);
+    const char* ret = zen_get_dropped_file(c_arg0);
+    return (ret) ? rb_utf8_str_new_cstr(ret) : Qnil;
+}
+
 static VALUE cruby_zen_set_default_texture_filter(VALUE self, VALUE arg0) {
     (void)self;
     int c_arg0 = NUM2INT(arg0);
@@ -2855,6 +2868,8 @@ void Init_zenoo(void) {
     rb_define_singleton_method(rb_mC, "zen_get_touch_event_x", cruby_zen_get_touch_event_x, 1);
     rb_define_singleton_method(rb_mC, "zen_get_touch_event_y", cruby_zen_get_touch_event_y, 1);
     rb_define_singleton_method(rb_mC, "zen_clear_touch_events", cruby_zen_clear_touch_events, 0);
+    rb_define_singleton_method(rb_mC, "zen_get_dropped_file_count", cruby_zen_get_dropped_file_count, 0);
+    rb_define_singleton_method(rb_mC, "zen_get_dropped_file", cruby_zen_get_dropped_file, 1);
     rb_define_singleton_method(rb_mC, "zen_set_default_texture_filter", cruby_zen_set_default_texture_filter, 1);
     rb_define_singleton_method(rb_mC, "zen_get_default_texture_filter", cruby_zen_get_default_texture_filter, 0);
     rb_define_singleton_method(rb_mC, "zen_image_set_filter", cruby_zen_image_set_filter, 2);

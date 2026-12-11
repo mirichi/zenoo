@@ -34,6 +34,7 @@ module Zenoo
     @profiler_draw_hook = nil
     @profiler_end_frame_hook = nil
     @native_shutdown_hooks = []
+    @cursor_set_by_user = false
 
     class << self
       # 内部用: 拡張モジュール (`zenoo/ui`) からのフレーム前後フック登録
@@ -92,11 +93,16 @@ module Zenoo
       end
 
       def __run_ui_begin_frame
+        @cursor_set_by_user = false
         @ui_begin_hook.call if @ui_begin_hook
       end
 
       def __run_ui_end_frame
         @ui_end_hook.call if @ui_end_hook
+      end
+
+      def __cursor_set_by_user?
+        @cursor_set_by_user
       end
 
       def __ui_mouse_captured?
@@ -661,7 +667,9 @@ module Zenoo
       resize_nwse: 6,
       resize_nesw: 7,
       resize_all: 8,
-      not_allowed: 9
+      not_allowed: 9,
+      wait: 10,
+      progress: 11
     }.freeze
 
     # マウスカーソルが表示状態かどうかを返します。
@@ -687,8 +695,14 @@ module Zenoo
 
     # マウスカーソルの形状を変更します。
     #
-    # - `shape` (`Symbol`, `Integer`): `CURSOR_SHAPES` のキー（`:arrow`, `:ibeam`, `:crosshair`, `:hand`, `:hresize`, `:vresize`, `:resize_nwse`, `:resize_nesw`, `:resize_all`, `:not_allowed`）または形状 ID
+    # - `shape` (`Symbol`, `Integer`): `CURSOR_SHAPES` のキー（`:arrow`, `:ibeam`, `:crosshair`, `:hand`, `:hresize`, `:vresize`, `:resize_nwse`, `:resize_nesw`, `:resize_all`, `:not_allowed`, `:wait`, `:progress`）または形状 ID
     def self.cursor=(shape)
+      @cursor_set_by_user = true
+      __set_ui_cursor(shape)
+    end
+
+    # @api private
+    def self.__set_ui_cursor(shape)
       shape_id = if CURSOR_SHAPES.key?(shape)
                    CURSOR_SHAPES[shape]
                  elsif shape.is_a?(Integer)

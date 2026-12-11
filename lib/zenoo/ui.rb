@@ -111,11 +111,12 @@ module Zenoo
       # フレーム終了時のカーソル反映（Window.loop 内から自動呼び出し）
       # @api private
       def end_frame
+        return if Zenoo::Window.__cursor_set_by_user?
         if @requested_cursor
-          Zenoo::Window.cursor = @requested_cursor
+          Zenoo::Window.__set_ui_cursor(@requested_cursor)
           @cursor_dirty = (@requested_cursor != :arrow)
         elsif @cursor_dirty
-          Zenoo::Window.cursor = :arrow
+          Zenoo::Window.__set_ui_cursor(:arrow)
           @cursor_dirty = false
         end
       end

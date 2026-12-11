@@ -111,6 +111,8 @@ module Zenoo
       ffi_func :zen_get_touch_event_x, [:int], :float
       ffi_func :zen_get_touch_event_y, [:int], :float
       ffi_func :zen_clear_touch_events, [], :void
+      ffi_func :zen_get_dropped_file_count, [], :int
+      ffi_func :zen_get_dropped_file, [:int], :str
 
       # ==========================================
       # Image / Texture

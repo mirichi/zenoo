@@ -49,7 +49,7 @@ static float         s_active_dpi_scale = 0.0f;
 static int           s_is_fullscreen = 0;
 static int           s_saved_win_x = 100, s_saved_win_y = 100;
 static int           s_saved_win_w = 960, s_saved_win_h = 540;
-static SDL_Cursor*   s_cursors[10] = { NULL };
+static SDL_Cursor*   s_cursors[12] = { NULL };
 static char*         s_clipboard_buf = NULL;
 static size_t        s_clipboard_len = 0;
 static size_t        s_clipboard_cap = 0;
@@ -982,7 +982,7 @@ void zen_shutdown(void) {
         SDL_RemoveEventWatch(zen_sdl_event_watch, NULL);
         s_event_watch_installed = 0;
     }
-    for (int i = 0; i < 10; i++) {
+    for (int i = 0; i < 12; i++) {
         if (s_cursors[i]) {
             SDL_DestroyCursor(s_cursors[i]);
             s_cursors[i] = NULL;
@@ -1560,11 +1560,11 @@ int zen_window_is_cursor_visible(void) {
 }
 
 void zen_window_set_cursor(int shape) {
-    if (shape < 0 || shape >= 10) shape = 0;
+    if (shape < 0 || shape >= 12) shape = 0;
     s_cursor_shape = shape;
     if (!s_window) return;
     if (!s_cursors[shape]) {
-        static const SDL_SystemCursor sdl_shapes[10] = {
+        static const SDL_SystemCursor sdl_shapes[12] = {
             SDL_SYSTEM_CURSOR_DEFAULT,      // 0: ARROW
             SDL_SYSTEM_CURSOR_TEXT,         // 1: IBEAM
             SDL_SYSTEM_CURSOR_CROSSHAIR,    // 2: CROSSHAIR
@@ -1574,7 +1574,9 @@ void zen_window_set_cursor(int shape) {
             SDL_SYSTEM_CURSOR_NWSE_RESIZE,  // 6: RESIZE_NWSE
             SDL_SYSTEM_CURSOR_NESW_RESIZE,  // 7: RESIZE_NESW
             SDL_SYSTEM_CURSOR_MOVE,         // 8: RESIZE_ALL
-            SDL_SYSTEM_CURSOR_NOT_ALLOWED   // 9: NOT_ALLOWED
+            SDL_SYSTEM_CURSOR_NOT_ALLOWED,  // 9: NOT_ALLOWED
+            SDL_SYSTEM_CURSOR_WAIT,         // 10: WAIT
+            SDL_SYSTEM_CURSOR_PROGRESS      // 11: PROGRESS
         };
         s_cursors[shape] = SDL_CreateSystemCursor(sdl_shapes[shape]);
     }

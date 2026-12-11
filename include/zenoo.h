@@ -224,7 +224,9 @@ enum ZenCursorShape {
     ZEN_CURSOR_RESIZE_NWSE = 6,
     ZEN_CURSOR_RESIZE_NESW = 7,
     ZEN_CURSOR_RESIZE_ALL  = 8,
-    ZEN_CURSOR_NOT_ALLOWED = 9
+    ZEN_CURSOR_NOT_ALLOWED = 9,
+    ZEN_CURSOR_WAIT        = 10,
+    ZEN_CURSOR_PROGRESS    = 11
 };
 
 void        zen_window_show_cursor(int show);
@@ -267,6 +269,10 @@ int    zen_get_touch_event_type(int idx);
 float  zen_get_touch_event_x(int idx);
 float  zen_get_touch_event_y(int idx);
 void   zen_clear_touch_events(void);
+
+// ファイルドラッグ＆ドロップ (フレーム内キュー)
+int         zen_get_dropped_file_count(void);
+const char* zen_get_dropped_file(int idx);
 
 // ゲームパッド (SDL_GamepadButton / SDL_GamepadAxis 準拠)
 enum ZenGamepadButton {
