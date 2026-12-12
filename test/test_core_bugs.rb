@@ -89,6 +89,7 @@ module ZenooBugTest
     ok &= test_scene_transition_bugs
     ok &= test_tilemap_physics_integration
     ok &= test_audit_fixes
+    ok &= test_collision_improvements
     ok
   end
 
@@ -2340,6 +2341,69 @@ module ZenooBugTest
     r.assert_in_delta(100.0, sp_par.x, 0.001, "Tween#parallel updates x concurrently")
     r.assert_in_delta(50.0, sp_par.y, 0.001, "Tween#parallel updates y concurrently")
     r.assert_equal(0, sp_par.tweens.length, "Tween#parallel completes when all sub-tweens finish")
+
+    r.summary
+  end
+
+  def self.test_collision_improvements
+    r = Runner.new("Collision Improvements")
+
+    # 1. Factory parent: and at: support
+    sp_host = Sprite.new(100, 200, nil, width: 40, height: 40)
+    sh_c = Collision.circle(0, 0, 10, at: :bottom_center, parent: sp_host)
+    sh_r = Collision.rect(0, 0, 10, 10, at: :top_left, parent: sp_host)
+    sh_pt = Collision.point(0, 0, at: :top_right, parent: sp_host)
+    sh_pg = Collision.polygon([[-5, -5], [5, -5], [0, 5]], at: :center_left, parent: sp_host)
+    r.assert_in_delta(220.0, sh_c.center_y, 0.001, "Collision.circle supports at:/parent:")
+    r.assert_in_delta(80.0, sh_r.center_x, 0.001, "Collision.rect supports at:/parent:")
+    r.assert_in_delta(120.0, sh_pt.center_x, 0.001, "Collision.point supports at:/parent:")
+    r.assert_in_delta(80.0, sh_pg.center_x, 0.001, "Collision.polygon supports at:/parent:")
+
+    # 2. Polygon preserves input vertex coordinates (no forced origin shift)
+    world_tri = Collision.polygon([[100, 100], [200, 100], [150, 200]])
+    r.assert_in_delta(150.0, world_tri.center_x, 0.01, "Polygon keeps vertex x coordinates without shifting to 0")
+    r.assert_in_delta(133.333, world_tri.center_y, 0.01, "Polygon keeps vertex y coordinates without shifting to 0")
+
+    sp_poly_host = Sprite.new(100, 100, nil, width: 20, height: 20)
+    sp_poly_host.set_collider(:polygon, vertices: [[20, -10], [60, 0], [20, 10]])
+    r.assert_in_delta(133.333, sp_poly_host.collider.center_x, 0.01, "Parented Polygon keeps offset vertices at x=+20..+60")
+
+    # 3. Shape#center_x= / center_y= / set_center work with parent (including rotation & scale)
+    sp_p = Sprite.new(100, 100)
+    sp_p.angle = 90
+    sp_p.scale = 2.0
+    sh_child = Collision.circle(0, 0, 10, parent: sp_p)
+    sh_child.center_x = 140.0
+    sh_child.center_y = 120.0
+    r.assert_in_delta(140.0, sh_child.center_x, 0.01, "Parented Shape#center_x= updates offset_x/y accurately")
+    r.assert_in_delta(120.0, sh_child.center_y, 0.01, "Parented Shape#center_y= updates offset_x/y accurately")
+    sh_child.set_center(80.0, 90.0)
+    r.assert_in_delta(80.0, sh_child.center_x, 0.01, "Parented Shape#set_center updates center_x")
+    r.assert_in_delta(90.0, sh_child.center_y, 0.01, "Parented Shape#set_center updates center_y")
+
+    # 4. Hit#part_a / part_b, deepest Sprite#penetration, and Sprite#penetrations
+    boss = Sprite.new(100, 100)
+    shallow_part = Sprite.new(0, 0, nil, parent: boss)
+    shallow_part.set_collider(:rect, width: 20, height: 20)
+    deep_part = Sprite.new(15, 0, nil, parent: boss)
+    deep_part.set_collider(:rect, width: 20, height: 20)
+
+    wall_sp = Sprite.new(120, 100)
+    wall_sp.set_collider(:rect, width: 20, height: 20)
+
+    deepest = boss.penetration(wall_sp)
+    r.assert(deepest.is_a?(Collision::Hit), "Hierarchical Sprite#penetration returns Hit")
+    r.assert(deepest.part_a.equal?(deep_part), "Deepest Hit#part_a identifies the deeper colliding child part")
+    r.assert(deepest.part_b.equal?(wall_sp), "Deepest Hit#part_b identifies the target sprite")
+    r.assert_in_delta(15.0, deepest.depth, 0.01, "Sprite#penetration returns deepest overlap (15.0 > 0.0)")
+
+    all_hits = boss.penetrations(wall_sp)
+    r.assert_equal(1, all_hits.length, "Sprite#penetrations returns all overlapping hits (1 when only deep touches)")
+
+    wall_wide = Sprite.new(110, 100)
+    wall_wide.set_collider(:rect, width: 40, height: 20)
+    both_hits = boss.penetrations(wall_wide)
+    r.assert_equal(2, both_hits.length, "Sprite#penetrations returns both shallow and deep part hits")
 
     r.summary
   end

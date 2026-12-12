@@ -93,7 +93,8 @@ Source of Truth: `lib/zenoo/sprite.rb`
 | `#collide_self?(other)` | 自分単体 (親自身) のコライダーと other の衝突判定 | `lib/zenoo/sprite.rb:L1174` |
 | `#hit_parts(other)` | other と衝突している自分自身および子孫スプライトの配列を取得 | `lib/zenoo/sprite.rb:L1210` |
 | `#===(other)` | `collide?(other)` の演算子版（`case` 文での判定等に利用可能）。 | `lib/zenoo/sprite.rb:L1241` |
-| `#penetration(other)` | 衝突めり込み量・押し出しベクトルを取得 (MTV: 自身または子スプライトのめり込みを検出、`Tilemap` 対応) | `lib/zenoo/sprite.rb:L1249` |
+| `#penetration(other)` | 衝突めり込み量・押し出しベクトルを取得 (MTV: 自身または子スプライトの中で最深のめり込みを検出、`part_a`/`part_b` 付き、`Tilemap` 対応) | `lib/zenoo/sprite.rb` |
+| `#penetrations(other)` | 衝突している自分自身および子孫スプライトの全部位 Hit 配列を取得 (`part_a`/`part_b` 付き、`Tilemap` 対応) | `lib/zenoo/sprite.rb` |
 | `#root` | 階層ツリーの最上位ルートスプライトを取得 (親がいない場合は self) | `lib/zenoo/sprite.rb:L1310` |
 | `#push_out_of(other, target_root: true)` | other から自動的にめり込み解消 (位置を直接更新、`Collision::Hit` 等を返却) | `lib/zenoo/sprite.rb:L1325` |
 | `#draw` | 描画 (Window.draw へ委譲。子スプライトが存在する場合は親の視覚属性を伝搬しつつ再帰的に描画) | `lib/zenoo/sprite.rb:L1370` |

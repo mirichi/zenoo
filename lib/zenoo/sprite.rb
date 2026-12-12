@@ -1242,7 +1242,8 @@ module Zenoo
       collide?(other)
     end
 
-    # 衝突めり込み量・押し出しベクトルを取得 (MTV: 自身または子スプライトのめり込みを検出)
+    # 衝突めり込み量・押し出しベクトルを取得 (MTV: 自身または子スプライトの中で最深のめり込みを検出)
+    # 返却される `Collision::Hit` の `part_a` / `part_b` から衝突した部位を取得できます。
     #
     # - `other` (`Sprite`, `Collision::Shape`, `Tilemap`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
     # - 戻り値: `Collision::Hit`, `nil` 衝突している場合は押し出しベクトル情報、非衝突時は `nil`
@@ -1250,21 +1251,27 @@ module Zenoo
       return nil if @vanished || other.nil? || other.vanished?
       return other.penetration(self) if other.is_a?(Tilemap)
 
+      best = nil
+
       # 1. 自身のめり込み
       if (col_a = self.collider)
         if other.is_a?(Sprite)
-          hit = other.penetration_against_shape(col_a)
-          return hit if hit
+          best = other.penetration_against_shape(col_a, self)
         else
           col_b = other.collider
           if col_b
             hit = Collision.penetration(col_a, col_b)
-            return hit if hit
+            if hit
+              hit.part_a = self
+              hit.part_b = other
+              best = hit
+            end
           end
         end
+        return best if @children.nil?
       end
 
-      # 2. 子スプライトのめり込み
+      # 2. 子スプライトのめり込み（最深を探索）
       if (ch = @children)
         i = 0
         len = ch.length
@@ -1272,22 +1279,75 @@ module Zenoo
           c = ch[i]
           unless c.vanished?
             hit = c.penetration(other)
-            return hit if hit
+            if hit && (best.nil? || hit.depth > best.depth)
+              best = hit
+            end
           end
           i += 1
         end
       end
 
-      nil
+      best
     end
 
-    # 相手のシェイプ1個と自分自身または子孫コライダーとのめり込みを取得 (高速走査用)
+    # other と衝突している自分自身および子孫スプライトの全部位 Hit 配列を取得
+    #
+    # - `other` (`Sprite`, `Collision::Shape`, `Tilemap`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
+    # - 戻り値: `Array<Collision::Hit>` 衝突中の全部位 Hit 配列（`part_a` / `part_b` 付き）
+    def penetrations(other)
+      return [] if @vanished || other.nil? || other.vanished?
+      result = []
+      if other.is_a?(Tilemap)
+        other.__collect_penetrations_sprite(self, nil, 2.0, result)
+      else
+        collect_penetrations(other, result)
+      end
+      result
+    end
+
     # @api private
-    def penetration_against_shape(shape)
+    def collect_penetrations(other, result)
+      return if @vanished
+      if (col_a = self.collider)
+        if other.is_a?(Sprite)
+          other.collect_penetrations_against_shape(col_a, self, result)
+        else
+          col_b = other.collider
+          if col_b
+            hit = Collision.penetration(col_a, col_b)
+            if hit
+              hit.part_a = self
+              hit.part_b = other
+              result << hit
+            end
+          end
+        end
+      end
+
+      if (ch = @children)
+        i = 0
+        len = ch.length
+        while i < len
+          c = ch[i]
+          c.collect_penetrations(other, result) unless c.vanished?
+          i += 1
+        end
+      end
+    end
+
+    # 相手のシェイプ1個と自分自身または子孫コライダーとの最深めり込みを取得 (高速走査用)
+    # @api private
+    def penetration_against_shape(shape, owner_a = nil)
       return nil if @vanished
+      best = nil
       if (col_b = self.collider)
         hit = Collision.penetration(shape, col_b)
-        return hit if hit
+        if hit
+          hit.part_a = owner_a
+          hit.part_b = self
+          best = hit
+        end
+        return best if @children.nil?
       end
 
       if (ch = @children)
@@ -1296,13 +1356,38 @@ module Zenoo
         while i < len
           c = ch[i]
           unless c.vanished?
-            hit = c.penetration_against_shape(shape)
-            return hit if hit
+            hit = c.penetration_against_shape(shape, owner_a)
+            if hit && (best.nil? || hit.depth > best.depth)
+              best = hit
+            end
           end
           i += 1
         end
       end
-      nil
+      best
+    end
+
+    # @api private
+    def collect_penetrations_against_shape(shape, owner_a, result)
+      return if @vanished
+      if (col_b = self.collider)
+        hit = Collision.penetration(shape, col_b)
+        if hit
+          hit.part_a = owner_a
+          hit.part_b = self
+          result << hit
+        end
+      end
+
+      if (ch = @children)
+        i = 0
+        len = ch.length
+        while i < len
+          c = ch[i]
+          c.collect_penetrations_against_shape(shape, owner_a, result) unless c.vanished?
+          i += 1
+        end
+      end
     end
 
     # 階層ツリーの最上位ルートスプライトを取得 (親がいない場合は self)

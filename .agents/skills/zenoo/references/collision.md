@@ -133,12 +133,12 @@ Source of Truth: `lib/zenoo/collision.rb`
 | `.check_all(group_a, group_b = nil, &block)` | 配列・オブジェクト同士の一括衝突判定 (DXRuby 互換: ブロック省略時は衝突ペア配列を返す) | `lib/zenoo/collision.rb:L1996` |
 | `.penetration(shape_a, shape_b)` | 2つの形状・スプライト・`Tilemap` 間のめり込み量・法線・接触点（MTV）を計算する | `lib/zenoo/collision.rb:L2024` |
 | `.penetration_all(group_a, group_b = nil, &block)` | 配列・オブジェクト同士の一括めり込み量・押し出し (MTV) 判定 | `lib/zenoo/collision.rb:L2217` |
-| `.circle(x, y, rx, ry = rx, angle: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :center, pivot: :center)` | ファクトリメソッド | `lib/zenoo/collision.rb:L2757` |
-| `.rect(x, y, w, h, angle: 0.0, radius: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :top_left, pivot: :center)` | 矩形 / 角丸矩形 | `lib/zenoo/collision.rb:L2776` |
-| `.point(x, y, angle: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :top_left, pivot: :center)` | 点 | `lib/zenoo/collision.rb:L2792` |
-| `.line(x1, y1, x2, y2, width = 1.0)` | 太さを持つ直線 / 線分 (角丸なしの OBB: 端面は直角) | `lib/zenoo/collision.rb:L2804` |
-| `.segment(x1, y1, x2, y2, r)` | セグメント (両端が半円のカプセル形状: 角丸矩形 Rect に統合) | `lib/zenoo/collision.rb:L2822` |
-| `.polygon(vertices, x: 0.0, y: 0.0, angle: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :center, pivot: :center)` | 多角形 | `lib/zenoo/collision.rb:L2846` |
+| `.circle(x, y, rx, ry = rx, angle: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :center, pivot: :center, at: :center, parent: nil)` | ファクトリメソッド | `lib/zenoo/collision.rb` |
+| `.rect(x, y, w, h, angle: 0.0, radius: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :top_left, pivot: :center, at: :center, parent: nil)` | 矩形 / 角丸矩形 | `lib/zenoo/collision.rb` |
+| `.point(x, y, angle: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :top_left, pivot: :center, at: :center, parent: nil)` | 点 | `lib/zenoo/collision.rb` |
+| `.line(x1, y1, x2, y2, width = 1.0)` | 太さを持つ直線 / 線分 (角丸なしの OBB: 端面は直角) | `lib/zenoo/collision.rb:L2812` |
+| `.segment(x1, y1, x2, y2, r)` | セグメント (両端が半円のカプセル形状: 角丸矩形 Rect に統合) | `lib/zenoo/collision.rb:L2830` |
+| `.polygon(vertices, x: 0.0, y: 0.0, angle: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :center, pivot: :center, at: :center, parent: nil)` | 多角形 | `lib/zenoo/collision.rb` |
 | `.each_pair_spatial(group, cell_size: 64.0, &block)` | 空間ハッシュによる近傍ペア列挙 (ブロードフェーズ) | `lib/zenoo/collision.rb:L3149` |
 | `.check_spatial(group, cell_size: 64.0, &block)` | 空間ハッシュによる一括衝突判定 (ナローフェーズ幾何チェック込み) | `lib/zenoo/collision.rb:L3164` |
 | `.penetration_spatial(group, cell_size: 64.0, &block)` | 空間ハッシュによる一括めり込み量 (MTV) 判定 | `lib/zenoo/collision.rb:L3179` |

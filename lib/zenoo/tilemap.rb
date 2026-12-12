@@ -512,7 +512,29 @@ module Zenoo
         end
       end
 
-      private
+      # @api private
+    def __collect_penetrations_sprite(sprite, altitude, step_tolerance, result)
+      return if sprite.vanished?
+      if (col = sprite.collider)
+        hit = penetration_shape(col, altitude, step_tolerance)
+        if hit
+          hit.part_a = sprite
+          hit.part_b = self
+          result << hit
+        end
+      end
+      if (ch = sprite.children)
+        i = 0
+        len = ch.length
+        while i < len
+          c = ch[i]
+          __collect_penetrations_sprite(c, altitude, step_tolerance, result) unless c.vanished?
+          i += 1
+        end
+      end
+    end
+
+    private
 
       # 指定したマスのセル値 (raw) が帰属する行 (row + root_offset) を Dirty にする
       def mark_dirty_row_for_raw(row, raw)
@@ -1713,6 +1735,28 @@ module Zenoo
       end
     end
 
+    # @api private
+    def __collect_penetrations_sprite(sprite, altitude, step_tolerance, result)
+      return if sprite.vanished?
+      if (col = sprite.collider)
+        hit = penetration_shape(col, altitude, step_tolerance)
+        if hit
+          hit.part_a = sprite
+          hit.part_b = self
+          result << hit
+        end
+      end
+      if (ch = sprite.children)
+        i = 0
+        len = ch.length
+        while i < len
+          c = ch[i]
+          __collect_penetrations_sprite(c, altitude, step_tolerance, result) unless c.vanished?
+          i += 1
+        end
+      end
+    end
+
     private
 
     def collide_sprite?(sprite, altitude, step_tolerance)
@@ -1776,9 +1820,14 @@ module Zenoo
 
     def penetration_sprite(sprite, altitude, step_tolerance)
       return nil if sprite.vanished?
+      best = nil
       if (col = sprite.collider)
         hit = penetration_shape(col, altitude, step_tolerance)
-        return hit if hit
+        if hit
+          hit.part_a = sprite
+          hit.part_b = self
+          best = hit
+        end
       end
       if (ch = sprite.children)
         i = 0
@@ -1787,12 +1836,14 @@ module Zenoo
           c = ch[i]
           unless c.vanished?
             hit = penetration_sprite(c, altitude, step_tolerance)
-            return hit if hit
+            if hit && (best.nil? || hit.depth > best.depth)
+              best = hit
+            end
           end
           i += 1
         end
       end
-      nil
+      best
     end
 
     def penetration_shape(col_shape, altitude, step_tolerance)

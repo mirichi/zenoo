@@ -28,6 +28,10 @@ module Zenoo
       def contact_x=(v); @contact_x = v; end # 推定接触点のワールド X 座標を設定します
       def contact_y; @contact_y; end         # 推定接触点のワールド Y 座標
       def contact_y=(v); @contact_y = v; end # 推定接触点のワールド Y 座標を設定します
+      def part_a; @part_a; end               # 衝突した物体 A 側の部位 (`Sprite | nil`)
+      def part_a=(v); @part_a = v; end       # 衝突した物体 A 側の部位を設定します
+      def part_b; @part_b; end               # 衝突した物体 B 側の部位 (`Sprite | Object | nil`)
+      def part_b=(v); @part_b = v; end       # 衝突した物体 B 側の部位を設定します
 
       # 衝突めり込み結果（Hit）を生成
       #
@@ -38,7 +42,9 @@ module Zenoo
       # - `push_y` (`Float`): 物体 A を押し戻す Y 移動量（`normal_y * depth`）
       # - `contact_x` (`Float`): 推定接触点のワールド X 座標
       # - `contact_y` (`Float`): 推定接触点のワールド Y 座標
-      def initialize(depth = 0.0, normal_x = 0.0, normal_y = 0.0, push_x = 0.0, push_y = 0.0, contact_x = 0.0, contact_y = 0.0)
+      # - `part_a` (`Sprite`, `nil`): 衝突した物体 A 側の部位
+      # - `part_b` (`Sprite`, `Object`, `nil`): 衝突した物体 B 側の部位
+      def initialize(depth = 0.0, normal_x = 0.0, normal_y = 0.0, push_x = 0.0, push_y = 0.0, contact_x = 0.0, contact_y = 0.0, part_a = nil, part_b = nil)
         @depth = depth.to_f
         @normal_x = normal_x.to_f
         @normal_y = normal_y.to_f
@@ -46,6 +52,8 @@ module Zenoo
         @push_y = push_y.to_f
         @contact_x = contact_x.to_f
         @contact_y = contact_y.to_f
+        @part_a = part_a
+        @part_b = part_b
       end
 
       # b を押し戻す移動量 (-push_x, -push_y)
@@ -66,7 +74,7 @@ module Zenoo
       #
       # - 戻り値: `Zenoo::Collision::Hit`
       def flipped
-        Hit.new(@depth, -@normal_x, -@normal_y, -@push_x, -@push_y, @contact_x, @contact_y)
+        Hit.new(@depth, -@normal_x, -@normal_y, -@push_x, -@push_y, @contact_x, @contact_y, @part_b, @part_a)
       end
 
       def inspect
@@ -513,24 +521,18 @@ module Zenoo
         dirty_geom!
       end
 
-      # 重心 (設定: アンカー位置に関わらず重心が指定座標になるよう x, y を平行移動)
+      # 重心 (設定: アンカー位置に関わらず重心が指定座標になるよう平行移動、親付き時はオフセットを逆算更新)
       #
       # - `val` (`Float`): 目標ワールド重心 X 座標
       def center_x=(val)
-        vf = val.to_f
-        diff = vf - center_x
-        @x += diff
-        dirty_pos!
+        shift_center_by(val.to_f - center_x, 0.0)
       end
 
       # 重心の Y 座標を指定位置に合わせるよう平行移動する
       #
       # - `val` (`Float`): 目標ワールド重心 Y 座標
       def center_y=(val)
-        vf = val.to_f
-        diff = vf - center_y
-        @y += diff
-        dirty_pos!
+        shift_center_by(0.0, val.to_f - center_y)
       end
 
       # 重心座標 `(cx, cy)` を直接設定する
@@ -538,8 +540,28 @@ module Zenoo
       # - `cx` (`Float`): 目標ワールド重心 X 座標
       # - `cy` (`Float`): 目標ワールド重心 Y 座標
       def set_center(cx, cy)
-        self.center_x = cx
-        self.center_y = cy
+        shift_center_by(cx.to_f - center_x, cy.to_f - center_y)
+      end
+
+      # @api private
+      def shift_center_by(dx, dy)
+        return if dx == 0.0 && dy == 0.0
+        if @parent
+          update_cache if dirty?
+          cur_sx = scale_x
+          cur_sy = scale_y
+          c = cos
+          s = sin
+          rx = dx * c + dy * s
+          ry = -dx * s + dy * c
+          @offset_x += (cur_sx.abs > 0.0001 ? rx / cur_sx : rx)
+          @offset_y += (cur_sy.abs > 0.0001 ? ry / cur_sy : ry)
+          dirty_pos!
+        else
+          @x += dx
+          @y += dy
+          dirty_pos!
+        end
       end
 
       # コライダー形状をデバッグ可視化描画します（サブクラスで実装）。
@@ -1430,23 +1452,25 @@ module Zenoo
           @dirty_pos = false
           @_dirty_world_verts = true
           if @parent
-            cx, cy = compute_parent_center(@offset_x, @offset_y, @cos, @sin, cur_sx, cur_sy)
+            cx, cy = compute_parent_center(@offset_x + (@_local_cx || 0.0), @offset_y + (@_local_cy || 0.0), @cos, @sin, cur_sx, cur_sy)
             @center_x = cx
             @center_y = cy
           else
             if (@anchor_x - 0.5).abs < 0.0001 && (@anchor_y - 0.5).abs < 0.0001 &&
                (@pivot_x - 0.5).abs < 0.0001 && (@pivot_y - 0.5).abs < 0.0001
-              # :center の場合は重心そのものをアンカー・ピボットとする
+              # :center の場合は入力頂点座標をそのまま保持し、重心 (@_local_cx, @_local_cy) を基準に配置
+              lcx = @_local_cx || 0.0
+              lcy = @_local_cy || 0.0
               if @offset_x == 0.0 && @offset_y == 0.0
-                @center_x = @x
-                @center_y = @y
+                @center_x = @x + lcx
+                @center_y = @y + lcy
               else
                 s_rel_cx = @offset_x * cur_sx
                 s_rel_cy = @offset_y * cur_sy
                 rot_cx = s_rel_cx * @cos - s_rel_cy * @sin
                 rot_cy = s_rel_cx * @sin + s_rel_cy * @cos
-                @center_x = @x + rot_cx
-                @center_y = @y + rot_cy
+                @center_x = @x + lcx + rot_cx
+                @center_y = @y + lcy + rot_cy
               end
             else
               bw = @_bbox_w || 0.0
@@ -2762,8 +2786,8 @@ module Zenoo
     # - `anchor` (`Symbol`, `Array<Float>`): 配置基準アンカー
     # - `pivot` (`Symbol`, `Array<Float>`): 回転・拡大縮小の支点
     # - 戻り値: `Zenoo::Collision::Circle`
-    def self.circle(x, y, rx, ry = rx, angle: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :center, pivot: :center)
-      Circle.new(x, y, rx, ry, angle: angle, scale_x: scale_x, scale_y: scale_y, offset_x: offset_x, offset_y: offset_y, anchor: anchor, pivot: pivot)
+    def self.circle(x, y, rx, ry = rx, angle: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :center, pivot: :center, at: :center, parent: nil)
+      Circle.new(x, y, rx, ry, angle: angle, scale_x: scale_x, scale_y: scale_y, offset_x: offset_x, offset_y: offset_y, anchor: anchor, pivot: pivot, at: at, parent: parent)
     end
 
     # 矩形 / 角丸矩形
@@ -2781,8 +2805,8 @@ module Zenoo
     # - `anchor` (`Symbol`, `Array<Float>`): 配置基準アンカー
     # - `pivot` (`Symbol`, `Array<Float>`): 回転・拡大縮小の支点
     # - 戻り値: `Zenoo::Collision::Rect`
-    def self.rect(x, y, w, h, angle: 0.0, radius: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :top_left, pivot: :center)
-      Rect.new(x, y, w, h, angle: angle, radius: radius, scale_x: scale_x, scale_y: scale_y, offset_x: offset_x, offset_y: offset_y, anchor: anchor, pivot: pivot)
+    def self.rect(x, y, w, h, angle: 0.0, radius: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :top_left, pivot: :center, at: :center, parent: nil)
+      Rect.new(x, y, w, h, angle: angle, radius: radius, scale_x: scale_x, scale_y: scale_y, offset_x: offset_x, offset_y: offset_y, anchor: anchor, pivot: pivot, at: at, parent: parent)
     end
 
     # 点
@@ -2797,8 +2821,8 @@ module Zenoo
     # - `anchor` (`Symbol`, `Array<Float>`): 配置基準アンカー
     # - `pivot` (`Symbol`, `Array<Float>`): 回転・拡大縮小の支点
     # - 戻り値: `Zenoo::Collision::Point`
-    def self.point(x, y, angle: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :top_left, pivot: :center)
-      Point.new(x, y, angle: angle, scale_x: scale_x, scale_y: scale_y, offset_x: offset_x, offset_y: offset_y, anchor: anchor, pivot: pivot)
+    def self.point(x, y, angle: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :top_left, pivot: :center, at: :center, parent: nil)
+      Point.new(x, y, angle: angle, scale_x: scale_x, scale_y: scale_y, offset_x: offset_x, offset_y: offset_y, anchor: anchor, pivot: pivot, at: at, parent: parent)
     end
 
     # 太さを持つ直線 / 線分 (角丸なしの OBB: 端面は直角)
@@ -2851,8 +2875,8 @@ module Zenoo
     # - `anchor` (`Symbol`, `Array<Float>`): 配置基準アンカー
     # - `pivot` (`Symbol`, `Array<Float>`): 回転・拡大縮小の支点
     # - 戻り値: `Zenoo::Collision::Polygon`
-    def self.polygon(vertices, x: 0.0, y: 0.0, angle: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :center, pivot: :center)
-      Polygon.new(vertices, x: x, y: y, angle: angle, scale_x: scale_x, scale_y: scale_y, offset_x: offset_x, offset_y: offset_y, anchor: anchor, pivot: pivot)
+    def self.polygon(vertices, x: 0.0, y: 0.0, angle: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :center, pivot: :center, at: :center, parent: nil)
+      Polygon.new(vertices, x: x, y: y, angle: angle, scale_x: scale_x, scale_y: scale_y, offset_x: offset_x, offset_y: offset_y, anchor: anchor, pivot: pivot, at: at, parent: parent)
     end
 
     # ====================================================
