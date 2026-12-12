@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative 'sprite'
+require_relative 'tilemap'
 
 module Zenoo
   # ====================================================
@@ -483,6 +484,140 @@ module Zenoo
         normal_impulse: jn,
         tangent_impulse: jt,
         hit: hit
+      )
+    end
+
+    # ====================================================
+    # タイルマップとの即時物理応答計算 (動的オブジェクト vs Tilemap)
+    # ====================================================
+    # 動的オブジェクト (`PhysicsSprite`) と `Tilemap` の障害物タイル群との衝突物理応答を計算し、
+    # `body` へ即時反映したうえで統合 `Response` を返す（非接触時は `nil`）。
+    #
+    # - `body` (`PhysicsSprite`): 動的オブジェクト
+    # - `tilemap` (`Tilemap`): 判定対象のタイルマップ
+    # - `restitution:` (`Float`, `nil`): 反発係数（`0.0`〜`1.0`、省略時は `body.restitution`）
+    # - `friction:` (`Float`, `nil`): 摩擦係数（`0.0`〜`1.0`、省略時は `body.friction`）
+    # - `bounce_threshold:` (`Float`): 微小衝突時の反発カット閾値（デフォルト: `0.5`）
+    # - `altitude:` (`Float`, `nil`): 対象の絶対高度。指定時は自分の高度より高い段差タイルも壁として衝突
+    # - `step_tolerance:` (`Float`): 乗り越え許容高度差（ピクセル、デフォルト: `2.0`）
+    # - 戻り値: `Zenoo::Physics::Response`, `nil`
+    def self.resolve_tilemap(body, tilemap, restitution: nil, friction: nil, bounce_threshold: 0.5, altitude: nil, step_tolerance: 2.0)
+      return nil if body.nil? || tilemap.nil? || !body.is_a?(PhysicsSprite) || body.vanished?
+      col_shape = body.collider
+      return nil unless col_shape
+
+      tw = tilemap.tile_width * tilemap.scale_x
+      th = tilemap.tile_height * tilemap.scale_y
+      return nil if tw <= 0.0 || th <= 0.0
+
+      buf = tilemap.__collect_solid_candidates(col_shape, altitude, step_tolerance)
+      return nil if buf.empty?
+
+      check_elevation = !altitude.nil?
+      max_elev = altitude.to_f + step_tolerance.to_f
+      wall = tilemap.__prepare_wall_rect(tw, th)
+
+      total_px = 0.0
+      total_py = 0.0
+      total_d_angle = 0.0
+      max_impact = 0.0
+      total_jn = 0.0
+      total_jt = 0.0
+      last_cx = 0.0
+      last_cy = 0.0
+      last_hit = nil
+      resolved_any = false
+
+      pass = 0
+      while pass < 2
+        hit_in_pass = false
+        fallback_hit = nil
+
+        i = 0
+        len = buf.size
+        while i < len
+          wx = buf[i]
+          wy = buf[i + 1]
+          col = buf[i + 2]
+          row = buf[i + 3]
+
+          wall.x = wx
+          wall.y = wy
+          wall.update_cache
+          hit = Collision.penetration(col_shape, wall)
+          if hit
+            if tilemap.__ghost_edge_normal?(hit.normal_x, hit.normal_y, col, row, check_elevation, max_elev)
+              fallback_hit ||= hit
+            else
+              static_ref = wall
+              # 連続した床タイル上で幅広矩形がタイル境界を跨ぐ場合、崖っぷち (オーバーハング) 誤爆を防止
+              if hit.normal_y.abs > hit.normal_x.abs
+                cx = col_shape.center_x
+                tile_cx = wx + tw * 0.5
+                if (cx > tile_cx && tilemap.__solid_or_elev?(col + 1, row, check_elevation, max_elev)) ||
+                   (cx < tile_cx && tilemap.__solid_or_elev?(col - 1, row, check_elevation, max_elev))
+                  static_ref = nil
+                end
+              end
+
+              res = resolve_static(hit, body, static_ref, restitution: restitution, friction: friction, bounce_threshold: bounce_threshold)
+              if res
+                res.apply_to(body)
+                col_shape.update_cache
+                total_px += res.push_x
+                total_py += res.push_y
+                total_d_angle += res.d_angle
+                max_impact = res.impact if res.impact > max_impact
+                total_jn += res.normal_impulse
+                total_jt += res.tangent_impulse
+                last_cx = hit.contact_x
+                last_cy = hit.contact_y
+                last_hit = hit
+                hit_in_pass = true
+                resolved_any = true
+              end
+            end
+          end
+          i += 5
+        end
+
+        if !hit_in_pass && fallback_hit
+          res = resolve_static(fallback_hit, body, nil, restitution: restitution, friction: friction, bounce_threshold: bounce_threshold)
+          if res
+            res.apply_to(body)
+            col_shape.update_cache
+            total_px += res.push_x
+            total_py += res.push_y
+            total_d_angle += res.d_angle
+            max_impact = res.impact if res.impact > max_impact
+            total_jn += res.normal_impulse
+            total_jt += res.tangent_impulse
+            last_cx = fallback_hit.contact_x
+            last_cy = fallback_hit.contact_y
+            last_hit = fallback_hit
+            hit_in_pass = true
+            resolved_any = true
+          end
+        end
+
+        break unless hit_in_pass
+        pass += 1
+      end
+
+      return nil unless resolved_any
+
+      combined_hit = tilemap.__build_combined_hit(total_px, total_py, last_cx, last_cy, last_hit)
+      Response.new(
+        push_x: total_px,
+        push_y: total_py,
+        vx: body.vx,
+        vy: body.vy,
+        omega: body.omega,
+        d_angle: total_d_angle,
+        impact: max_impact,
+        normal_impulse: total_jn,
+        tangent_impulse: total_jt,
+        hit: combined_hit
       )
     end
 
@@ -1312,6 +1447,27 @@ module Zenoo
       res = Physics.resolve(hit, self, other_body, **kwargs)
       res&.apply_to(self, other_body)
       res
+    end
+
+    # タイルマップとの衝突物理応答を計算し、自身に即時反映
+    #
+    # - `tilemap` (`Tilemap`): 判定対象のタイルマップ
+    # - `restitution:` (`Float`, `nil`): 反発係数（`0.0`〜`1.0`、省略時は `self.restitution`）
+    # - `friction:` (`Float`, `nil`): 摩擦係数（`0.0`〜`1.0`、省略時は `self.friction`）
+    # - `bounce_threshold:` (`Float`): 微小衝突時の反発カット閾値（デフォルト: `0.5`）
+    # - `altitude:` (`Float`, `nil`): 対象の絶対高度。指定時は自分の高度より高い段差タイルも壁として衝突
+    # - `step_tolerance:` (`Float`): 乗り越え許容高度差（ピクセル、デフォルト: `2.0`）
+    # - 戻り値: `Zenoo::Physics::Response`, `nil`
+    def resolve_tilemap(tilemap, restitution: nil, friction: nil, bounce_threshold: 0.5, altitude: nil, step_tolerance: 2.0)
+      Physics.resolve_tilemap(
+        self,
+        tilemap,
+        restitution: restitution,
+        friction: friction,
+        bounce_threshold: bounce_threshold,
+        altitude: altitude,
+        step_tolerance: step_tolerance
+      )
     end
 
     # ====================================================

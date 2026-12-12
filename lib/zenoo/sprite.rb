@@ -1244,10 +1244,11 @@ module Zenoo
 
     # 衝突めり込み量・押し出しベクトルを取得 (MTV: 自身または子スプライトのめり込みを検出)
     #
-    # - `other` (`Sprite`, `Collision::Shape`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
-    # - 戻り値: `Collision::HitResult`, `nil` 衝突している場合は押し出しベクトル情報、非衝突時は `nil`
+    # - `other` (`Sprite`, `Collision::Shape`, `Tilemap`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
+    # - 戻り値: `Collision::Hit`, `nil` 衝突している場合は押し出しベクトル情報、非衝突時は `nil`
     def penetration(other)
       return nil if @vanished || other.nil? || other.vanished?
+      return other.penetration(self) if other.is_a?(Tilemap)
 
       # 1. 自身のめり込み
       if (col_a = self.collider)
@@ -1321,7 +1322,7 @@ module Zenoo
     #
     # - `other` (`Sprite`, `Collision::Shape`, `Tilemap`, `Array`, `nil`): 押し出し元の障害物
     # - `target_root:` (`Boolean`): 子パーツ衝突時にルート親全体を移動させるか（デフォルト: `true`）
-    # - 戻り値: `Collision::HitResult`, `Array<Collision::HitResult>`, `Boolean`, `nil`
+    # - 戻り値: `Collision::Hit`, `Array<Collision::Hit>`, `nil`
     def push_out_of(other, target_root: true)
       return nil if @vanished || other.nil?
       return other.resolve_collision(self, target_root: target_root) if other.is_a?(Tilemap)

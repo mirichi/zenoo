@@ -87,6 +87,7 @@ module ZenooBugTest
     ok &= test_misc_core_bugs
     ok &= test_tilemap_and_collider_debug_bugs
     ok &= test_scene_transition_bugs
+    ok &= test_tilemap_physics_integration
     ok
   end
 
@@ -2116,6 +2117,120 @@ module ZenooBugTest
     Window.camera = prev_cam
     Window.bg_color = prev_bg
     Input.cancel_touches
+
+    r.summary
+  end
+
+  def self.test_tilemap_physics_integration
+    r = Runner.new("Tilemap + Physics Integration")
+
+    # 3x3 map (32x32 tiles): row 2 is solid floor, col 2 is solid right wall
+    tm = Tilemap.new([], tile_width: 32, tile_height: 32)
+    tm.set_tile(1, solid: true)
+    tm.add_layer(:ground, [
+      [-1, -1,  1],
+      [-1, -1,  1],
+      [ 1,  1,  1]
+    ])
+
+    # 1. Tilemap#penetration / Sprite#penetration / Shape#penetration / Collision.penetration
+    probe = Sprite.new(32, 60, nil, width: 16, height: 16)
+    probe.set_collider(:rect, width: 16, height: 16)
+
+    hit_tm = tm.penetration(probe)
+    r.assert(hit_tm.is_a?(Collision::Hit), "Tilemap#penetration returns Collision::Hit on contact")
+    r.assert_in_delta(0.0, hit_tm.normal_x, 0.001, "Ghost edge skipped: floor normal_x is 0")
+    r.assert_in_delta(-1.0, hit_tm.normal_y, 0.001, "Ghost edge skipped: floor normal_y is -1")
+    r.assert_in_delta(4.0, hit_tm.depth, 0.001, "Tilemap#penetration depth is 4.0")
+
+    hit_sp = probe.penetration(tm)
+    r.assert(hit_sp.is_a?(Collision::Hit) && hit_sp.normal_y < -0.9, "Sprite#penetration(Tilemap) returns Hit")
+
+    hit_sh = probe.collider.penetration(tm)
+    r.assert(hit_sh.is_a?(Collision::Hit) && hit_sh.normal_y < -0.9, "Shape#penetration(Tilemap) returns Hit")
+
+    hit_col_a = Collision.penetration(probe, tm)
+    hit_col_b = Collision.penetration(tm, probe)
+    r.assert(hit_col_a.is_a?(Collision::Hit) && hit_col_a.normal_y < -0.9, "Collision.penetration(sprite, tilemap) pushes sprite out")
+    r.assert(hit_col_b.is_a?(Collision::Hit) && hit_col_b.normal_y > 0.9, "Collision.penetration(tilemap, sprite) flips normal")
+
+    # Child sprite hierarchy penetration
+    parent_sp = Sprite.new(0, 0)
+    child_sp = Sprite.new(32, 60, nil, width: 16, height: 16)
+    child_sp.set_collider(:rect, width: 16, height: 16)
+    parent_sp.add_child(child_sp)
+    hit_hier = parent_sp.penetration(tm)
+    r.assert(hit_hier.is_a?(Collision::Hit) && hit_hier.normal_y < -0.9, "Sprite#penetration(Tilemap) checks child colliders")
+
+    # Non-contact returns nil
+    air_sp = Sprite.new(16, 16, nil, width: 16, height: 16)
+    air_sp.set_collider(:rect, width: 16, height: 16)
+    r.assert_equal(nil, tm.penetration(air_sp), "Tilemap#penetration returns nil when not colliding")
+    r.assert_equal(nil, tm.resolve_collision(air_sp), "Tilemap#resolve_collision returns nil when not colliding")
+
+    # 2. Tilemap#resolve_collision & Sprite#push_out_of return Collision::Hit
+    res_hit = tm.resolve_collision(probe)
+    r.assert(res_hit.is_a?(Collision::Hit), "Tilemap#resolve_collision returns Collision::Hit")
+    r.assert_in_delta(56.0, probe.y, 0.001, "Tilemap#resolve_collision pushes sprite up to y=56")
+
+    probe2 = Sprite.new(32, 60, nil, width: 16, height: 16)
+    probe2.set_collider(:rect, width: 16, height: 16)
+    push_hit = probe2.push_out_of(tm)
+    r.assert(push_hit.is_a?(Collision::Hit), "Sprite#push_out_of(Tilemap) returns Collision::Hit")
+
+    # 3. PhysicsSprite#resolve_tilemap: bounce & friction
+    ball = PhysicsSprite.new(32.0, 58.0, nil, width: 16, height: 16, vy: 5.0, restitution: 0.8, friction: 0.5)
+    ball.set_collider(:circle, radius: 8.0)
+    res_bounce = ball.resolve_tilemap(tm)
+    r.assert(res_bounce.is_a?(Physics::Response), "PhysicsSprite#resolve_tilemap returns Physics::Response")
+    r.assert(res_bounce.hit.is_a?(Collision::Hit), "Response#hit contains combined Collision::Hit")
+    r.assert_in_delta(56.0, ball.y, 0.001, "Ball pushed out of floor to y=56")
+    r.assert(ball.vy < -3.5, "Ball bounces upward (vy=#{ball.vy})")
+
+    # Horizontal friction on floor
+    slider = PhysicsSprite.new(32.0, 58.0, nil, width: 16, height: 16, vx: 6.0, vy: 2.0, restitution: 0.0, friction: 0.8)
+    slider.set_collider(:rect, width: 16, height: 16)
+    slider.resolve_tilemap(tm)
+    r.assert(slider.vx < 6.0, "Horizontal velocity decreases due to tilemap friction (vx=#{slider.vx})")
+
+    # 4. Corner simultaneous contact (floor + right wall)
+    corner_ball = PhysicsSprite.new(58.0, 58.0, nil, width: 16, height: 16, vx: 4.0, vy: 4.0, restitution: 0.6, friction: 0.0)
+    corner_ball.set_collider(:circle, radius: 8.0)
+    res_corner = Physics.resolve_tilemap(corner_ball, tm)
+    r.assert(res_corner.is_a?(Physics::Response), "Corner contact returns Response")
+    r.assert(corner_ball.x <= 56.001 && corner_ball.y <= 56.001, "Corner contact pushes out in both X and Y")
+    r.assert(corner_ball.vx < 0.0 && corner_ball.vy < 0.0, "Corner contact bounces both vx and vy")
+
+    # 5. Wide box across adjacent floor tiles does NOT trigger false overhang rotation
+    wide_box = PhysicsSprite.new(32.0, 58.0, nil, width: 40, height: 16, vy: 1.0, restitution: 0.0, friction: 0.5)
+    wide_box.set_collider(:rect, width: 40, height: 16)
+    wide_box.resolve_tilemap(tm)
+    r.assert_in_delta(0.0, wide_box.omega, 0.01, "Wide box straddling adjacent floor tiles does not overhang-rotate")
+
+    # 6. Box overhanging off edge of a single floor tile rotates naturally
+    tm_edge = Tilemap.new([], tile_width: 32, tile_height: 32)
+    tm_edge.set_tile(1, solid: true)
+    tm_edge.add_layer(:ground, [
+      [-1, -1, -1],
+      [-1,  1, -1]
+    ])
+    edge_box = PhysicsSprite.new(66.0, 26.0, nil, width: 20, height: 16, vy: 2.0, restitution: 0.0, friction: 0.5)
+    edge_box.set_collider(:rect, width: 20, height: 16)
+    edge_box.resolve_tilemap(tm_edge)
+    r.assert(edge_box.omega > 0.1, "Box overhanging edge tile rotates clockwise (omega=#{edge_box.omega})")
+
+    # 7. Elevation (altitude:) collision and non-contact nil
+    tm_elev = Tilemap.new([], tile_width: 32, tile_height: 32)
+    tm_elev.set_tile(2, height: 20.0)
+    tm_elev.add_layer(:ground, [[-1, 2]])
+    elev_ps = PhysicsSprite.new(26.0, 16.0, nil, width: 16, height: 16, vx: 4.0, restitution: 0.5)
+    elev_ps.set_collider(:rect, width: 16, height: 16)
+    res_elev = elev_ps.resolve_tilemap(tm_elev, altitude: 0.0)
+    r.assert(res_elev.is_a?(Physics::Response) && elev_ps.vx < 0.0, "resolve_tilemap bounces off elevated tile when altitude is lower")
+    r.assert_equal(nil, elev_ps.resolve_tilemap(tm_elev, altitude: 25.0), "resolve_tilemap ignores lower tile when altitude is higher")
+
+    r.assert_equal(nil, Physics.resolve_tilemap(air_sp, tm), "Physics.resolve_tilemap returns nil for non-PhysicsSprite")
+    r.assert_equal(nil, ball.resolve_tilemap(tm), "resolve_tilemap returns nil when separated after bounce")
 
     r.summary
   end

@@ -93,9 +93,9 @@ Source of Truth: `lib/zenoo/sprite.rb`
 | `#collide_self?(other)` | 自分単体 (親自身) のコライダーと other の衝突判定 | `lib/zenoo/sprite.rb:L1174` |
 | `#hit_parts(other)` | other と衝突している自分自身および子孫スプライトの配列を取得 | `lib/zenoo/sprite.rb:L1210` |
 | `#===(other)` | `collide?(other)` の演算子版（`case` 文での判定等に利用可能）。 | `lib/zenoo/sprite.rb:L1241` |
-| `#penetration(other)` | 衝突めり込み量・押し出しベクトルを取得 (MTV: 自身または子スプライトのめり込みを検出) | `lib/zenoo/sprite.rb:L1249` |
+| `#penetration(other)` | 衝突めり込み量・押し出しベクトルを取得 (MTV: 自身または子スプライトのめり込みを検出、`Tilemap` 対応) | `lib/zenoo/sprite.rb:L1249` |
 | `#root` | 階層ツリーの最上位ルートスプライトを取得 (親がいない場合は self) | `lib/zenoo/sprite.rb:L1310` |
-| `#push_out_of(other, target_root: true)` | other から自動的にめり込み解消 (位置を直接更新) | `lib/zenoo/sprite.rb:L1325` |
+| `#push_out_of(other, target_root: true)` | other から自動的にめり込み解消 (位置を直接更新、`Collision::Hit` 等を返却) | `lib/zenoo/sprite.rb:L1325` |
 | `#draw` | 描画 (Window.draw へ委譲。子スプライトが存在する場合は親の視覚属性を伝搬しつつ再帰的に描画) | `lib/zenoo/sprite.rb:L1370` |
 | `.draw(sprites = nil)` | 単一または配列スプライトの一括描画 (DXRuby互換) | `lib/zenoo/sprite.rb:L1578` |
 | `.draw_colliders(sprites = nil, color: Collision::Shape::DEFAULT_DEBUG_COLOR, border_color: Collision::Shape::DEFAULT_DEBUG_BORDER_COLOR, border_width: 1.5, camera: nil, z: nil, recursive: true)` | 単一または配列スプライトのコライダーを一括デバッグ描画します。 | `lib/zenoo/sprite.rb:L1603` |

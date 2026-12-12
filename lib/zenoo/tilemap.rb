@@ -1399,6 +1399,108 @@ module Zenoo
       collide_shape?(target.collider, altitude, step_tolerance)
     end
 
+    # スプライトまたは形状がマップの障害物タイルと接触しているか判定し、めり込み情報 (Hit) を取得
+    #
+    # - `target` (`Sprite`, `Collision::Shape`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
+    # - `altitude:` (`Float`, `nil`): 対象の絶対高度。指定時は自分の高度より高い段差タイルも壁として衝突
+    # - `step_tolerance:` (`Float`): 乗り越え許容高度差（ピクセル、デフォルト: 2.0）
+    # - 戻り値: `Collision::Hit`, `nil`（`target` を障害物タイルから押し出す向き。非接触時は `nil`）
+    def penetration(target, altitude: nil, step_tolerance: 2.0)
+      return nil if target.nil? || target.vanished?
+      return penetration_sprite(target, altitude, step_tolerance) if target.is_a?(Sprite)
+      penetration_shape(target.collider, altitude, step_tolerance)
+    end
+
+    # @api private
+    def __solid_or_elev?(col, row, check_elevation, max_elev)
+      solid_cell?(col, row) || (check_elevation && height_cell(col, row) > max_elev)
+    end
+
+    # 接触法線が隣接する障害物タイル（内壁・ゴーストエッジ）側を向いているか判定
+    # @api private
+    def __ghost_edge_normal?(nx, ny, col, row, check_elevation, max_elev)
+      return true if nx < -0.7 && __solid_or_elev?(col - 1, row, check_elevation, max_elev)
+      return true if nx > 0.7 && __solid_or_elev?(col + 1, row, check_elevation, max_elev)
+      return true if ny < -0.7 && __solid_or_elev?(col, row - 1, check_elevation, max_elev)
+      return true if ny > 0.7 && __solid_or_elev?(col, row + 1, check_elevation, max_elev)
+      false
+    end
+
+    # 周囲の障害物タイル候補を距離の昇順で 5要素 stride [wx, wy, col, row, dist_sq, ...] に収集
+    # @api private
+    def __collect_solid_candidates(col_shape, altitude, step_tolerance)
+      buf = @candidate_buffer
+      buf.clear
+      return buf unless col_shape
+
+      tw = @tile_width * @scale_x
+      th = @tile_height * @scale_y
+      return buf if tw <= 0.0 || th <= 0.0
+
+      cx = col_shape.center_x
+      cy = col_shape.center_y
+      br = col_shape.bounding_radius
+
+      check_elevation = !altitude.nil?
+      max_elev = altitude.to_f + step_tolerance.to_f
+
+      min_c = [((cx - br - @x) / tw).floor, 0].max
+      max_c = [((cx + br - @x) / tw).floor, @cols - 1].min
+      min_r = [((cy - br - @y) / th).floor, 0].max
+      max_r = [((cy + br - @y) / th).floor, @rows - 1].min
+      return buf if min_c > max_c || min_r > max_r
+
+      r = min_r
+      while r <= max_r
+        c = min_c
+        while c <= max_c
+          if __solid_or_elev?(c, r, check_elevation, max_elev)
+            wx = @x + c * tw
+            wy = @y + r * th
+            dx = (wx + 0.5 * tw) - cx
+            dy = (wy + 0.5 * th) - cy
+            d2 = dx * dx + dy * dy
+
+            # 5要素単位で距離の昇順に挿入
+            pos = buf.size
+            while pos >= 5 && buf[pos - 1] > d2
+              pos -= 5
+            end
+            buf.insert(pos, wx, wy, c, r, d2)
+          end
+          c += 1
+        end
+        r += 1
+      end
+      buf
+    end
+
+    # 衝突判定用の Rect を準備 (サイズ変更時のみ更新し、再アロケーションを防止)
+    # @api private
+    def __prepare_wall_rect(tw, th)
+      if @temp_wall_rect.nil?
+        @temp_wall_rect = Collision::Rect.new(0.0, 0.0, tw, th, anchor: :top_left)
+      elsif @temp_wall_rect.width != tw || @temp_wall_rect.height != th
+        @temp_wall_rect.width = tw
+        @temp_wall_rect.height = th
+      end
+      @temp_wall_rect
+    end
+
+    # 累積押し出しベクトルから統合 Hit を生成
+    # @api private
+    def __build_combined_hit(total_px, total_py, contact_x, contact_y, fallback_hit)
+      depth = Math.sqrt(total_px * total_px + total_py * total_py)
+      if depth > 0.000001
+        nx = total_px / depth
+        ny = total_py / depth
+      else
+        nx = fallback_hit.normal_x
+        ny = fallback_hit.normal_y
+      end
+      Collision::Hit.new(depth, nx, ny, total_px, total_py, contact_x, contact_y)
+    end
+
     # --------------------------------------------------------------------------
     # スプライトを障害物タイルから滑らかに壁ずり押し出し (最寄りタイル優先 MTV)
     # --------------------------------------------------------------------------
@@ -1412,68 +1514,27 @@ module Zenoo
     # - `target_root:` (`Boolean`): `true` の場合、ルートスプライトの位置を補正（デフォルト: `true`）
     # - `altitude:` (`Float`, `nil`): スプライトの絶対高度。指定時は自分の高度より高い段差タイルも壁として衝突
     # - `step_tolerance:` (`Float`): 乗り越え許容高度差（ピクセル、デフォルト: 2.0）
-    # - 戻り値: `Boolean` 衝突を解消した場合 `true`
+    # - 戻り値: `Collision::Hit`, `nil`（衝突を解消した場合は統合 `Hit`、非衝突時は `nil`）
     def resolve_collision(sprite, target_root: true, altitude: nil, step_tolerance: 2.0)
-      return false if sprite.nil? || sprite.vanished?
+      return nil if sprite.nil? || sprite.vanished?
       col_shape = sprite.collider
-      return false unless col_shape
+      return nil unless col_shape
+
+      is_sprite = sprite.is_a?(Sprite)
+      return nil if !is_sprite && (!col_shape.is_a?(Collision::Shape) || col_shape.parent)
+
+      buf = __collect_solid_candidates(col_shape, altitude, step_tolerance)
+      return nil if buf.empty?
 
       tw = @tile_width * @scale_x
       th = @tile_height * @scale_y
-      return false if tw <= 0.0 || th <= 0.0
+      wall = __prepare_wall_rect(tw, th)
+      total_px = 0.0
+      total_py = 0.0
+      last_cx = 0.0
+      last_cy = 0.0
+      last_hit = nil
 
-      cx = col_shape.center_x
-      cy = col_shape.center_y
-      br = col_shape.bounding_radius
-
-      check_elevation = !altitude.nil?
-      cur_alt = altitude.to_f
-      step_tol = step_tolerance.to_f
-
-      min_c = [((cx - br - @x) / tw).floor, 0].max
-      max_c = [((cx + br - @x) / tw).floor, @cols - 1].min
-      min_r = [((cy - br - @y) / th).floor, 0].max
-      max_r = [((cy + br - @y) / th).floor, @rows - 1].min
-      return false if min_c > max_c || min_r > max_r
-
-      # 周囲の接触可能タイルをフラット配列 [wx, wy, dist_sq, ...] に収集し、
-      # 距離の昇順 (近い順) で挿入ソート
-      buf = @candidate_buffer
-      buf.clear
-      r = min_r
-      while r <= max_r
-        c = min_c
-        while c <= max_c
-          is_solid = solid_cell?(c, r)
-          th_elev  = check_elevation ? height_cell(c, r) : 0.0
-          is_elev_wall = check_elevation && th_elev > (cur_alt + step_tol)
-
-          if is_solid || is_elev_wall
-            wx = @x + c * tw
-            wy = @y + r * th
-            dx = (wx + 0.5 * tw) - cx
-            dy = (wy + 0.5 * th) - cy
-            d2 = dx * dx + dy * dy
-
-            # 3要素単位で距離の昇順に挿入
-            pos = buf.size
-            while pos >= 3 && buf[pos - 1] > d2
-              pos -= 3
-            end
-            buf.insert(pos, wx, wy, d2)
-          end
-          c += 1
-        end
-        r += 1
-      end
-
-      return false if buf.empty?
-
-      # 近いタイルから順に 2 パス押し出し (角へのめり込みも完全解消)
-      is_sprite = sprite.is_a?(Sprite)
-      return false if !is_sprite && (!col_shape.is_a?(Collision::Shape) || col_shape.parent)
-      wall = prepare_wall_rect(tw, th)
-      resolved_any = false
       pass = 0
       while pass < 2
         hit_in_pass = false
@@ -1484,23 +1545,33 @@ module Zenoo
           wall.y = buf[i + 1]
           wall.update_cache
           if is_sprite
-            if sprite.push_out_of(wall, target_root: target_root)
+            hit = sprite.push_out_of(wall, target_root: target_root)
+            if hit
+              total_px += hit.push_x
+              total_py += hit.push_y
+              last_cx = hit.contact_x
+              last_cy = hit.contact_y
+              last_hit = hit
               hit_in_pass = true
-              resolved_any = true
             end
           elsif (hit = Collision.penetration(col_shape, wall))
             col_shape.x += hit.push_x
             col_shape.y += hit.push_y
             col_shape.update_cache
+            total_px += hit.push_x
+            total_py += hit.push_y
+            last_cx = hit.contact_x
+            last_cy = hit.contact_y
+            last_hit = hit
             hit_in_pass = true
-            resolved_any = true
           end
-          i += 3
+          i += 5
         end
         break unless hit_in_pass
         pass += 1
       end
-      resolved_any
+
+      last_hit ? __build_combined_hit(total_px, total_py, last_cx, last_cy, last_hit) : nil
     end
 
     # アニメーションタイルの定義
@@ -1610,7 +1681,7 @@ module Zenoo
       max_r = [((cy + br - @y) / th).floor, @rows - 1].min
       return false if min_c > max_c || min_r > max_r
 
-      wall = prepare_wall_rect(tw, th)
+      wall = __prepare_wall_rect(tw, th)
       r = min_r
       while r <= max_r
         c = min_c
@@ -1628,6 +1699,59 @@ module Zenoo
         r += 1
       end
       false
+    end
+
+    def penetration_sprite(sprite, altitude, step_tolerance)
+      return nil if sprite.vanished?
+      if (col = sprite.collider)
+        hit = penetration_shape(col, altitude, step_tolerance)
+        return hit if hit
+      end
+      if (ch = sprite.children)
+        i = 0
+        len = ch.length
+        while i < len
+          c = ch[i]
+          unless c.vanished?
+            hit = penetration_sprite(c, altitude, step_tolerance)
+            return hit if hit
+          end
+          i += 1
+        end
+      end
+      nil
+    end
+
+    def penetration_shape(col_shape, altitude, step_tolerance)
+      return nil unless col_shape
+
+      buf = __collect_solid_candidates(col_shape, altitude, step_tolerance)
+      return nil if buf.empty?
+
+      tw = @tile_width * @scale_x
+      th = @tile_height * @scale_y
+      wall = __prepare_wall_rect(tw, th)
+      check_elevation = !altitude.nil?
+      max_elev = altitude.to_f + step_tolerance.to_f
+      fallback_hit = nil
+
+      i = 0
+      len = buf.size
+      while i < len
+        wall.x = buf[i]
+        wall.y = buf[i + 1]
+        wall.update_cache
+        hit = Collision.penetration(col_shape, wall)
+        if hit
+          if __ghost_edge_normal?(hit.normal_x, hit.normal_y, buf[i + 2], buf[i + 3], check_elevation, max_elev)
+            fallback_hit ||= hit
+          else
+            return hit
+          end
+        end
+        i += 5
+      end
+      fallback_hit
     end
 
     def compute_max_tall_tile_rows
@@ -1668,17 +1792,6 @@ module Zenoo
         @layers[i].invalidate!
         i += 1
       end
-    end
-
-    # 衝突判定用の Rect を準備 (サイズ変更時のみ更新し、再アロケーションを防止)
-    def prepare_wall_rect(tw, th)
-      if @temp_wall_rect.nil?
-        @temp_wall_rect = Collision::Rect.new(0.0, 0.0, tw, th, anchor: :top_left)
-      elsif @temp_wall_rect.width != tw || @temp_wall_rect.height != th
-        @temp_wall_rect.width = tw
-        @temp_wall_rect.height = th
-      end
-      @temp_wall_rect
     end
   end
 end

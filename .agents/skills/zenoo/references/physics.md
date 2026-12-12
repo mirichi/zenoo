@@ -56,7 +56,8 @@ Source of Truth: `lib/zenoo/physics.rb`
 | `.inertia_circle(radius, mass: 1.0)` | 円の慣性モーメント | `lib/zenoo/physics.rb:L154` |
 | `.inertia_of(shape_or_sprite, mass: 1.0)` | Shape または Sprite から慣性モーメントを自動推定 | `lib/zenoo/physics.rb:L165` |
 | `.resolve_static(hit, a, b = nil, restitution: nil, friction: nil, bounce_threshold: 0.5)` | 動的オブジェクトと静的地形・壁との衝突応答を計算して `Response` を返す（`apply_to` で反映可能） | `lib/zenoo/physics.rb:L253` |
-| `.resolve(hit, a, b, restitution: nil, friction: nil, bounce_threshold: 0.5)` | 2つの動的オブジェクト間の衝突応答を計算し、双方の新値を持つ `PairResponse` を返す | `lib/zenoo/physics.rb:L501` |
+| `.resolve_tilemap(body, tilemap, restitution: nil, friction: nil, bounce_threshold: 0.5, altitude: nil, step_tolerance: 2.0)` | `PhysicsSprite` と `Tilemap` の衝突物理応答を計算し、`body` へ即時反映したうえで統合 `Response` を返す | `lib/zenoo/physics.rb` |
+| `.resolve(hit, a, b, restitution: nil, friction: nil, bounce_threshold: 0.5)` | 2つの動的オブジェクト間の衝突応答を計算し、双方の新値を持つ `PairResponse` を返す | `lib/zenoo/physics.rb` |
 | `.local_to_world(body, lx, ly)` | 物体のローカル座標 [lx, ly] を現在のワールド座標 [wx, wy] に変換 | `lib/zenoo/physics.rb:L725` |
 | `.world_to_local(body, wx, wy)` | ワールド座標 [wx, wy] を物体の現在のローカル座標 [lx, ly] に変換 | `lib/zenoo/physics.rb:L738` |
 | `.relative_offset(body_a, body_b)` | 物体 A から見た物体 B の相対オフセット [ox, oy] と相対角度 rel_angle (deg) を計算 | `lib/zenoo/physics.rb:L752` |
@@ -87,8 +88,9 @@ Source of Truth: `lib/zenoo/physics.rb`
 | `#update` | 1フレーム分の物理移動・回転積分とスプライト更新を行います。 | `lib/zenoo/physics.rb:L1269` |
 | `#inv_mass` | 逆質量 (1 / mass) | `lib/zenoo/physics.rb:L1281` |
 | `#inv_inertia` | 逆慣性モーメント (1 / inertia) | `lib/zenoo/physics.rb:L1288` |
-| `#resolve_static(hit, static_body = nil, **kwargs)` | 静的障害物との衝突物理応答を計算し、自身に即時反映 | `lib/zenoo/physics.rb:L1299` |
-| `#resolve_collision(hit, other_body, **kwargs)` | 別の動的物体との2体衝突物理応答を計算し、双方に即時反映 | `lib/zenoo/physics.rb:L1311` |
+| `#resolve_static(hit, static_body = nil, **kwargs)` | 静的障害物との衝突物理応答を計算し、自身に即時反映 | `lib/zenoo/physics.rb` |
+| `#resolve_collision(hit, other_body, **kwargs)` | 別の動的物体との2体衝突物理応答を計算し、双方に即時反映 | `lib/zenoo/physics.rb` |
+| `#resolve_tilemap(tilemap, restitution: nil, friction: nil, bounce_threshold: 0.5, altitude: nil, step_tolerance: 2.0)` | タイルマップとの衝突物理応答を計算し、自身に即時反映 | `lib/zenoo/physics.rb` |
 | `#local_to_world(lx, ly)` | 自身のローカル座標 [lx, ly] を現在のワールド座標 [wx, wy] に変換 | `lib/zenoo/physics.rb:L1326` |
 | `#world_to_local(wx, wy)` | ワールド座標 [wx, wy] を自身の現在のローカル座標 [lx, ly] に変換 | `lib/zenoo/physics.rb:L1335` |
 | `#relative_offset(other_sprite)` | 相手スプライトとの現在の相対オフセット [ox, oy] と角度差 (deg) を計算 | `lib/zenoo/physics.rb:L1343` |

@@ -54,7 +54,8 @@ Source of Truth: `lib/zenoo/tilemap.rb`
 | `#height_at(px, py)` | ワールドピクセル座標 (px, py) の高さを取得 | `lib/zenoo/tilemap.rb:L1347` |
 | `#support_height(sprite, altitude: 0.0, offset_y: 0.0, probe_rx: 6.0, probe_ry: 4.0, step_tolerance: 2.0)` | スプライトの足元が乗っている床面の最高標高を取得 | `lib/zenoo/tilemap.rb:L1362` |
 | `#collide?(target, altitude: nil, step_tolerance: 2.0)` | Sprite または Collision::Shape がマップの障害物タイルと接触しているか判定 | `lib/zenoo/tilemap.rb:L1396` |
-| `#resolve_collision(sprite, target_root: true, altitude: nil, step_tolerance: 2.0)` | 【なぜ最寄り優先でソートするのか？】 | `lib/zenoo/tilemap.rb:L1416` |
+| `#penetration(target, altitude: nil, step_tolerance: 2.0)` | スプライトまたは形状がマップの障害物タイルと接触しているか判定し、めり込み情報 (`Collision::Hit \| nil`) を取得 | `lib/zenoo/tilemap.rb` |
+| `#resolve_collision(sprite, target_root: true, altitude: nil, step_tolerance: 2.0)` | 障害物タイルから滑らかに壁ずり押し出し（統合 `Collision::Hit \| nil` を返却） | `lib/zenoo/tilemap.rb` |
 | `#define_animation(tile_id, frames:, wait: 10)` | アニメーションタイルの定義 | `lib/zenoo/tilemap.rb:L1512` |
 | `#tile_animation(tile_id)` | アニメーション定義を取得 | `lib/zenoo/tilemap.rb:L1522` |
 | `#animations` | 登録されている全アニメーション定義のハッシュ | `lib/zenoo/tilemap.rb:L1529` |

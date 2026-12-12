@@ -78,7 +78,7 @@ Source of Truth: `lib/zenoo/collision.rb`
 | `#set_center(cx, cy)` | 重心座標 `(cx, cy)` を直接設定する | `lib/zenoo/collision.rb:L540` |
 | `#draw_debug(color: DEFAULT_DEBUG_COLOR, border_color: DEFAULT_DEBUG_BORDER_COLOR, border_width: 1.5, camera: true, z: 0.0)` | コライダー形状をデバッグ可視化描画します（サブクラスで実装）。 | `lib/zenoo/collision.rb:L552` |
 | `#collide?(other)` | 対象と衝突しているか判定します。 | `lib/zenoo/collision.rb:L561` |
-| `#penetration(other)` | 対象とのめり込み量・押し出しベクトル (`Hit`) を計算します（`self` を `other` から押し出す向き）。 | `lib/zenoo/collision.rb:L578` |
+| `#penetration(other)` | 対象（`Shape` / `Sprite` / `Tilemap`）とのめり込み量・押し出しベクトル (`Hit`) を計算します（`self` を `other` から押し出す向き）。 | `lib/zenoo/collision.rb:L578` |
 
 ## `Zenoo::Collision::Circle`
 
@@ -131,7 +131,7 @@ Source of Truth: `lib/zenoo/collision.rb`
 | :--- | :--- | :--- |
 | `.check(shape_a, shape_b)` | 2つの形状またはコライダー付きオブジェクトの衝突を判定する | `lib/zenoo/collision.rb:L1549` |
 | `.check_all(group_a, group_b = nil, &block)` | 配列・オブジェクト同士の一括衝突判定 (DXRuby 互換: ブロック省略時は衝突ペア配列を返す) | `lib/zenoo/collision.rb:L1996` |
-| `.penetration(shape_a, shape_b)` | 2つの形状間のめり込み量・法線・接触点（MTV）を計算する | `lib/zenoo/collision.rb:L2024` |
+| `.penetration(shape_a, shape_b)` | 2つの形状・スプライト・`Tilemap` 間のめり込み量・法線・接触点（MTV）を計算する | `lib/zenoo/collision.rb:L2024` |
 | `.penetration_all(group_a, group_b = nil, &block)` | 配列・オブジェクト同士の一括めり込み量・押し出し (MTV) 判定 | `lib/zenoo/collision.rb:L2217` |
 | `.circle(x, y, rx, ry = rx, angle: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :center, pivot: :center)` | ファクトリメソッド | `lib/zenoo/collision.rb:L2757` |
 | `.rect(x, y, w, h, angle: 0.0, radius: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :top_left, pivot: :center)` | 矩形 / 角丸矩形 | `lib/zenoo/collision.rb:L2776` |

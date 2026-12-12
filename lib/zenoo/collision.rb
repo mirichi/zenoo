@@ -573,10 +573,11 @@ module Zenoo
       # 対象とのめり込み量・押し出しベクトル (`Hit`) を計算します（`self` を `other` から押し出す向き）。
       # 独自オブジェクトを渡す場合は `vanished?` と `collider`（`Collision::Shape | nil`）を実装してください。
       #
-      # - `other` (`Zenoo::Collision::Shape`, `Sprite`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
+      # - `other` (`Zenoo::Collision::Shape`, `Sprite`, `Tilemap`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
       # - 戻り値: `Zenoo::Collision::Hit` | `nil`
       def penetration(other)
         return nil if other.nil? || other.vanished?
+        return other.penetration(self) if other.is_a?(Tilemap)
         if other.is_a?(Sprite)
           other.penetration_against_shape(self)
         else
@@ -2018,12 +2019,17 @@ module Zenoo
     # ====================================================
     # 2つの形状間のめり込み量・法線・接触点（MTV）を計算する
     #
-    # - `shape_a` (`Zenoo::Collision::Shape`, `Sprite`): 判定対象 A（独自オブジェクトは `collider` が必要）
-    # - `shape_b` (`Zenoo::Collision::Shape`, `Sprite`): 判定対象 B（独自オブジェクトは `collider` が必要）
+    # - `shape_a` (`Zenoo::Collision::Shape`, `Sprite`, `Tilemap`): 判定対象 A（独自オブジェクトは `collider` が必要）
+    # - `shape_b` (`Zenoo::Collision::Shape`, `Sprite`, `Tilemap`): 判定対象 B（独自オブジェクトは `collider` が必要）
     # - 戻り値: `Zenoo::Collision::Hit` | `nil`（非接触時は `nil`）
     def self.penetration(shape_a, shape_b)
       return nil unless shape_a && shape_b
       return nil if shape_a.is_a?(Array) || shape_b.is_a?(Array)
+      return shape_b.penetration(shape_a) if shape_b.is_a?(Tilemap)
+      if shape_a.is_a?(Tilemap)
+        hit = shape_a.penetration(shape_b)
+        return hit ? hit.flipped : nil
+      end
       shape_a = shape_a.collider
       shape_b = shape_b.collider
       return nil unless shape_a && shape_b
