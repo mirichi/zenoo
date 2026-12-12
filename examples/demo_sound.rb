@@ -25,12 +25,12 @@ bgm_ogg = File.exist?(ogg_path) ? Zenoo::Sound.load(ogg_path, bus: :bgm) : nil
 bgm_wav = File.exist?(wav_path) ? Zenoo::Sound.load(wav_path, bus: :se) : nil
 
 # 動的波形効果音 (SoundEffect) のプリセット
-sound_sine     = SoundEffect.tone(440, 0.3, type: :sine)
-sound_square   = SoundEffect.tone(440, 0.3, type: :square)
-sound_triangle = SoundEffect.tone(440, 0.3, type: :triangle)
-sound_saw      = SoundEffect.tone(440, 0.3, type: :sawtooth)
-sound_laser    = SoundEffect.sweep(900, 200, 0.15, type: :sawtooth)
-sound_jump     = SoundEffect.sweep(250, 700, 0.2, type: :square)
+sound_sine     = SoundEffect.tone(440, 0.3, wave: :sine)
+sound_square   = SoundEffect.tone(440, 0.3, wave: :square)
+sound_triangle = SoundEffect.tone(440, 0.3, wave: :triangle)
+sound_saw      = SoundEffect.tone(440, 0.3, wave: :sawtooth)
+sound_laser    = SoundEffect.sweep(900, 200, 0.15, wave: :sawtooth)
+sound_jump     = SoundEffect.sweep(250, 700, 0.2, wave: :square)
 sound_boom     = SoundEffect.noise(0.4, volume: 0.8, release: 0.3)
 
 # 状態変数

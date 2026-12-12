@@ -75,15 +75,15 @@ Source of Truth: `lib/zenoo/window.rb`
 | `.to_screen(wx, wy)` | ワールド座標 -> 画面座標変換 | `lib/zenoo/window.rb:L880` |
 | `.current_clip` | 現在有効なクリッピング矩形 `[x, y, w, h]` を取得します（未設定時は `nil`）。 | `lib/zenoo/window.rb:L908` |
 | `.clip(x, y, w, h, local: false, z: nil)` | 指定した矩形範囲内に描画を限定するクリッピングブロックを実行します（ネスト対応・親領域との交差で自動クリップ）。 | `lib/zenoo/window.rb:L989` |
-| `.draw_rect(x, y, w, h, color: nil, alpha: 255, radius: 0.0, border_color: nil, border_width: nil, shadow_blur: 0.0, shadow_color: nil, angle: 0.0, pivot: nil, image: nil, blend: :alpha, camera: true, z: 0.0)` | SDF 角丸矩形描画 (アンチエイリアス・枠線・ドロップシャドウ・回転・画像マッピング対応) | `lib/zenoo/window.rb:L1031` |
-| `.draw_circle(x, y, r, ry = nil, color: nil, alpha: 255, border_color: nil, border_width: nil, shadow_blur: 0.0, shadow_color: nil, angle: 0.0, image: nil, blend: :alpha, camera: true, z: 0.0)` | SDF 円 / 楕円描画 (解析的アンチエイリアス・回転・画像マッピング・枠線・ドロップシャドウ対応) | `lib/zenoo/window.rb:L1162` |
+| `.draw_rect(x, y, w, h, color: nil, alpha: 255, radius: 0.0, border_color: nil, border_width: nil, shadow_blur: 0.0, shadow_color: nil, angle: 0.0, pivot: nil, image: nil, blend: :alpha, camera: true, z: 0.0)` | SDF 角丸矩形描画 (アンチエイリアス・枠線・ドロップシャドウ・回転・画像マッピング対応) | `lib/zenoo/window.rb` |
+| `.draw_circle(x, y, r, ry = nil, color: nil, alpha: 255, border_color: nil, border_width: nil, shadow_blur: 0.0, shadow_color: nil, angle: 0.0, image: nil, blend: :alpha, camera: true, z: 0.0)` | SDF 円 / 楕円描画 (解析的アンチエイリアス・回転・画像マッピング・枠線・ドロップシャドウ対応) | `lib/zenoo/window.rb` |
 | `.draw(x, y, image, width: nil, height: nil, anchor: :center, pivot: :center, color: :white, angle: 0.0, scale: nil, scale_x: 1.0, scale_y: 1.0, alpha: 255, blend: nil, shader: nil, uniforms: nil, image_override: nil, camera: true, z: 0.0)` | 画像またはメッシュを描画します | `lib/zenoo/window.rb:L1249` |
-| `.draw_triangle(x1, y1, x2, y2, x3, y3, color: :white, alpha: 255, blend: :alpha, camera: true, z: 0.0)` | 三角形描画 (GPUポリゴンラスタライズ描画) | `lib/zenoo/window.rb:L1472` |
-| `.draw_line(x1, y1, x2, y2, color: :white, alpha: 255, width: 1.0, cap: :butt, border_color: nil, border_width: nil, shadow_blur: 0.0, shadow_color: nil, blend: :alpha, camera: true, z: 0.0)` | SDF 線分描画 (解析的アンチエイリアス・端点形状・枠線・影対応) | `lib/zenoo/window.rb:L1530` |
+| `.draw_triangle(x1, y1, x2, y2, x3, y3, color: :white, alpha: 255, blend: :alpha, camera: true, z: 0.0)` | 三角形描画 (GPUポリゴンラスタライズ描画) | `lib/zenoo/window.rb` |
+| `.draw_line(x1, y1, x2, y2, color: :white, alpha: 255, width: 1.0, cap: :butt, border_color: nil, border_width: nil, shadow_blur: 0.0, shadow_color: nil, blend: :alpha, camera: true, z: 0.0)` | SDF 線分描画 (解析的アンチエイリアス・端点形状・枠線・影対応) | `lib/zenoo/window.rb` |
 | `.text_width(text, font: nil, size: 24)` | テキスト描画幅の計算 | `lib/zenoo/window.rb:L1736` |
 | `.text_size(text, font: nil, size: 24, line_spacing: nil)` | テキスト描画サイズの計算 [width, height] (複数行対応) | `lib/zenoo/window.rb:L1749` |
 | `.text_height(text, font: nil, size: 24, line_spacing: nil)` | テキスト描画高さの計算 (複数行対応) | `lib/zenoo/window.rb:L1762` |
-| `.draw_text(x, y, text, font: nil, size: 24, color: :white, alpha: 255, align: :left, valign: :top, line_spacing: nil, weight: 0.0, outline_width: 0.0, outline_color: :black, shadow_blur: 0.0, shadow_color: nil, shadow_dx: 0.0, shadow_dy: 0.0, sdf: nil, blend: :alpha, camera: true, z: 0.0, &block)` | 高品質 SDF テキスト描画 API (改行・アライメント対応) | `lib/zenoo/window.rb:L1792` |
+| `.draw_text(x, y, text, font: nil, size: 24, color: :white, alpha: 255, align: :left, valign: :top, line_spacing: nil, weight: 0.0, outline_width: 0.0, outline_color: :black, shadow_blur: 0.0, shadow_color: nil, shadow_dx: 0.0, shadow_dy: 0.0, sdf: nil, blend: :alpha, camera: true, z: 0.0, &block)` | 高品質 SDF テキスト描画 API (改行・アライメント対応) | `lib/zenoo/window.rb` |
 | `.canvas` | ベクターパス描画 (`Window.draw_path`) で共有利用される `Canvas` インスタンスを返します。 | `lib/zenoo/window.rb:L2120` |
 | `.draw_path(camera: true, z: 0.0, blend: :alpha)` | ベクターパス描画 (HTML5 Canvas 2D API 互換のベクター図形描画) | `lib/zenoo/window.rb:L2154` |
 

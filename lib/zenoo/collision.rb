@@ -1549,6 +1549,8 @@ module Zenoo
     # - 戻り値: `Boolean`（接触していれば `true`）
     def self.check(shape_a, shape_b)
       return false unless shape_a && shape_b
+      return shape_a.collide?(shape_b) if shape_a.is_a?(Sprite) || shape_a.is_a?(Tilemap)
+      return shape_b.collide?(shape_a) if shape_b.is_a?(Sprite) || shape_b.is_a?(Tilemap)
       shape_a = shape_a.collider
       shape_b = shape_b.collider
       return false unless shape_a && shape_b

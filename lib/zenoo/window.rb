@@ -1356,15 +1356,25 @@ module Zenoo
                            end
       b_mode = Backend.normalize_blend_mode(blend || mesh.blend || :alpha)
 
-      # カスタム頂点レイアウト (非 SPRITE パイプライン) の生 Mesh はそのまま描画
+      # カスタム頂点レイアウト (非 SPRITE パイプライン) の生 Mesh は変換 Uniform を適用して描画
       if eff_pipeline != Backend::Pipelines::SPRITE
+        m00, m01, m10, m11, tx, ty = __compute_affine_2d(
+          x, y, draw_w, draw_h, anc_x, anc_y, pv_x, pv_y, sx, sy, ang, camera, true, anim_ox, anim_oy
+        )
+        transform_uniforms = {
+          u_has_transform: 1.0,
+          u_transform_mat: [m00, m01, m10, m11],
+          u_transform_trans: [tx, ty],
+          u_tint_color: [c0, c1, c2, c3]
+        }
+        merged_uniforms = effective_uniforms ? effective_uniforms.merge(transform_uniforms) : transform_uniforms
         Backend.enqueue_draw(
           eff_pipeline,
           nil,
           1,
           image: tex_img,
           shader: effective_shader,
-          uniforms: effective_uniforms,
+          uniforms: merged_uniforms,
           blend: b_mode,
           z: z,
           mesh: native_mesh
@@ -1381,6 +1391,68 @@ module Zenoo
         camera, z, true, native_mesh,
         anim_ox, anim_oy
       )
+    end
+
+    # 2D アフィン変換行列 (m00, m01, m10, m11, tx, ty) を計算
+    # @api private
+    def self.__compute_affine_2d(x, y, draw_w, draw_h, anc_x, anc_y, pv_x, pv_y, sx, sy, ang, camera, is_mesh, anim_ox = 0.0, anim_oy = 0.0)
+      wpv_x = x + (pv_x - anc_x) * draw_w
+      wpv_y = y + (pv_y - anc_y) * draw_h
+
+      cam = camera ? @active_camera : nil
+      if cam
+        cz, cam_ox, cam_oy = cam.view
+        cox = cam_ox + @offset_x
+        coy = cam_oy + @offset_y
+      else
+        cz = 1.0
+        cox = @offset_x
+        coy = @offset_y
+      end
+
+      if ang == 0.0
+        sx_cz = sx * cz
+        sy_cz = sy * cz
+        if is_mesh
+          m00 = sx_cz; m01 = 0.0; m10 = 0.0; m11 = sy_cz
+          local_px = pv_x * draw_w; local_py = pv_y * draw_h
+        else
+          m00 = draw_w * sx_cz; m01 = 0.0; m10 = 0.0; m11 = draw_h * sy_cz
+          local_px = pv_x; local_py = pv_y
+        end
+        tx = (wpv_x * cz + cox) - m00 * local_px
+        ty = (wpv_y * cz + coy) - m11 * local_py
+        if anim_ox != 0.0 || anim_oy != 0.0
+          tx += anim_ox * sx_cz
+          ty += anim_oy * sy_cz
+        end
+      else
+        rad = ang * (Math::PI / 180.0)
+        cos_a = Math.cos(rad)
+        sin_a = Math.sin(rad)
+        sx_cz = sx * cz
+        sy_cz = sy * cz
+        if is_mesh
+          m00 = sx_cz * cos_a; m01 = -sy_cz * sin_a
+          m10 = sx_cz * sin_a; m11 = sy_cz * cos_a
+          local_px = pv_x * draw_w; local_py = pv_y * draw_h
+        else
+          w_sx = draw_w * sx_cz; h_sy = draw_h * sy_cz
+          m00 = w_sx * cos_a; m01 = -h_sy * sin_a
+          m10 = w_sx * sin_a; m11 = h_sy * cos_a
+          local_px = pv_x; local_py = pv_y
+        end
+        tx = (wpv_x * cz + cox) - (m00 * local_px + m01 * local_py)
+        ty = (wpv_y * cz + coy) - (m10 * local_px + m11 * local_py)
+        if anim_ox != 0.0 || anim_oy != 0.0
+          aox = anim_ox * sx_cz
+          aoy = anim_oy * sy_cz
+          tx += aox * cos_a - aoy * sin_a
+          ty += aox * sin_a + aoy * cos_a
+        end
+      end
+
+      [m00, m01, m10, m11, tx, ty]
     end
 
     # 内部用: Sprite / Window.draw 共通の配列生成・キーワード引数レスなスプライト登録パス

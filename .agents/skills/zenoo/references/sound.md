@@ -38,6 +38,8 @@ Source of Truth: `lib/zenoo/sound.rb`, `lib/zenoo/sound_effect.rb`
 | `.play(path, volume: 1.0, bus: :se, stream: false, max_polyphony: 3, min_interval: 0.03, dedup_frame: true, polyphony_behavior: :stop_oldest)` | ワンショット再生用の簡易メソッド (重複抑制・同時発音数制御付き) | `lib/zenoo/sound.rb:L269` |
 | `.from_pcm(samples, channels: 1, sample_rate: 44100, bus: :se, max_polyphony: nil)` | PCMサンプル配列またはバイナリ文字列から Sound インスタンスを生成 | `lib/zenoo/sound.rb:L285` |
 | `#initialize(path = nil, stream: false, native: nil)` | サウンドインスタンスを生成する（通常は `Sound.load` や `Sound.from_pcm` を使用） | `lib/zenoo/sound.rb:L302` |
+| `#disposed?` | サウンドリソースが破棄済みかどうかを返します | `lib/zenoo/sound.rb` |
+| `#dispose` | ネイティブ音声リソースと全ボイスを即時解放します | `lib/zenoo/sound.rb` |
 | `#play` | 再生開始 (同一フレーム重複抑制、最小インターバル、多重発音数制限対応) | `lib/zenoo/sound.rb:L351` |
 | `#resume` | 一時停止していた再生を途中位置から再開します。 | `lib/zenoo/sound.rb:L363` |
 | `#stop` | 停止 (全ボイスの再生を停止し、先頭にリセット) | `lib/zenoo/sound.rb:L382` |
@@ -78,8 +80,8 @@ Source of Truth: `lib/zenoo/sound.rb`, `lib/zenoo/sound_effect.rb`
 
 | メソッド | 概要 | 定義 |
 | :--- | :--- | :--- |
-| `.tone(frequency, duration = 0.5, type: :sine, volume: 1.0, attack: 0.005, release: 0.01, sample_rate: 44100)` | 単音トーン生成 | `lib/zenoo/sound_effect.rb:L20` |
-| `.sweep(freq_start, freq_end, duration = 0.5, type: :sine, volume: 1.0, attack: 0.005, release: 0.01, sample_rate: 44100)` | 周波数スイープ (ピッチベンド、レーザー音、ジャンプ音など) | `lib/zenoo/sound_effect.rb:L62` |
+| `.tone(frequency, duration = 0.5, wave: :sine, volume: 1.0, attack: 0.005, release: 0.01, sample_rate: 44100)` | 単音トーン生成 | `lib/zenoo/sound_effect.rb` |
+| `.sweep(freq_start, freq_end, duration = 0.5, wave: :sine, volume: 1.0, attack: 0.005, release: 0.01, sample_rate: 44100)` | 周波数スイープ (ピッチベンド、レーザー音、ジャンプ音など) | `lib/zenoo/sound_effect.rb` |
 | `.noise(duration = 0.5, volume: 1.0, attack: 0.002, release: 0.1, sample_rate: 44100)` | ホワイトノイズ生成 (爆発音、打楽器、摩擦音など) | `lib/zenoo/sound_effect.rb:L102` |
 | `.create(duration, sample_rate: 44100)` | 任意の数式ブロックからサウンドを生成 | `lib/zenoo/sound_effect.rb:L135` |
 | `.synthesize_pcm( wave: :square, freq: 440.0, min_freq: 20.0, slide: 0.0, slide_accel: 0.0, duty: 0.5, duty_sweep: 0.0, vib_depth: 0.0, vib_speed: 10.0, attack: 0.005, sustain: 0.1, punch: 0.0, decay: 0.15, arp_mod: 1.0, arp_time: 0.0, lpf_cutoff: 20000.0, volume: 0.8, sample_rate: 44100 )` | 統合シンセサイザー (PCM配列生成) | `lib/zenoo/sound_effect.rb:L172` |

@@ -18,13 +18,13 @@ Window.loop(960, 540, "Zenoo Vibration Demo") do
 
   # 入力と振動トリガー
   if Input.gamepad_button_push?(:a, 0) || Input.key_push?(:z)
-    Input.vibrate_gamepad(0, 0.0, 1.0, 12) # 弱モーター (高周波)
+    Input.vibrate_gamepad(0.0, 1.0, 12, 0) # 弱モーター (高周波)
     status = "Weak Vibration (High-freq motor) triggered!"
   elsif Input.gamepad_button_push?(:b, 0) || Input.key_push?(:x)
-    Input.vibrate_gamepad(0, 1.0, 0.0, 12) # 強モーター (低周波)
+    Input.vibrate_gamepad(1.0, 0.0, 12, 0) # 強モーター (低周波)
     status = "Strong Vibration (Low-freq motor) triggered!"
   elsif Input.gamepad_button_push?(:x, 0) || Input.key_push?(:c)
-    Input.vibrate_gamepad(0, 0.8, 0.8, 30) # 両方
+    Input.vibrate_gamepad(0.8, 0.8, 30, 0) # 両方
     status = "Dual Rumble (Both motors 0.8 for 30f) triggered!"
   elsif Input.gamepad_button_push?(:y, 0) || Input.key_push?(:v) || Input.mouse_push?(:left)
     Input.vibrate(12) # スマホ端末本体用 (Web/Android等)

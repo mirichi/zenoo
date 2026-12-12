@@ -857,11 +857,61 @@ module Zenoo
     # - `lx` (`Float`): ローカル X 座標
     # - `ly` (`Float`): ローカル Y 座標
     # - 戻り値: `Array<Float>`（`[wx, wy]`）
+    # @api private
+    def self.body_com_x(body)
+      if body.is_a?(Sprite)
+        col = body.collider
+        col ? col.center_x : body.world_x
+      else
+        body.x.to_f
+      end
+    end
+
+    # @api private
+    def self.body_com_y(body)
+      if body.is_a?(Sprite)
+        col = body.collider
+        col ? col.center_y : body.world_y
+      else
+        body.y.to_f
+      end
+    end
+
+    # @api private
+    def self.body_world_angle(body)
+      body.is_a?(Sprite) ? body.world_angle : body.angle.to_f
+    end
+
+    # @api private
+    def self.apply_world_transform_delta(body, dx, dy, d_angle)
+      if body.is_a?(Sprite) && (p = body.parent)
+        if dx != 0.0 || dy != 0.0
+          p_cos = p.world_cos
+          p_sin = p.world_sin
+          p_sx = p.world_scale_x
+          p_sy = p.world_scale_y
+          rx = dx * p_cos + dy * p_sin
+          ry = -dx * p_sin + dy * p_cos
+          body.x += (p_sx.abs > 0.0001 ? rx / p_sx : rx)
+          body.y += (p_sy.abs > 0.0001 ? ry / p_sy : ry)
+        end
+        body.angle += d_angle if d_angle != 0.0
+      else
+        body.x += dx if dx != 0.0
+        body.y += dy if dy != 0.0
+        body.angle += d_angle if d_angle != 0.0
+      end
+    end
+
     def self.local_to_world(body, lx, ly)
-      rad = body.angle.to_f * DEG_TO_RAD
+      rad = body_world_angle(body) * DEG_TO_RAD
       c = Math.cos(rad)
       s = Math.sin(rad)
-      [body.x.to_f + lx.to_f * c - ly.to_f * s, body.y.to_f + lx.to_f * s + ly.to_f * c]
+      sx = body.is_a?(Sprite) ? body.world_scale_x : 1.0
+      sy = body.is_a?(Sprite) ? body.world_scale_y : 1.0
+      slx = lx.to_f * sx
+      sly = ly.to_f * sy
+      [body_com_x(body) + slx * c - sly * s, body_com_y(body) + slx * s + sly * c]
     end
 
     # ワールド座標 [wx, wy] を物体の現在のローカル座標 [lx, ly] に変換
@@ -871,12 +921,16 @@ module Zenoo
     # - `wy` (`Float`): ワールド Y 座標
     # - 戻り値: `Array<Float>`（`[lx, ly]`）
     def self.world_to_local(body, wx, wy)
-      rad = body.angle.to_f * DEG_TO_RAD
+      rad = body_world_angle(body) * DEG_TO_RAD
       c = Math.cos(rad)
       s = Math.sin(rad)
-      dx = wx.to_f - body.x.to_f
-      dy = wy.to_f - body.y.to_f
-      [dx * c + dy * s, -dx * s + dy * c]
+      dx = wx.to_f - body_com_x(body)
+      dy = wy.to_f - body_com_y(body)
+      sx = body.is_a?(Sprite) ? body.world_scale_x : 1.0
+      sy = body.is_a?(Sprite) ? body.world_scale_y : 1.0
+      rx = dx * c + dy * s
+      ry = -dx * s + dy * c
+      [sx.abs > 0.0001 ? rx / sx : rx, sy.abs > 0.0001 ? ry / sy : ry]
     end
 
     # 物体 A から見た物体 B の相対オフセット [ox, oy] と相対角度 rel_angle (deg) を計算
@@ -885,8 +939,8 @@ module Zenoo
     # - `body_b` (`PhysicsSprite`, `Object`): 対象の物体 B
     # - 戻り値: `Array`（`[[ox, oy], rel_angle]`）
     def self.relative_offset(body_a, body_b)
-      lx, ly = world_to_local(body_a, body_b.x, body_b.y)
-      diff_ang = (body_b.angle.to_f - body_a.angle.to_f) % 360.0
+      lx, ly = world_to_local(body_a, body_com_x(body_b), body_com_y(body_b))
+      diff_ang = (body_world_angle(body_b) - body_world_angle(body_a)) % 360.0
       diff_ang -= 360.0 if diff_ang > 180.0
       diff_ang += 360.0 if diff_ang < -180.0
       [[lx, ly], diff_ang]
@@ -912,24 +966,18 @@ module Zenoo
       return nil if inv_m <= 0.00001
       inv_i = inv_inertia_of(body)
 
-      x = body.x.to_f
-      y = body.y.to_f
+      x = body_com_x(body)
+      y = body_com_y(body)
       vx = body.vx.to_f
       vy = body.vy.to_f
       omega = body.omega.to_f
-      angle = body.angle.to_f
 
       # 接続点の現在ワールド座標
-      rad = angle * DEG_TO_RAD
-      c = Math.cos(rad)
-      s = Math.sin(rad)
       lx = offset ? offset[0].to_f : 0.0
       ly = offset ? offset[1].to_f : 0.0
-
-      rx = lx * c - ly * s
-      ry = lx * s + ly * c
-      px = x + rx
-      py = y + ry
+      px, py = local_to_world(body, lx, ly)
+      rx = px - x
+      ry = py - y
 
       # 目標点とのズレ
       dx = tx.to_f - px
@@ -946,9 +994,7 @@ module Zenoo
       tau_pos = rx * push_y - ry * push_x
       d_angle = (tau_pos * inv_i * RAD_TO_DEG) * 0.5
 
-      body.x += push_x
-      body.y += push_y
-      body.angle += d_angle
+      apply_world_transform_delta(body, push_x, push_y, d_angle)
 
       # 速度の更新 (追従インパルス + 減衰)
       body.vx = (vx * k_damp) + (push_x * 0.5)
@@ -969,24 +1015,18 @@ module Zenoo
     def self.constrain_pin(a, b = nil, point: nil, offset_a: nil, offset_b: nil)
       return nil unless a
 
-      xa = a.x.to_f
-      ya = a.y.to_f
+      xa = body_com_x(a)
+      ya = body_com_y(a)
       vax = a.vx.to_f
       vay = a.vy.to_f
       wa = a.omega.to_f
-      anga = a.angle.to_f
-      rad_a = anga * DEG_TO_RAD
-      ca = Math.cos(rad_a)
-      sa = Math.sin(rad_a)
 
       # offset_a の決定: 指定があればそれ、無ければ重心 [0, 0]
       lax = offset_a ? offset_a[0].to_f : 0.0
       lay = offset_a ? offset_a[1].to_f : 0.0
-
-      rax = lax * ca - lay * sa
-      ray = lax * sa + lay * ca
-      pax = xa + rax
-      pay = ya + ray
+      pax, pay = local_to_world(a, lax, lay)
+      rax = pax - xa
+      ray = pay - ya
 
       is_fixed = b.nil? || b.is_a?(Array)
       if is_fixed
@@ -1000,23 +1040,17 @@ module Zenoo
         inv_mb = 0.0
         inv_ib = 0.0
       else
-        xb = b.x.to_f
-        yb = b.y.to_f
+        xb = body_com_x(b)
+        yb = body_com_y(b)
         vbx = b.vx.to_f
         vby = b.vy.to_f
         wb = b.omega.to_f
-        angb = b.angle.to_f
-        rad_b = angb * DEG_TO_RAD
-        cb = Math.cos(rad_b)
-        sb = Math.sin(rad_b)
 
         lbx = offset_b ? offset_b[0].to_f : 0.0
         lby = offset_b ? offset_b[1].to_f : 0.0
-
-        rbx = lbx * cb - lby * sb
-        rby = lbx * sb + lby * cb
-        pbx = xb + rbx
-        pby = yb + rby
+        pbx, pby = local_to_world(b, lbx, lby)
+        rbx = pbx - xb
+        rby = pby - yb
 
         inv_mb = inv_mass_of(b)
         inv_ib = inv_inertia_of(b)
@@ -1034,15 +1068,12 @@ module Zenoo
       dpy = pby - pay
 
       if is_fixed
-        a.x += dpx
-        a.y += dpy
+        apply_world_transform_delta(a, dpx, dpy, 0.0)
       else
         ratio_a = inv_ma / inv_m_total
         ratio_b = inv_mb / inv_m_total
-        a.x += dpx * ratio_a
-        a.y += dpy * ratio_a
-        b.x -= dpx * ratio_b
-        b.y -= dpy * ratio_b
+        apply_world_transform_delta(a, dpx * ratio_a, dpy * ratio_a, 0.0)
+        apply_world_transform_delta(b, -dpx * ratio_b, -dpy * ratio_b, 0.0)
       end
 
       # 2. 速度ズレ (Velocity Constraint) の力積解決
@@ -1109,12 +1140,12 @@ module Zenoo
       vax = a.vx.to_f
       vay = a.vy.to_f
       wa = a.omega.to_f
-      anga = a.angle.to_f
+      anga = body_world_angle(a)
 
       vbx = b.vx.to_f
       vby = b.vy.to_f
       wb = b.omega.to_f
-      angb = b.angle.to_f
+      angb = body_world_angle(b)
 
       ma_f = a.mass.to_f
       mb_f = b.mass.to_f
@@ -1141,37 +1172,37 @@ module Zenoo
       if diff_ang.abs > 0.001 && inv_i_total > 0.000001
         ratio_ang_a = (inv_ia / inv_i_total) * k_stiff
         ratio_ang_b = (inv_ib / inv_i_total) * k_stiff
-        a.angle -= diff_ang * ratio_ang_a
-        b.angle += diff_ang * ratio_ang_b
+        apply_world_transform_delta(a, 0.0, 0.0, -diff_ang * ratio_ang_a)
+        apply_world_transform_delta(b, 0.0, 0.0, diff_ang * ratio_ang_b)
       end
 
       # 2. 相対位置の固定
-      cur_anga = a.angle.to_f
-      rad_a = cur_anga * DEG_TO_RAD
-      ca = Math.cos(rad_a)
-      sa = Math.sin(rad_a)
-
       ox = offset ? offset[0].to_f : 0.0
       oy = offset ? offset[1].to_f : 0.0
-      target_xb = a.x + (ox * ca - oy * sa)
-      target_yb = a.y + (ox * sa + oy * ca)
+      target_xb, target_yb = local_to_world(a, ox, oy)
+      ax_com = body_com_x(a)
+      ay_com = body_com_y(a)
+      bx_com = body_com_x(b)
+      by_com = body_com_y(b)
 
-      dx = target_xb - b.x
-      dy = target_yb - b.y
+      dx = target_xb - bx_com
+      dy = target_yb - by_com
 
       ratio_pos_a = (inv_ma / inv_m_total) * k_stiff
       ratio_pos_b = (inv_mb / inv_m_total) * k_stiff
 
-      b.x += dx * ratio_pos_b
-      b.y += dy * ratio_pos_b
-      a.x -= dx * ratio_pos_a
-      a.y -= dy * ratio_pos_a
+      apply_world_transform_delta(b, dx * ratio_pos_b, dy * ratio_pos_b, 0.0)
+      apply_world_transform_delta(a, -dx * ratio_pos_a, -dy * ratio_pos_a, 0.0)
+      ax_com = body_com_x(a)
+      ay_com = body_com_y(a)
+      bx_com = body_com_x(b)
+      by_com = body_com_y(b)
 
       # 3. 速度・角速度の同期 (一体剛体運動、静的ボディは絶対に変更しない)
       if inv_ma <= 0.000001
         wa_rad = wa * DEG_TO_RAD
-        ra_bx = b.x - a.x
-        ra_by = b.y - a.y
+        ra_bx = bx_com - ax_com
+        ra_by = by_com - ay_com
         target_vbx = vax - wa_rad * ra_by
         target_vby = vay + wa_rad * ra_bx
         b.omega = wb + (wa - wb) * k_stiff
@@ -1179,8 +1210,8 @@ module Zenoo
         b.vy = vby + (target_vby - vby) * k_stiff
       elsif inv_mb <= 0.000001
         wb_rad = wb * DEG_TO_RAD
-        rb_ax = a.x - b.x
-        rb_ay = a.y - b.y
+        rb_ax = ax_com - bx_com
+        rb_ay = ay_com - by_com
         target_vax = vbx - wb_rad * rb_ay
         target_vay = vby + wb_rad * rb_ax
         a.omega = wa + (wb - wa) * k_stiff
@@ -1190,16 +1221,16 @@ module Zenoo
         ma_eff = 1.0 / inv_ma
         mb_eff = 1.0 / inv_mb
         total_mass = ma_eff + mb_eff
-        com_x = (ma_eff * a.x + mb_eff * b.x) / total_mass
-        com_y = (ma_eff * a.y + mb_eff * b.y) / total_mass
+        com_x = (ma_eff * ax_com + mb_eff * bx_com) / total_mass
+        com_y = (ma_eff * ay_com + mb_eff * by_com) / total_mass
 
         com_vx = (ma_eff * vax + mb_eff * vbx) / total_mass
         com_vy = (ma_eff * vay + mb_eff * vby) / total_mass
 
-        ra_cx = a.x - com_x
-        ra_cy = a.y - com_y
-        rb_cx = b.x - com_x
-        rb_cy = b.y - com_y
+        ra_cx = ax_com - com_x
+        ra_cy = ay_com - com_y
+        rb_cx = bx_com - com_x
+        rb_cy = by_com - com_y
 
         total_inertia = inert_a + inert_b + ma_eff * (ra_cx * ra_cx + ra_cy * ra_cy) + mb_eff * (rb_cx * rb_cx + rb_cy * rb_cy)
         if total_inertia > 0.00001
@@ -1239,8 +1270,8 @@ module Zenoo
     def self.constrain_distance(a, b, length: nil, min: nil, max: nil, offset_a: nil, offset_b: nil)
       return nil unless a && b
 
-      xa = a.x.to_f
-      ya = a.y.to_f
+      xa = body_com_x(a)
+      ya = body_com_y(a)
       vax = a.vx.to_f
       vay = a.vy.to_f
       wa = a.omega.to_f
@@ -1256,8 +1287,8 @@ module Zenoo
         pbx = xb
         pby = yb
       else
-        xb = b.x.to_f
-        yb = b.y.to_f
+        xb = body_com_x(b)
+        yb = body_com_y(b)
         vbx = b.vx.to_f
         vby = b.vy.to_f
         wb = b.omega.to_f
@@ -1313,13 +1344,10 @@ module Zenoo
       px_imp = j_pos * nx
       py_imp = j_pos * ny
 
-      a.x += inv_ma * px_imp
-      a.y += inv_ma * py_imp
-      a.angle += ((rax * py_imp - ray * px_imp) * inv_ia * RAD_TO_DEG)
-
-      b.x -= inv_mb * px_imp unless is_fixed
-      b.y -= inv_mb * py_imp unless is_fixed
-      b.angle -= ((rbx * py_imp - rby * px_imp) * inv_ib * RAD_TO_DEG) unless is_fixed
+      apply_world_transform_delta(a, inv_ma * px_imp, inv_ma * py_imp, ((rax * py_imp - ray * px_imp) * inv_ia * RAD_TO_DEG))
+      unless is_fixed
+        apply_world_transform_delta(b, -inv_mb * px_imp, -inv_mb * py_imp, -((rbx * py_imp - rby * px_imp) * inv_ib * RAD_TO_DEG))
+      end
 
       # 速度補正
       w_rad_a = wa * DEG_TO_RAD

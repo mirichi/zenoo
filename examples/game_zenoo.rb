@@ -197,16 +197,16 @@ class Sfx
 
   def initialize
     @sounds = [
-      SoundEffect.sweep(1500, 700, 0.04, type: :square, volume: 0.10),
-      SoundEffect.tone(180, 0.03, type: :square, volume: 0.12),
-      SoundEffect.sweep(600, 120, 0.12, type: :square, volume: 0.22),
+      SoundEffect.sweep(1500, 700, 0.04, wave: :square, volume: 0.10),
+      SoundEffect.tone(180, 0.03, wave: :square, volume: 0.12),
+      SoundEffect.sweep(600, 120, 0.12, wave: :square, volume: 0.22),
       SoundEffect.noise(0.30, volume: 0.40, release: 0.25),
-      SoundEffect.tone(1320, 0.05, type: :triangle, volume: 0.22),
-      SoundEffect.sweep(400, 1300, 0.35, type: :square, volume: 0.25),
-      SoundEffect.sweep(320, 50, 0.30, type: :sawtooth, volume: 0.50),
+      SoundEffect.tone(1320, 0.05, wave: :triangle, volume: 0.22),
+      SoundEffect.sweep(400, 1300, 0.35, wave: :square, volume: 0.25),
+      SoundEffect.sweep(320, 50, 0.30, wave: :sawtooth, volume: 0.50),
       SoundEffect.noise(0.90, volume: 0.70, release: 0.70),
-      SoundEffect.sweep(600, 1000, 0.20, type: :triangle, volume: 0.35),
-      SoundEffect.tone(880, 0.04, type: :square, volume: 0.15)
+      SoundEffect.sweep(600, 1000, 0.20, wave: :triangle, volume: 0.35),
+      SoundEffect.tone(880, 0.04, wave: :square, volume: 0.15)
     ]
     # 同一フレームでの多重再生を防ぐクールダウン (フレーム数)
     @cooldowns = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
@@ -1529,11 +1529,11 @@ class Game
 
     # 3. 振動フィードバック
     if boss_hit
-      Input.vibrate_gamepad(0, 1.0, 1.0, 0.25) # ボス接触は特大振動
+      Input.vibrate_gamepad(1.0, 1.0, 15, 0) # ボス接触は特大振動
     else
-      Input.vibrate_gamepad(0, 0.7, 0.7, 0.15) # 通常接触
+      Input.vibrate_gamepad(0.7, 0.7, 9, 0) # 通常接触
     end
-    Input.vibrate(0.1)
+    Input.vibrate(6)
 
     # 周囲の雑魚を押し返して立て直す余地を作る
     @enemies.each do |e|
@@ -1559,7 +1559,7 @@ class Game
     add_shake(10.0)
     add_hitstop(12)
     @sfx.play(Sfx::BOSS_KILL, 30)
-    Input.vibrate_gamepad(0, 1.0, 1.0, 0.6)
+    Input.vibrate_gamepad(1.0, 1.0, 36, 0)
     @vfx.emit_player_death(@player.x, @player.y)
   end
 
@@ -1601,7 +1601,7 @@ class Game
       add_shake(9.0)
       add_hitstop(8)
       @sfx.play(Sfx::BOSS_KILL, 20)
-      Input.vibrate_gamepad(0, 1.0, 0.6, 0.3)
+      Input.vibrate_gamepad(1.0, 0.6, 18, 0)
 
       # 画面ポストエフェクト (衝撃波歪み & CRT受信障害グリッチ)
       # ボスのワールド座標をスクリーンUV座標 (0.0〜1.0) に変換

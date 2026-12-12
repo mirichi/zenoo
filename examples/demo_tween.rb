@@ -59,9 +59,9 @@ EASINGS = [
 # 初期化 (Window.loop 前にテクスチャ・サウンドを生成)
 # ----------------------------------------------------
 # 効果音 (SoundEffect)
-sfx_jump = SoundEffect.sweep(300, 800, 0.15, type: :square, volume: 0.15)
-sfx_land = SoundEffect.tone(150, 0.1, type: :triangle, volume: 0.2)
-sfx_spin = SoundEffect.sweep(600, 1200, 0.2, type: :sine, volume: 0.15)
+sfx_jump = SoundEffect.sweep(300, 800, 0.15, wave: :square, volume: 0.15)
+sfx_land = SoundEffect.tone(150, 0.1, wave: :triangle, volume: 0.2)
+sfx_spin = SoundEffect.sweep(600, 1200, 0.2, wave: :sine, volume: 0.15)
 
 # 回転確認用スプライト画像の生成 (FBOベイク: 上向きポインタ付き)
 hero_img = Zenoo::Image.new(64, 64)

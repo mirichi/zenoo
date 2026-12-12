@@ -14,7 +14,8 @@ Source of Truth: `lib/zenoo/tween.rb`, `lib/zenoo/easing.rb`
 | `#to(duration, ease: :linear, delay: 0.0, from: nil, steps: nil, round: nil, **props)` | チェーンの次のステップとしてプロパティ変更を追加 (インスタンスメソッドには target を渡さない) | `lib/zenoo/tween.rb:L115` |
 | `#delay(duration)` | チェーンの次のステップとして待機時間を追加 | `lib/zenoo/tween.rb:L134` |
 | `#call(&block)` | チェーンの次のステップとしてブロック実行を追加 | `lib/zenoo/tween.rb:L146` |
-| `#value(from:, to:, duration: 0.0, ease: :linear, delay: 0.0, steps: nil, round: nil, &block)` | 数値補間ステップを追加 (カスタム値更新用) | `lib/zenoo/tween.rb:L165` |
+| `#value(duration, from:, to:, ease: :linear, delay: 0.0, steps: nil, round: nil, &block)` | 数値補間ステップを追加 (カスタム値更新用) | `lib/zenoo/tween.rb` |
+| `#parallel(&block)` | 複数ステップを同時に並列実行するステップを追加 | `lib/zenoo/tween.rb` |
 | `#repeat(count = true)` | 繰り返し回数を指定 (count = true または :infinite で無限ループ) | `lib/zenoo/tween.rb:L184` |
 | `#yoyo(count = true)` | 順再生と逆再生を交互に行う | `lib/zenoo/tween.rb:L194` |
 | `#on_complete(&block)` | 全工程完了時のコールバック | `lib/zenoo/tween.rb:L204` |

@@ -16,6 +16,44 @@ module Zenoo
   # 6. オブジェクト指定一括停止 (sprite.kill_tweens) や即時完了 (tween.finish)
   # ====================================================================
   class Tween
+    # `Tween#parallel` 内で複数ステップを並列登録するための軽量ビルダー
+    class ParallelBuilder
+      def tweens; @tweens; end # 生成されたサブ `Tween` 配列
+
+      def initialize(target)
+        @target = target
+        @tweens = []
+      end
+
+      def to(duration, ease: :linear, delay: 0.0, from: nil, steps: nil, round: nil, **props)
+        t = Tween.new(@target)
+        t.to(duration, ease: ease, delay: delay, from: from, steps: steps, round: round, **props)
+        @tweens << t
+        t
+      end
+
+      def delay(duration)
+        t = Tween.new(@target)
+        t.delay(duration)
+        @tweens << t
+        t
+      end
+
+      def value(duration, from:, to:, ease: :linear, delay: 0.0, steps: nil, round: nil, &block)
+        t = Tween.new(@target)
+        t.value(duration, from: from, to: to, ease: ease, delay: delay, steps: steps, round: round, &block)
+        @tweens << t
+        t
+      end
+
+      def call(&block)
+        t = Tween.new(@target)
+        t.call(&block)
+        @tweens << t
+        t
+      end
+    end
+
     # ------------------------------------------------------------------
     # クラスメソッド (カスタムプロパティ・アクセスヘルパー)
     # ------------------------------------------------------------------
@@ -153,16 +191,16 @@ module Zenoo
 
     # 数値補間ステップを追加 (カスタム値更新用)
     #
+    # - `duration` (`Numeric`): 補間フレーム数
     # - `from:` (`Numeric`): 開始数値
     # - `to:` (`Numeric`): 終了数値
-    # - `duration:` (`Numeric`): 補間フレーム数（デフォルト: 0.0）
     # - `ease:` (`Symbol`, `Array`): イージング種別（デフォルト: `:linear`）
     # - `delay:` (`Numeric`): このステップの前に挿入する待機フレーム数（デフォルト: 0.0）
     # - `steps:` (`Integer`, `nil`): `:step` イージング時の分割数
     # - `round:` (`Boolean`, `nil`): 整数丸め有無
     # - `&block`: 補間値 `|val|` を受け取るブロック
     # - 戻り値: `Tween` (`self`)
-    def value(from:, to:, duration: 0.0, ease: :linear, delay: 0.0, steps: nil, round: nil, &block)
+    def value(duration, from:, to:, ease: :linear, delay: 0.0, steps: nil, round: nil, &block)
       self.delay(delay) if delay && delay > 0
       @steps << {
         type: :value,
@@ -174,6 +212,19 @@ module Zenoo
         round: round,
         block: block
       }
+      self
+    end
+
+    # 複数ステップを同時に並列実行するステップを追加
+    #
+    # - `&block`: 並列ビルダー `|p|`（`p.to`, `p.value`, `p.delay`, `p.call` を記述）
+    # - 戻り値: `Tween` (`self`)
+    def parallel(&block)
+      return self unless block
+      builder = ParallelBuilder.new(@target)
+      yield builder
+      sub_tweens = builder.tweens
+      @steps << { type: :parallel, tweens: sub_tweens } unless sub_tweens.empty?
       self
     end
 
@@ -189,11 +240,17 @@ module Zenoo
 
     # 順再生と逆再生を交互に行う
     #
-    # - `count` (`Integer`, `Boolean`, `Symbol`): 往復回数（`true` または `:infinite` で無限往復、デフォルト: `true`）
+    # - `count` (`Integer`, `Boolean`, `Symbol`): 往復回数（`true` または `:infinite` で無限往復、`0` で往復なし、デフォルト: `true`）
     # - 戻り値: `Tween` (`self`)
     def yoyo(count = true)
-      @yoyo = true
-      repeat(count)
+      if count.is_a?(Integer) && count <= 0
+        @yoyo = false
+        @loop_mode = 1
+        @initial_loop = 1
+      else
+        @yoyo = true
+        repeat(count)
+      end
       self
     end
 
@@ -268,6 +325,13 @@ module Zenoo
             end
           when :call
             call_step_block(step[:block])
+          when :parallel
+            sub_tweens = step[:tweens]
+            si = sub_tweens.length - 1
+            while si >= 0
+              sub_tweens[si].finish
+              si -= 1
+            end
           end
           i -= 1
         end
@@ -296,6 +360,13 @@ module Zenoo
             step[:block]&.call(val)
           when :call
             call_step_block(step[:block])
+          when :parallel
+            sub_tweens = step[:tweens]
+            si = 0
+            while si < sub_tweens.length
+              sub_tweens[si].finish
+              si += 1
+            end
           end
         end
       end
@@ -361,6 +432,27 @@ module Zenoo
         call_step_block(step[:block])
         advance_step
         dt
+
+      when :parallel
+        sub_tweens = step[:tweens]
+        unless @step_initialized
+          @step_initialized = true
+        end
+        all_done = true
+        si = 0
+        slen = sub_tweens.length
+        while si < slen
+          st = sub_tweens[si]
+          st.update(dt) unless st.completed?
+          all_done = false unless st.completed?
+          si += 1
+        end
+        if all_done
+          advance_step
+          0.0
+        else
+          nil
+        end
 
       when :delay
         @step_elapsed += dt

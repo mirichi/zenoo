@@ -506,9 +506,9 @@ class BilliardsPlayground
   end
 
   def init_sounds
-    @snd_ball_hit = SoundEffect.tone(920, 0.03, type: :triangle, volume: 0.6)
-    @snd_wall_hit = SoundEffect.tone(360, 0.05, type: :sine, volume: 0.5)
-    @snd_shoot    = SoundEffect.sweep(320, 780, 0.09, type: :sine, volume: 0.7)
+    @snd_ball_hit = SoundEffect.tone(920, 0.03, wave: :triangle, volume: 0.6)
+    @snd_wall_hit = SoundEffect.tone(360, 0.05, wave: :sine, volume: 0.5)
+    @snd_shoot    = SoundEffect.sweep(320, 780, 0.09, wave: :sine, volume: 0.7)
   rescue StandardError => e
     puts "Sound init note: #{e.message}"
     @snd_ball_hit = nil

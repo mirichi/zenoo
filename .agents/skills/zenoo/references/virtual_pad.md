@@ -117,8 +117,8 @@ Source of Truth: `lib/zenoo/virtual_pad.rb`
 | `#gestures` | 登録された `GestureZone` 配列 | `lib/zenoo/virtual_pad.rb:L539` |
 | `#initialize(preset_name: :custom)` | 空のバーチャルパッドを生成します。通常は `VirtualPad.gamepad` 等のプリセットファクトリも利用できます。 | `lib/zenoo/virtual_pad.rb:L544` |
 | `.gamepad(primary: :attack, secondary: :jump, primary_label: "ATK", secondary_label: "JUMP")` | プリセット1: 王道ゲームパッド型 (左: フローティングスティック / 右: 2ボタン) | `lib/zenoo/virtual_pad.rb:L569` |
-| `.split_gesture(tap: :attack, flick: :jump, flick_direction: true, show_guide: true)` | プリセット2: 画面分割ジェスチャー型 (左: フローティングスティック / 右: タップ＆フリック) | `lib/zenoo/virtual_pad.rb:L594` |
-| `.one_hand(tap: :attack, flick: :jump, flick_direction: true, show_guide: true)` | プリセット3: 指1本・ワンハンド型 (全画面: スライドでスティック移動 / タップ＆フリック) | `lib/zenoo/virtual_pad.rb:L618` |
+| `.split_gesture(tap: :attack, flick: :jump, flick_direction: true, show_guide: false, guide_text: nil)` | プリセット2: 画面分割ジェスチャー型 (左: フローティングスティック / 右: タップ＆フリック) | `lib/zenoo/virtual_pad.rb` |
+| `.one_hand(tap: :attack, flick: :jump, flick_direction: true, show_guide: false, guide_text: nil)` | プリセット3: 指1本・ワンハンド型 (全画面: スライドでスティック移動 / タップ＆フリック) | `lib/zenoo/virtual_pad.rb` |
 | `.twin_stick` | プリセット4: ツインスティック型 (左: 移動スティック / 右: 照準スティック) | `lib/zenoo/virtual_pad.rb:L638` |
 | `#add_stick(**opts)` | バーチャルパッドにアナログスティックを追加します。 | `lib/zenoo/virtual_pad.rb:L656` |
 | `#add_button(action, **opts)` | バーチャルパッドに円形アクションボタンを追加します。 | `lib/zenoo/virtual_pad.rb:L667` |

@@ -1319,10 +1319,24 @@ module Zenoo
       end
 
       def clone_voice
+        return nil unless @ptr
         ptr = C.zen_sound_clone(@ptr)
         return nil unless ptr
 
         Native::Sound.new(RAW_PTR, ptr)
+      end
+
+      def disposed?
+        @ptr.nil?
+      end
+
+      def dispose
+        if @box && (p = @box[0])
+          @box[0] = nil
+          C.zen_ffi_destroy_handle(p, KIND_SOUND)
+        end
+        @ptr = nil
+        nil
       end
 
       def play

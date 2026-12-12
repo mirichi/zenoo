@@ -54,6 +54,8 @@ module Zenoo
       def knob_radius=(v); @knob_radius = v; end   # 内側ノブの描画半径を設定します
       def deadzone; @deadzone; end                 # 入力を 0 とみなす中心不感帯半径（px）
       def deadzone=(v); @deadzone = v; end         # 中心不感帯半径を設定します
+      def relative; @relative; end                 # 画面サイズ基準の相対指定かどうか (`Boolean`)
+      def relative=(v); @relative = v; end         # 相対指定フラグを設定します
       def follow; @follow; end                     # フローティング時に指が可動半径を超えたら基準中心を追従させるか (`Boolean`)
       def follow=(v); @follow = v; end             # 基準中心の追従フラグを設定します
       def fixed_x; @fixed_x; end                   # 固定位置モード時の中心 X 座標 (`nil` でフローティング)
@@ -90,7 +92,7 @@ module Zenoo
       # - `border_color:` (`Color`, `Symbol`, `Array<Integer>`): 外周ベースの枠線色（RGBA 0 〜 255）
       # - `knob_color:` (`Color`, `Symbol`, `Array<Integer>`): ノブの色（RGBA 0 〜 255）
       def initialize(zone: :left_half, target: :move, radius: 90.0, knob_radius: 40.0, deadzone: 12.0,
-                     follow: true, fixed_x: nil, fixed_y: nil,
+                     follow: true, fixed_x: nil, fixed_y: nil, relative: false,
                      color: [0, 0, 0, 70], border_color: [100, 200, 255, 160], knob_color: [0, 220, 255, 180])
         @zone         = zone
         @target       = target.to_sym
@@ -100,10 +102,38 @@ module Zenoo
         @follow       = follow
         @fixed_x      = fixed_x ? fixed_x.to_f : nil
         @fixed_y      = fixed_y ? fixed_y.to_f : nil
+        @relative     = !!relative
         @color        = color
         @border_color = border_color
         @knob_color   = knob_color
         reset
+      end
+
+      # @api private
+      def eff_radius(win_w, win_h)
+        @relative ? (@radius * (win_w < win_h ? win_w : win_h)) : @radius
+      end
+
+      # @api private
+      def eff_knob_radius(win_w, win_h)
+        @relative ? (@knob_radius * (win_w < win_h ? win_w : win_h)) : @knob_radius
+      end
+
+      # @api private
+      def eff_deadzone(win_w, win_h)
+        @relative ? (@deadzone * (win_w < win_h ? win_w : win_h)) : @deadzone
+      end
+
+      # @api private
+      def eff_fixed_x(win_w)
+        return nil unless @fixed_x
+        @relative ? (@fixed_x < 0.0 ? win_w + win_w * @fixed_x : win_w * @fixed_x) : (@fixed_x < 0.0 ? win_w + @fixed_x : @fixed_x)
+      end
+
+      # @api private
+      def eff_fixed_y(win_h)
+        return nil unless @fixed_y
+        @relative ? (@fixed_y < 0.0 ? win_h + win_h * @fixed_y : win_h * @fixed_y) : (@fixed_y < 0.0 ? win_h + @fixed_y : @fixed_y)
       end
 
       # スティックの操作状態と出力ベクトルを初期状態にリセットします。
@@ -144,6 +174,12 @@ module Zenoo
         @vx = 0.0
         @vy = 0.0
 
+        fx = eff_fixed_x(win_w)
+        fy = eff_fixed_y(win_h)
+        max_r = eff_radius(win_w, win_h)
+        max_r = 1.0 if max_r <= 0.0
+        dz = eff_deadzone(win_w, win_h)
+
         if @touch && (@touch.released? || @touch.cancelled?)
           @last_ox = @ox
           @last_oy = @oy
@@ -161,8 +197,8 @@ module Zenoo
               t.vpad_stick = self
               t.consume!
               Input.__release_mouse_touch!(t)
-              @ox = @fixed_x ? @fixed_x : t.x
-              @oy = @fixed_y ? @fixed_y : t.y
+              @ox = fx ? fx : t.x
+              @oy = fy ? fy : t.y
               @cx = @ox
               @cy = @oy
               @last_ox = @ox
@@ -178,12 +214,11 @@ module Zenoo
           tdx = @touch.x - @ox
           tdy = @touch.y - @oy
           dist = Math.hypot(tdx, tdy)
-          max_r = @radius > 0.0 ? @radius : 1.0
 
           if dist > max_r
             dir_x = tdx / dist
             dir_y = tdy / dist
-            if @follow && (@fixed_x.nil? || @fixed_y.nil?)
+            if @follow && (fx.nil? || fy.nil?)
               @ox = @touch.x - dir_x * max_r
               @oy = @touch.y - dir_y * max_r
               @cx = @touch.x
@@ -204,11 +239,11 @@ module Zenoo
           @last_ox = @ox
           @last_oy = @oy
 
-          if dist > @deadzone
+          if dist > dz
             @moved = true
-            if dist > 0.0 && @deadzone > 0.0 && max_r > @deadzone
+            if dist > 0.0 && dz > 0.0 && max_r > dz
               mag = [dist, max_r].min
-              scaled = (mag - @deadzone) / (max_r - @deadzone)
+              scaled = (mag - dz) / (max_r - dz)
               @vx = (tdx / dist) * scaled
               @vy = (tdy / dist) * scaled
             else
@@ -221,15 +256,25 @@ module Zenoo
 
       # スティックの外周ベースとノブを描画します（フローティング時は一定条件を満たすまで非表示）。
       #
+      # - `win_w` (`Numeric`): 論理画面幅
+      # - `win_h` (`Numeric`): 論理画面高さ
       # - `z` (`Numeric`): 描画 Z オーダー
       # @api private
-      def draw(z)
-        if @fixed_x && @fixed_y
-          Window.draw_circle(@ox, @oy, @radius, color: @color, border_width: 3, border_color: @border_color, z: z)
-          Window.draw_circle(@cx, @cy, @knob_radius, color: @knob_color, border_width: 2, border_color: [255, 255, 255, 220], z: z)
+      def draw(win_w, win_h, z)
+        rad = eff_radius(win_w, win_h)
+        knob_rad = eff_knob_radius(win_w, win_h)
+        fx = eff_fixed_x(win_w)
+        fy = eff_fixed_y(win_h)
+        if fx && fy
+          ox = @touch ? @ox : fx
+          oy = @touch ? @oy : fy
+          cx = @touch ? @cx : fx
+          cy = @touch ? @cy : fy
+          Window.draw_circle(ox, oy, rad, color: @color, border_width: 3, border_color: @border_color, z: z)
+          Window.draw_circle(cx, cy, knob_rad, color: @knob_color, border_width: 2, border_color: [255, 255, 255, 220], z: z)
         elsif active? && (@moved || @touch.duration > 4)
-          Window.draw_circle(@ox, @oy, @radius, color: @color, border_width: 3, border_color: @border_color, z: z)
-          Window.draw_circle(@cx, @cy, @knob_radius, color: @knob_color, border_width: 2, border_color: [255, 255, 255, 220], z: z)
+          Window.draw_circle(@ox, @oy, rad, color: @color, border_width: 3, border_color: @border_color, z: z)
+          Window.draw_circle(@cx, @cy, knob_rad, color: @knob_color, border_width: 2, border_color: [255, 255, 255, 220], z: z)
         end
       end
     end
@@ -252,6 +297,8 @@ module Zenoo
       def label=(v); @label = v; end                         # ボタン中央の表示テキストを設定します
       def font_size; @font_size; end                         # ラベルの文字サイズ
       def font_size=(v); @font_size = v; end                 # ラベルの文字サイズを設定します
+      def relative; @relative; end                           # 画面サイズ基準の相対指定かどうか (`Boolean`)
+      def relative=(v); @relative = v; end                   # 相対指定フラグを設定します
       def color; @color; end                                 # 通常時の背景色 (`0..255`)
       def color=(v); @color = v; end                         # 通常時の背景色を設定します
       def active_color; @active_color; end                   # 押下時の背景色 (`0..255`)
@@ -279,7 +326,7 @@ module Zenoo
       # - `active_color:` (`Color`, `Symbol`, `Array<Integer>`): 押下時の背景色（RGBA 0 〜 255）
       # - `border_color:` (`Color`, `Symbol`, `Array<Integer>`): 通常時の枠線色（RGBA 0 〜 255）
       # - `active_border_color:` (`Color`, `Symbol`, `Array<Integer>`): 押下時の枠線色（RGBA 0 〜 255）
-      def initialize(action, x:, y:, radius: 56.0, hit_radius: 140.0, label: "", font_size: 20,
+      def initialize(action, x:, y:, radius: 56.0, hit_radius: 140.0, label: "", font_size: 20, relative: false,
                      color: [0, 180, 140, 95], active_color: [0, 255, 190, 200],
                      border_color: [255, 255, 255, 140], active_border_color: [255, 255, 255, 255])
         @action              = action.to_sym
@@ -288,7 +335,8 @@ module Zenoo
         @radius              = radius.to_f
         @hit_radius          = hit_radius.to_f
         @label               = label.to_s
-        @font_size           = font_size.to_i
+        @font_size           = font_size.to_f
+        @relative            = !!relative
         @color               = color
         @active_color        = active_color
         @border_color        = border_color
@@ -303,7 +351,8 @@ module Zenoo
       # - 戻り値: `Float`
       # @api private
       def screen_x(win_w)
-        @x < 0.0 ? (win_w + @x) : @x
+        px = @relative ? (win_w * @x) : @x
+        px < 0.0 ? (win_w + px) : px
       end
 
       # 現在の画面高さに応じたボタン中心の絶対 Y 座標を返します（負値は下端基準）。
@@ -312,7 +361,23 @@ module Zenoo
       # - 戻り値: `Float`
       # @api private
       def screen_y(win_h)
-        @y < 0.0 ? (win_h + @y) : @y
+        py = @relative ? (win_h * @y) : @y
+        py < 0.0 ? (win_h + py) : py
+      end
+
+      # @api private
+      def eff_radius(win_w, win_h)
+        @relative ? (@radius * (win_w < win_h ? win_w : win_h)) : @radius
+      end
+
+      # @api private
+      def eff_hit_radius(win_w, win_h)
+        @relative ? (@hit_radius * (win_w < win_h ? win_w : win_h)) : @hit_radius
+      end
+
+      # @api private
+      def eff_font_size(win_w, win_h)
+        @relative ? (@font_size * (win_w < win_h ? win_w : win_h)).round : @font_size.to_i
       end
 
       # ボタンの押下状態をリセットします。
@@ -330,15 +395,17 @@ module Zenoo
       def draw(win_w, win_h, z)
         bx = screen_x(win_w)
         by = screen_y(win_h)
+        rad = eff_radius(win_w, win_h)
+        fsize = eff_font_size(win_w, win_h)
         bg = @pressed ? @active_color : @color
         bd = @pressed ? @active_border_color : @border_color
-        Window.draw_circle(bx, by, @radius, color: bg, border_width: 2, border_color: bd, z: z)
+        Window.draw_circle(bx, by, rad, color: bg, border_width: 2, border_color: bd, z: z)
 
         unless @label.empty?
-          tw = Font.default.text_width(@label, @font_size)
+          tw = Font.default.text_width(@label, fsize)
           tx = bx - tw * 0.5
-          ty = by - @font_size * 0.52
-          Window.draw_text(tx, ty, @label, size: @font_size, color: :white, z: z)
+          ty = by - fsize * 0.52
+          Window.draw_text(tx, ty, @label, size: fsize, color: :white, z: z)
         end
       end
     end
@@ -371,24 +438,12 @@ module Zenoo
       def guide_y=(v); @guide_y = v; end             # ガイドテキスト Y 座標を設定します
       def guide_color; @guide_color; end             # ガイドテキストの色 (`0..255`)
       def guide_color=(v); @guide_color = v; end     # ガイドテキストの色を設定します
+      def relative; @relative; end                   # 画面サイズ基準の相対指定かどうか (`Boolean`)
+      def relative=(v); @relative = v; end           # 相対指定フラグを設定します
 
-      # タップおよびフリック入力を検出するジェスチャー領域を初期化します。
-      #
-      # - `zone:` (`Symbol`, `Array<Numeric>`): 判定対象領域（`:right_half`, `:full`, `[x, y, w, h]` 等、デフォルト: `:right_half`）
-      # - `tap_action:` (`Symbol`, `nil`): タップ検出時に発火するアクション名（デフォルト: `:attack`）
-      # - `flick_action:` (`Symbol`, `nil`): フリック検出時に発火するアクション名（デフォルト: `:jump`）
-      # - `flick_direction:` (`Boolean`): `true` の場合、フリック方向を `Input.vector` にも注入（デフォルト: `true`）
-      # - `flick_distance:` (`Numeric`): フリックとみなす最小移動距離（px、デフォルト: 24.0）
-      # - `flick_speed:` (`Numeric`): フリックとみなす最小終端速度（px/frame、デフォルト: 6.0）
-      # - `tap_max_duration:` (`Integer`): スティック共有時にタップとみなす最大経過フレーム数（デフォルト: 16）
-      # - `shared_with_stick:` (`Boolean`): `true` でスティックと領域を共有するワンハンド判定モードを使用（デフォルト: `false`）
-      # - `guide_text:` (`String`, `nil`): 画面上に表示する操作ガイドテキスト
-      # - `guide_x:` (`Numeric`, `nil`): ガイドテキスト X 座標（負値で右端基準）
-      # - `guide_y:` (`Numeric`, `nil`): ガイドテキスト Y 座標（負値で下端基準）
-      # - `guide_color:` (`Color`, `Symbol`, `Array<Integer>`): ガイドテキストの色（RGBA 0 〜 255）
       def initialize(zone: :right_half, tap_action: :attack, flick_action: :jump,
                      flick_direction: true, flick_distance: 24.0, flick_speed: 6.0,
-                     tap_max_duration: 16, shared_with_stick: false,
+                     tap_max_duration: 16, shared_with_stick: false, relative: false,
                      guide_text: nil, guide_x: nil, guide_y: nil, guide_color: [140, 200, 255, 180])
         @zone              = zone
         @tap_action        = tap_action ? tap_action.to_sym : nil
@@ -398,6 +453,7 @@ module Zenoo
         @flick_speed       = flick_speed.to_f
         @tap_max_duration  = tap_max_duration.to_i
         @shared_with_stick = shared_with_stick
+        @relative          = !!relative
         @guide_text        = guide_text
         @guide_x           = guide_x ? guide_x.to_f : nil
         @guide_y           = guide_y ? guide_y.to_f : nil
@@ -458,8 +514,13 @@ module Zenoo
       # @api private
       def draw(win_w, win_h, z)
         return unless @guide_text && !@guide_text.empty?
-        gx = @guide_x ? (@guide_x < 0.0 ? win_w + @guide_x : @guide_x) : (win_w * 0.5)
-        gy = @guide_y ? (@guide_y < 0.0 ? win_h + @guide_y : @guide_y) : (win_h - 45.0)
+        if @relative
+          gx = @guide_x ? (@guide_x < 0.0 ? win_w + win_w * @guide_x : win_w * @guide_x) : (win_w * 0.5)
+          gy = @guide_y ? (@guide_y < 0.0 ? win_h + win_h * @guide_y : win_h * @guide_y) : (win_h * 0.93)
+        else
+          gx = @guide_x ? (@guide_x < 0.0 ? win_w + @guide_x : @guide_x) : (win_w * 0.5)
+          gy = @guide_y ? (@guide_y < 0.0 ? win_h + @guide_y : @guide_y) : (win_h - 45.0)
+        end
         Window.draw_text(gx, gy, @guide_text, size: 13, color: @guide_color, z: z)
       end
 
@@ -568,17 +629,17 @@ module Zenoo
     # - 戻り値: `VirtualPad`
     def self.gamepad(primary: :attack, secondary: :jump, primary_label: "ATK", secondary_label: "JUMP")
       pad = new(preset_name: :gamepad)
-      pad.add_stick(zone: :left_half, radius: 90.0, knob_radius: 40.0, follow: true)
+      pad.add_stick(zone: :left_half, radius: 0.125, knob_radius: 0.055, deadzone: 0.017, follow: true, relative: true)
       pad.add_button(
         primary,
-        x: -200.0, y: -180.0, radius: 64.0, hit_radius: 140.0,
-        label: primary_label, font_size: 22,
+        x: -0.156, y: -0.25, radius: 0.089, hit_radius: 0.194,
+        label: primary_label, font_size: 0.031, relative: true,
         color: [220, 50, 50, 95], active_color: [255, 70, 70, 200]
       )
       pad.add_button(
         secondary,
-        x: -400.0, y: -120.0, radius: 56.0, hit_radius: 140.0,
-        label: secondary_label, font_size: 18,
+        x: -0.312, y: -0.167, radius: 0.078, hit_radius: 0.194,
+        label: secondary_label, font_size: 0.025, relative: true,
         color: [0, 180, 140, 95], active_color: [0, 255, 190, 200]
       )
       pad
@@ -589,20 +650,23 @@ module Zenoo
     # - `tap:` (`Symbol`, `nil`): 右画面タップ時のアクション名（デフォルト: `:attack`）
     # - `flick:` (`Symbol`, `nil`): 右画面フリック時のアクション名（デフォルト: `:jump`）
     # - `flick_direction:` (`Boolean`): フリック方向を移動ベクトルに注入するか（デフォルト: `true`）
-    # - `show_guide:` (`Boolean`): 操作ガイドテキストを表示するか（デフォルト: `true`）
+    # - `show_guide:` (`Boolean`): 操作ガイドテキストを表示するか（デフォルト: `false`）
+    # - `guide_text:` (`String`, `nil`): 操作ガイドテキスト（省略時は `show_guide: true` 時の既定文）
     # - 戻り値: `VirtualPad`
-    def self.split_gesture(tap: :attack, flick: :jump, flick_direction: true, show_guide: true)
+    def self.split_gesture(tap: :attack, flick: :jump, flick_direction: true, show_guide: false, guide_text: nil)
       pad = new(preset_name: :split_gesture)
-      pad.add_stick(zone: :left_half, radius: 90.0, knob_radius: 40.0, follow: true)
+      pad.add_stick(zone: :left_half, radius: 0.125, knob_radius: 0.055, deadzone: 0.017, follow: true, relative: true)
+      text = show_guide ? (guide_text || "TAP: #{tap} / FLICK: #{flick}") : nil
       pad.add_gesture(
         zone: :right_half,
         tap_action: tap,
         flick_action: flick,
         flick_direction: flick_direction,
         shared_with_stick: false,
-        guide_text: show_guide ? "右画面: タップで#{tap} / フリックで#{flick}" : nil,
-        guide_x: -340.0,
-        guide_y: -50.0,
+        relative: true,
+        guide_text: text,
+        guide_x: -0.265,
+        guide_y: -0.07,
         guide_color: [140, 200, 255, 180]
       )
       pad
@@ -613,20 +677,23 @@ module Zenoo
     # - `tap:` (`Symbol`, `nil`): 素早いタップ時のアクション名（デフォルト: `:attack`）
     # - `flick:` (`Symbol`, `nil`): フリック時のアクション名（デフォルト: `:jump`）
     # - `flick_direction:` (`Boolean`): フリック方向を移動ベクトルに注入するか（デフォルト: `true`）
-    # - `show_guide:` (`Boolean`): 操作ガイドテキストを表示するか（デフォルト: `true`）
+    # - `show_guide:` (`Boolean`): 操作ガイドテキストを表示するか（デフォルト: `false`）
+    # - `guide_text:` (`String`, `nil`): 操作ガイドテキスト（省略時は `show_guide: true` 時の既定文）
     # - 戻り値: `VirtualPad`
-    def self.one_hand(tap: :attack, flick: :jump, flick_direction: true, show_guide: true)
+    def self.one_hand(tap: :attack, flick: :jump, flick_direction: true, show_guide: false, guide_text: nil)
       pad = new(preset_name: :one_hand)
-      pad.add_stick(zone: :full, radius: 90.0, knob_radius: 40.0, follow: true)
+      pad.add_stick(zone: :full, radius: 0.125, knob_radius: 0.055, deadzone: 0.017, follow: true, relative: true)
+      text = show_guide ? (guide_text || "SLIDE: MOVE / TAP: #{tap} / FLICK: #{flick}") : nil
       pad.add_gesture(
         zone: :full,
         tap_action: tap,
         flick_action: flick,
         flick_direction: flick_direction,
         shared_with_stick: true,
-        guide_text: show_guide ? "ワンハンド操作: スライド移動 / タップで#{tap} / フリックで#{flick}" : nil,
-        guide_x: 420.0,
-        guide_y: -40.0,
+        relative: true,
+        guide_text: text,
+        guide_x: 0.33,
+        guide_y: -0.055,
         guide_color: [140, 220, 200, 190]
       )
       pad
@@ -637,9 +704,9 @@ module Zenoo
     # - 戻り値: `VirtualPad`
     def self.twin_stick
       pad = new(preset_name: :twin_stick)
-      pad.add_stick(zone: :left_half, target: :move, radius: 90.0, knob_radius: 40.0, follow: true)
+      pad.add_stick(zone: :left_half, target: :move, radius: 0.125, knob_radius: 0.055, deadzone: 0.017, follow: true, relative: true)
       pad.add_stick(
-        zone: :right_half, target: :aim, radius: 90.0, knob_radius: 40.0, follow: true,
+        zone: :right_half, target: :aim, radius: 0.125, knob_radius: 0.055, deadzone: 0.017, follow: true, relative: true,
         border_color: [255, 170, 90, 160], knob_color: [255, 180, 50, 180]
       )
       pad
@@ -785,7 +852,7 @@ module Zenoo
 
       i = 0
       while i < @sticks.length
-        @sticks[i].draw(@z)
+        @sticks[i].draw(win_w, win_h, @z)
         i += 1
       end
 
@@ -880,7 +947,7 @@ module Zenoo
               bx = btn.screen_x(win_w)
               by = btn.screen_y(win_h)
               dist = Math.hypot(t.x - bx, t.y - by)
-              if dist <= btn.hit_radius && dist < best_dist
+              if dist <= btn.eff_hit_radius(win_w, win_h) && dist < best_dist
                 best_dist = dist
                 best_btn = btn
               end

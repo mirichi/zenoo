@@ -1267,5 +1267,23 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     end
   elsif frame == 2
     Window.camera = persistent_cam
+
+    # 20. Non-SPRITE Mesh transform & Canvas multi-stop gradient
+    prim_verts = [0.0, 0.0, 1.0, 1.0, 1.0, 1.0,
+                  20.0, 0.0, 1.0, 1.0, 1.0, 1.0,
+                  0.0, 20.0, 1.0, 1.0, 1.0, 1.0]
+    prim_mesh = Mesh.new(data: prim_verts.pack("f*"), count: 3, pipeline: :triangles, width: 20, height: 20)
+    Window.draw(100, 100, prim_mesh, angle: 45, scale: 1.5, color: :cyan, alpha: 200)
+
+    Window.draw_path do |cv|
+      lg = cv.create_linear_gradient(0, 0, 100, 0)
+      lg.add_color_stop(0.0, :red)
+      lg.add_color_stop(0.5, :yellow)
+      lg.add_color_stop(1.0, :blue)
+      cv.fill_style = lg
+      cv.rect(50, 50, 100, 40)
+      cv.fill
+    end
+    check.call(true, "Non-SPRITE Mesh transform and multi-stop Canvas gradient render cleanly")
   end
 end

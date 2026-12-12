@@ -102,6 +102,7 @@ Source of Truth: `lib/zenoo/tilemap.rb`
 | `#blend` | 描画ブレンドモード (`:alpha`, `:add` 等) | `lib/zenoo/tilemap.rb:L190` |
 | `#blend=(v)` | 描画ブレンドモードを設定します | `lib/zenoo/tilemap.rb:L191` |
 | `#initialize(tilemap, name, data, z: 0.0, y_sort: false, z_offset: 0.0, solid: false, height: nil, visible: true, alpha: 255, color: :white, blend: :alpha)` | レイヤーを初期化 | `lib/zenoo/tilemap.rb:L207` |
+| `#copy_cell(src_col, src_row, dst_col, dst_row)` | 指定したマスのタイルを反転・回転等の属性込みでコピー | `lib/zenoo/tilemap.rb` |
 | `#data` | 2次元マップ配列を取得 | `lib/zenoo/tilemap.rb:L254` |
 | `#data=(new_data)` | 2次元マップ配列を差し替え | `lib/zenoo/tilemap.rb:L261` |
 | `#[](col, row)` | 指定したマス (col, row) の純粋なタイルID (0..65535) を取得 | `lib/zenoo/tilemap.rb:L321` |

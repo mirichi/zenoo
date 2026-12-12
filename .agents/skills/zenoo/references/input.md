@@ -71,7 +71,7 @@ Source of Truth: `lib/zenoo/input.rb`
 | `.gamepad_button_push?(button, id = 0)` | ゲームパッドのボタンが押された瞬間（トリガー）かどうかを返します。 | `lib/zenoo/input.rb:L758` |
 | `.gamepad_button_release?(button, id = 0)` | ゲームパッドのボタンが離された瞬間（リリース）かどうかを返します。 | `lib/zenoo/input.rb:L767` |
 | `.gamepad_button_repeat?(button, id = 0, delay: DEFAULT_REPEAT_DELAY, interval: DEFAULT_REPEAT_INTERVAL)` | ゲームパッドのボタンが押された瞬間、または長押しによるリピートかどうかを返します。 | `lib/zenoo/input.rb:L778` |
-| `.vibrate_gamepad(id = 0, strong = 1.0, weak = 1.0, duration = 12)` | ゲームパッドの振動 (デュアルランブル) | `lib/zenoo/input.rb:L802` |
+| `.vibrate_gamepad(strong = 1.0, weak = 1.0, duration = 12, id = 0)` | ゲームパッドの振動 (デュアルランブル) | `lib/zenoo/input.rb` |
 | `.vibrate(duration = 12)` | スマホ/デバイス本体の振動 (Web/Android等) | `lib/zenoo/input.rb:L809` |
 | `.left_stick(id = 0, deadzone = 0.2)` | 左スティックの正規化ベクトル [x, y] (-1.0 .. 1.0) | `lib/zenoo/input.rb:L836` |
 | `.right_stick(id = 0, deadzone = 0.2)` | 右スティックの正規化ベクトル [x, y] (-1.0 .. 1.0) | `lib/zenoo/input.rb:L847` |

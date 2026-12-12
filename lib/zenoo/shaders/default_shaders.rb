@@ -45,20 +45,33 @@ module Zenoo
       }
     GLSL
 
-    # 単色・頂点カラー描画（三角形・ライン・単色パス）用頂点シェーダー（Uniform不要・最軽量）
+    # 単色・頂点カラー描画（三角形・ライン・単色パス）用頂点シェーダー
     FLAT_PRIMITIVE_VERTEX = <<~'GLSL'
       #version 330 core
       layout (location = 0) in vec2 in_pos;
       layout (location = 1) in vec4 in_color;
       uniform vec2 u_resolution;
       uniform float u_flip_y;
+      uniform float u_has_transform;
+      uniform vec4 u_transform_mat;
+      uniform vec2 u_transform_trans;
+      uniform vec4 u_tint_color;
       out vec4 v_color;
       void main() {
-          vec2 ndc = (in_pos / u_resolution) * 2.0 - 1.0;
+          vec2 p = in_pos;
+          vec4 col = in_color;
+          if (u_has_transform > 0.5) {
+              p = vec2(
+                  u_transform_mat.x * p.x + u_transform_mat.y * p.y + u_transform_trans.x,
+                  u_transform_mat.z * p.x + u_transform_mat.w * p.y + u_transform_trans.y
+              );
+              col *= u_tint_color;
+          }
+          vec2 ndc = (p / u_resolution) * 2.0 - 1.0;
           float flip = (u_flip_y == 0.0) ? -1.0 : u_flip_y;
           ndc.y = ndc.y * flip;
           gl_Position = vec4(ndc, 0.0, 1.0);
-          v_color = in_color;
+          v_color = col;
       }
     GLSL
 
@@ -91,24 +104,60 @@ module Zenoo
       }
     GLSL
 
-    # ピクセルグラデーション描画用フラグメントシェーダー
+    # ピクセルグラデーション描画用フラグメントシェーダー（最大 8 ストップ・任意オフセット対応）
     GRADIENT_PRIMITIVE_FRAGMENT = <<~'GLSL'
       #version 330 core
       in vec4 v_color;
       in vec2 v_pos;
       uniform int u_grad_type; // 1: 線形グラデーション, 2: 放射グラデーション
+      uniform int u_grad_stop_count;
       uniform vec4 u_grad_p0;
       uniform vec4 u_grad_p1;
-      uniform vec4 u_grad_color0;
-      uniform vec4 u_grad_color1;
+      uniform vec4 u_grad_colors[8];
+      uniform vec4 u_grad_offsets[2];
       out vec4 fragColor;
+
+      float grad_offset(int idx) {
+          if (idx == 0) return u_grad_offsets[0].x;
+          if (idx == 1) return u_grad_offsets[0].y;
+          if (idx == 2) return u_grad_offsets[0].z;
+          if (idx == 3) return u_grad_offsets[0].w;
+          if (idx == 4) return u_grad_offsets[1].x;
+          if (idx == 5) return u_grad_offsets[1].y;
+          if (idx == 6) return u_grad_offsets[1].z;
+          return u_grad_offsets[1].w;
+      }
+
+      vec4 sample_gradient(float t) {
+          int count = u_grad_stop_count;
+          if (count <= 0) return v_color;
+          if (count == 1 || t <= grad_offset(0)) return u_grad_colors[0];
+          for (int i = 0; i < 7; i++) {
+              if (i + 1 >= count) break;
+              float o0 = grad_offset(i);
+              float o1 = grad_offset(i + 1);
+              if (t <= o1) {
+                  float span = o1 - o0;
+                  float f = (span > 0.0001) ? clamp((t - o0) / span, 0.0, 1.0) : 0.0;
+                  return mix(u_grad_colors[i], u_grad_colors[i + 1], f);
+              }
+          }
+          if (count == 2) return u_grad_colors[1];
+          if (count == 3) return u_grad_colors[2];
+          if (count == 4) return u_grad_colors[3];
+          if (count == 5) return u_grad_colors[4];
+          if (count == 6) return u_grad_colors[5];
+          if (count == 7) return u_grad_colors[6];
+          return u_grad_colors[7];
+      }
+
       void main() {
           if (u_grad_type == 1) {
               vec2 dir = u_grad_p1.xy - u_grad_p0.xy;
               float len_sq = dot(dir, dir);
               vec2 dpos = v_pos - u_grad_p0.xy;
               float t = (len_sq > 0.0001) ? clamp(dot(dpos, dir) / len_sq, 0.0, 1.0) : 0.0;
-              fragColor = mix(u_grad_color0, u_grad_color1, t);
+              fragColor = sample_gradient(t);
           } else if (u_grad_type == 2) {
               vec2 center = u_grad_p0.xy;
               float r0 = u_grad_p0.z;
@@ -116,7 +165,7 @@ module Zenoo
               float d = length(v_pos - center);
               float dr = r1 - r0;
               float t = (abs(dr) > 0.0001) ? clamp((d - r0) / dr, 0.0, 1.0) : 0.0;
-              fragColor = mix(u_grad_color0, u_grad_color1, t);
+              fragColor = sample_gradient(t);
           } else {
               fragColor = v_color;
           }
@@ -131,14 +180,27 @@ module Zenoo
       layout (location = 2) in vec4 in_color;
       uniform vec2 u_resolution;
       uniform float u_flip_y;
+      uniform float u_has_transform;
+      uniform vec4 u_transform_mat;
+      uniform vec2 u_transform_trans;
+      uniform vec4 u_tint_color;
       out vec4 v_color;
       out vec2 v_uv;
       void main() {
-          vec2 ndc = (in_pos / u_resolution) * 2.0 - 1.0;
+          vec2 p = in_pos;
+          vec4 col = in_color;
+          if (u_has_transform > 0.5) {
+              p = vec2(
+                  u_transform_mat.x * p.x + u_transform_mat.y * p.y + u_transform_trans.x,
+                  u_transform_mat.z * p.x + u_transform_mat.w * p.y + u_transform_trans.y
+              );
+              col *= u_tint_color;
+          }
+          vec2 ndc = (p / u_resolution) * 2.0 - 1.0;
           float flip = (u_flip_y == 0.0) ? -1.0 : u_flip_y;
           ndc.y = ndc.y * flip;
           gl_Position = vec4(ndc, 0.0, 1.0);
-          v_color = in_color;
+          v_color = col;
           v_uv = in_uv;
       }
     GLSL

@@ -343,6 +343,16 @@ module Zenoo
         mark_dirty_row_for_raw(row, val)
       end
 
+      # 指定したマス (src_col, src_row) のタイルを反転・回転等の属性込みで (dst_col, dst_row) へコピー
+      #
+      # - `src_col` (`Integer`): コピー元の列インデックス
+      # - `src_row` (`Integer`): コピー元の行インデックス
+      # - `dst_col` (`Integer`): コピー先の列インデックス
+      # - `dst_row` (`Integer`): コピー先の行インデックス
+      def copy_cell(src_col, src_row, dst_col, dst_row)
+        self[dst_col, dst_row] = raw_at(src_col, src_row)
+      end
+
       # レイヤーの描画処理
       # 画面内に映っている行 (min_row..max_row) の Mesh のみを描画します (視錐台カリング)。
       #
@@ -383,11 +393,15 @@ module Zenoo
         win_h = cur_target ? cur_target.height.to_f : Window.height.to_f
         cam = draw_camera ? Window.active_camera : nil
         if cam
-          _left, top, _right, bottom = cam.visible_rect(win_w, win_h)
+          left, top, right, bottom = cam.visible_rect(win_w, win_h)
         else
+          left = 0.0
           top = 0.0
+          right = win_w
           bottom = win_h
         end
+
+        return if (draw_x + @cols * tw) < left || draw_x > right
 
         # 背の高い柱や大判タイルの先端が画面下端から上に伸びるため、
         # 画面外下端のマージンを「最大の root_offset / 大判高さ」分だけ広げてカリング
@@ -445,7 +459,7 @@ module Zenoo
           # 別テクスチャ画像が混ざっていた場合のフォールバック個別描画
           extras = @row_extras[r]
           if extras
-            draw_row_extras(extras, draw_x, eff_draw_y + r * th, sx, sy, tw, th, eff_color, eff_alpha, draw_camera, row_z)
+            draw_row_extras(extras, draw_x, eff_draw_y + r * th, sx, sy, tw, th, eff_color, eff_alpha, draw_camera, row_z, left, right)
           end
 
           r += 1
@@ -802,41 +816,44 @@ module Zenoo
       # ------------------------------------------------------------------------
       # 代表テクスチャと異なる Image が配置された場合のみ、
       # その行と同じ Z値 (row_z) を指定して個別に Window.draw で描画します。
-      def draw_row_extras(extras, draw_x, draw_y, sx, sy, tw, th, eff_color, eff_alpha, draw_camera, row_z)
+      def draw_row_extras(extras, draw_x, draw_y, sx, sy, tw, th, eff_color, eff_alpha, draw_camera, row_z, left, right)
         tiles = @tilemap.tiles
         i = 0
         len = extras.size
         while i < len
           c = extras[i]
-          rel_r = extras[i + 1]
-          raw = extras[i + 2]
-          tid = raw & ID_MASK
-          anim = @tilemap.tile_animation(tid)
-          eff_tid = anim ? anim.current_tile_id : tid
-          img = tiles[eff_tid]
-          if img
-            iw = img.width * sx
-            ih = img.height * sy
-            tx = draw_x + c * tw + (tw - iw) * 0.5
-            ty = draw_y + (rel_r + 1) * th - ih
-            fx = (raw & FLIP_H) != 0 ? -sx : sx
-            fy = (raw & FLIP_V) != 0 ? -sy : sy
-            rot_ang = ((raw >> ROT_SHIFT) & ROT_MASK) * 90.0
-            Window.draw(
-              tx + iw * 0.5,
-              ty + ih * 0.5,
-              img,
-              anchor: :center,
-              pivot: :center,
-              scale_x: fx,
-              scale_y: fy,
-              angle: rot_ang,
-              color: eff_color,
-              alpha: eff_alpha,
-              blend: @blend,
-              camera: draw_camera,
-              z: row_z
-            )
+          cell_x = draw_x + c * tw
+          if cell_x + tw >= left && cell_x <= right
+            rel_r = extras[i + 1]
+            raw = extras[i + 2]
+            tid = raw & ID_MASK
+            anim = @tilemap.tile_animation(tid)
+            eff_tid = anim ? anim.current_tile_id : tid
+            img = tiles[eff_tid]
+            if img
+              iw = img.width * sx
+              ih = img.height * sy
+              tx = cell_x + (tw - iw) * 0.5
+              ty = draw_y + (rel_r + 1) * th - ih
+              fx = (raw & FLIP_H) != 0 ? -sx : sx
+              fy = (raw & FLIP_V) != 0 ? -sy : sy
+              rot_ang = ((raw >> ROT_SHIFT) & ROT_MASK) * 90.0
+              Window.draw(
+                tx + iw * 0.5,
+                ty + ih * 0.5,
+                img,
+                anchor: :center,
+                pivot: :center,
+                scale_x: fx,
+                scale_y: fy,
+                angle: rot_ang,
+                color: eff_color,
+                alpha: eff_alpha,
+                blend: @blend,
+                camera: draw_camera,
+                z: row_z
+              )
+            end
           end
           i += 3
         end
@@ -1517,11 +1534,13 @@ module Zenoo
     # - 戻り値: `Collision::Hit`, `nil`（衝突を解消した場合は統合 `Hit`、非衝突時は `nil`）
     def resolve_collision(sprite, target_root: true, altitude: nil, step_tolerance: 2.0)
       return nil if sprite.nil? || sprite.vanished?
+      if sprite.is_a?(Sprite)
+        return resolve_collision_sprite(sprite, target_root, altitude, step_tolerance)
+      end
+
       col_shape = sprite.collider
       return nil unless col_shape
-
-      is_sprite = sprite.is_a?(Sprite)
-      return nil if !is_sprite && (!col_shape.is_a?(Collision::Shape) || col_shape.parent)
+      return nil if !col_shape.is_a?(Collision::Shape) || col_shape.parent
 
       buf = __collect_solid_candidates(col_shape, altitude, step_tolerance)
       return nil if buf.empty?
@@ -1544,17 +1563,7 @@ module Zenoo
           wall.x = buf[i]
           wall.y = buf[i + 1]
           wall.update_cache
-          if is_sprite
-            hit = sprite.push_out_of(wall, target_root: target_root)
-            if hit
-              total_px += hit.push_x
-              total_py += hit.push_y
-              last_cx = hit.contact_x
-              last_cy = hit.contact_y
-              last_hit = hit
-              hit_in_pass = true
-            end
-          elsif (hit = Collision.penetration(col_shape, wall))
+          if (hit = Collision.penetration(col_shape, wall))
             col_shape.x += hit.push_x
             col_shape.y += hit.push_y
             col_shape.update_cache
@@ -1569,6 +1578,70 @@ module Zenoo
         end
         break unless hit_in_pass
         pass += 1
+      end
+
+      last_hit ? __build_combined_hit(total_px, total_py, last_cx, last_cy, last_hit) : nil
+    end
+
+    # @api private
+    def resolve_collision_sprite(sprite, target_root, altitude, step_tolerance)
+      tw = @tile_width * @scale_x
+      th = @tile_height * @scale_y
+      return nil if tw <= 0.0 || th <= 0.0
+
+      wall = __prepare_wall_rect(tw, th)
+      total_px = 0.0
+      total_py = 0.0
+      last_cx = 0.0
+      last_cy = 0.0
+      last_hit = nil
+
+      if (col_shape = sprite.collider)
+        buf = __collect_solid_candidates(col_shape, altitude, step_tolerance)
+        unless buf.empty?
+          pass = 0
+          while pass < 2
+            hit_in_pass = false
+            i = 0
+            len = buf.size
+            while i < len
+              wall.x = buf[i]
+              wall.y = buf[i + 1]
+              wall.update_cache
+              hit = sprite.push_out_of(wall, target_root: target_root)
+              if hit
+                total_px += hit.push_x
+                total_py += hit.push_y
+                last_cx = hit.contact_x
+                last_cy = hit.contact_y
+                last_hit = hit
+                hit_in_pass = true
+              end
+              i += 5
+            end
+            break unless hit_in_pass
+            pass += 1
+          end
+        end
+      end
+
+      if (ch = sprite.children)
+        ci = 0
+        clen = ch.length
+        while ci < clen
+          c = ch[ci]
+          unless c.vanished?
+            chit = resolve_collision_sprite(c, target_root, altitude, step_tolerance)
+            if chit
+              total_px += chit.push_x
+              total_py += chit.push_y
+              last_cx = chit.contact_x
+              last_cy = chit.contact_y
+              last_hit = chit
+            end
+          end
+          ci += 1
+        end
       end
 
       last_hit ? __build_combined_hit(total_px, total_py, last_cx, last_cy, last_hit) : nil

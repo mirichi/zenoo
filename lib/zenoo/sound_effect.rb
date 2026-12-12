@@ -11,13 +11,13 @@ module Zenoo
       #
       # - `frequency` (`Numeric`): 周波数（Hz、例: `440`）
       # - `duration` (`Numeric`): 長さ（秒、デフォルト: `0.5`）
-      # - `type:` (`Symbol`): 波形種別（`:sine`, `:square`, `:triangle`, `:sawtooth`）
+      # - `wave:` (`Symbol`): 波形種別（`:sine`, `:square`, `:triangle`, `:sawtooth`）
       # - `volume:` (`Numeric`): 音量（`0.0〜1.0`）
       # - `attack:` (`Numeric`): アタック時間（秒、クリックノイズ防止）
       # - `release:` (`Numeric`): リリース時間（秒、クリックノイズ防止）
       # - `sample_rate:` (`Integer`): サンプリングレート（Hz）
       # - 戻り値: `Zenoo::Sound`
-      def tone(frequency, duration = 0.5, type: :sine, volume: 1.0, attack: 0.005, release: 0.01, sample_rate: 44100)
+      def tone(frequency, duration = 0.5, wave: :sine, volume: 1.0, attack: 0.005, release: 0.01, sample_rate: 44100)
         total_frames = (duration * sample_rate).to_i
         return Sound.from_pcm([0.0], channels: 1, sample_rate: sample_rate) if total_frames <= 0
 
@@ -34,7 +34,7 @@ module Zenoo
           phase = (freq * t) % 1.0
 
           # 波形計算
-          sample = calculate_waveform(phase, type)
+          sample = calculate_waveform(phase, wave)
 
           # エンベロープ (クリックノイズ低減)
           att_env = (i < attack_frames && attack_frames > 0) ? (i.to_f / attack_frames) : 1.0
@@ -53,13 +53,13 @@ module Zenoo
       # - `freq_start` (`Numeric`): 開始周波数（Hz）
       # - `freq_end` (`Numeric`): 終了周波数（Hz）
       # - `duration` (`Numeric`): 長さ（秒）
-      # - `type:` (`Symbol`): 波形種別（`:sine`, `:square`, `:triangle`, `:sawtooth`）
+      # - `wave:` (`Symbol`): 波形種別（`:sine`, `:square`, `:triangle`, `:sawtooth`）
       # - `volume:` (`Numeric`): 音量（`0.0〜1.0`）
       # - `attack:` (`Numeric`): アタック時間（秒）
       # - `release:` (`Numeric`): リリース時間（秒）
       # - `sample_rate:` (`Integer`): サンプリングレート（Hz）
       # - 戻り値: `Zenoo::Sound`
-      def sweep(freq_start, freq_end, duration = 0.5, type: :sine, volume: 1.0, attack: 0.005, release: 0.01, sample_rate: 44100)
+      def sweep(freq_start, freq_end, duration = 0.5, wave: :sine, volume: 1.0, attack: 0.005, release: 0.01, sample_rate: 44100)
         total_frames = (duration * sample_rate).to_i
         return Sound.from_pcm([0.0], channels: 1, sample_rate: sample_rate) if total_frames <= 0
 
@@ -78,7 +78,7 @@ module Zenoo
           # 瞬時周波数の積分による位相計算: φ(t) = f0 * t + 0.5 * ((f1 - f0) / dur) * t^2
           phase = (f0 * t + 0.5 * ((f1 - f0) / dur) * (t * t)) % 1.0
 
-          sample = calculate_waveform(phase, type)
+          sample = calculate_waveform(phase, wave)
 
           att_env = (i < attack_frames && attack_frames > 0) ? (i.to_f / attack_frames) : 1.0
           rel_env = (i >= total_frames - release_frames && release_frames > 0) ? ((total_frames - i).to_f / release_frames) : 1.0

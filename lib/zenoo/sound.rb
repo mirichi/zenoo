@@ -110,6 +110,11 @@ module Zenoo
         @active_sounds << sound unless @active_sounds.include?(sound)
       end
 
+      def __unregister_sound(sound)
+        @active_sounds.delete(sound)
+        @paused_sounds.delete(sound)
+      end
+
       def __cached_oneshot(path, bus, stream, max_polyphony, min_interval, dedup_frame, polyphony_behavior)
         key = "#{path}:#{bus}:#{stream}"
         sound = @oneshot_cache[key]
@@ -337,6 +342,34 @@ module Zenoo
       @voice_volumes = [1.0]
       @paused = false
       @paused_voices = []
+      @disposed = false
+    end
+
+    # サウンドリソースが破棄済みかどうかを返します。
+    #
+    # - 戻り値: `Boolean`
+    def disposed?
+      @disposed
+    end
+
+    # ネイティブ音声リソースと全ボイスを即時解放します。
+    # 解放後の再生・操作メソッドは無害な no-op になります。
+    #
+    # - 戻り値: `nil`
+    def dispose
+      return nil if @disposed
+      stop
+      Audio.__unregister_sound(self)
+      i = 0
+      while i < @voices.length
+        v = @voices[i]
+        v.dispose if v
+        i += 1
+      end
+      @voices.clear
+      @paused_voices.clear
+      @disposed = true
+      nil
     end
 
     def __set_pcm_data(samples, channels, sample_rate)
@@ -349,6 +382,7 @@ module Zenoo
     #
     # - 戻り値: `self`
     def play
+      return self if @disposed
       __start_voice(check_cooldown: true, reset_fade: true)
     end
 
@@ -361,7 +395,7 @@ module Zenoo
     #
     # - 戻り値: `self`
     def resume
-      return self unless @paused
+      return self if @disposed || !@paused
 
       @paused = false
       i = 0
@@ -380,6 +414,7 @@ module Zenoo
     #
     # - 戻り値: `self`
     def stop
+      return self if @disposed
       @fade_speed = 0.0
       @paused = false
       @paused_voices.clear
@@ -395,6 +430,7 @@ module Zenoo
     #
     # - 戻り値: `self`
     def pause
+      return self if @disposed
       @fade_speed = 0.0
       @paused_voices.clear
       i = 0
@@ -423,6 +459,7 @@ module Zenoo
     # - `target_volume:` (`Float`, `nil`): 目標ベース音量（省略時は現在の `volume`）
     # - 戻り値: `self`
     def fade_in(duration = 1.0, target_volume: nil)
+      return self if @disposed
       @base_volume = target_volume.to_f if target_volume
       @fade_target = 1.0
       sec = [duration.to_f, 0.001].max
@@ -452,6 +489,7 @@ module Zenoo
     # - `stop_on_complete:` (`Boolean`): 完了時に完全停止するか（`false` の場合は一時停止）
     # - 戻り値: `self`
     def fade_out(duration = 1.0, stop_on_complete: true)
+      return self if @disposed
       return self unless playing? || @paused
 
       if @fade_volume <= 0.0

@@ -88,6 +88,7 @@ module ZenooBugTest
     ok &= test_tilemap_and_collider_debug_bugs
     ok &= test_scene_transition_bugs
     ok &= test_tilemap_physics_integration
+    ok &= test_audit_fixes
     ok
   end
 
@@ -1193,7 +1194,7 @@ module ZenooBugTest
 
     # Input.vibrate / vibrate_gamepad accept frames and convert to seconds for Native
     Input.vibrate(12)
-    Input.vibrate_gamepad(0, 0.5, 0.5, 12)
+    Input.vibrate_gamepad(0.5, 0.5, 12, 0)
     r.assert(true, "Input.vibrate and vibrate_gamepad accept frame durations cleanly")
 
     # 22. Sprite#anchor=(nil) falls back to :center
@@ -2231,6 +2232,114 @@ module ZenooBugTest
 
     r.assert_equal(nil, Physics.resolve_tilemap(air_sp, tm), "Physics.resolve_tilemap returns nil for non-PhysicsSprite")
     r.assert_equal(nil, ball.resolve_tilemap(tm), "resolve_tilemap returns nil when separated after bounce")
+
+    r.summary
+  end
+
+  def self.test_audit_fixes
+    r = Runner.new("Audit Fixes")
+
+    # 1. Collision.check supports child sprites and Tilemap
+    h_parent = Sprite.new(100, 100)
+    h_child = Sprite.new(20, 0, nil, parent: h_parent)
+    h_child.set_collider(:circle, radius: 10)
+    target = Sprite.new(125, 100)
+    target.set_collider(:circle, radius: 10)
+    r.assert_equal(true, Collision.check(h_parent, target), "Collision.check detects child sprite collider")
+
+    tm_c = Tilemap.new([], tile_width: 32, tile_height: 32)
+    tm_c.set_tile(1, solid: true)
+    tm_c.add_layer(:walls, [[1, -1]])
+    sp_tm_p = Sprite.new(0, 0)
+    sp_tm_c = Sprite.new(16, 16, nil, parent: sp_tm_p)
+    sp_tm_c.set_collider(:circle, radius: 8)
+    r.assert_equal(true, Collision.check(sp_tm_p, tm_c), "Collision.check supports Sprite with child vs Tilemap")
+
+    # Tilemap#resolve_collision supports hierarchical Sprite without root collider
+    sp_tm_p.x = 16.0
+    sp_tm_p.y = 16.0
+    hit_tm_child = tm_c.resolve_collision(sp_tm_p)
+    r.assert(hit_tm_child.is_a?(Collision::Hit), "Tilemap#resolve_collision pushes hierarchical Sprite without root collider")
+    r.assert_equal(false, tm_c.collide?(sp_tm_p), "Hierarchical Sprite separated from Tilemap after resolve_collision")
+
+    # Tilemap::Layer#copy_cell preserves flip/rotation flags
+    tm_copy = Tilemap.new([], tile_width: 16, tile_height: 16)
+    ly = tm_copy.add_layer(:base, [[Tilemap.tile(3, flip_h: true, rotate: 90), nil]])
+    ly.copy_cell(0, 0, 1, 0)
+    r.assert_equal(ly.raw_at(0, 0), ly.raw_at(1, 0), "Layer#copy_cell preserves flip/rotation bit flags")
+    r.assert_equal(3, ly[1, 0], "Layer#[1, 0] still returns plain tile ID 3")
+
+    # 2. Physics.constrain_* respects anchor, scale, and parent
+    tl_body = PhysicsSprite.new(100.0, 100.0, nil, width: 20, height: 20, anchor: :top_left, mass: 1.0)
+    tl_body.set_collider(:rect, width: 20, height: 20)
+    r.assert_in_delta(110.0, Physics.body_com_x(tl_body), 0.001, "Physics uses collider center_x for :top_left anchor")
+    Physics.constrain_point(tl_body, 150.0, 110.0, stiffness: 1.0)
+    r.assert_in_delta(150.0, tl_body.collider.center_x, 0.01, "Physics.constrain_point pulls collider center to target")
+
+    p_root = Sprite.new(200.0, 200.0)
+    p_root.scale = 2.0
+    c_body = PhysicsSprite.new(10.0, 0.0, nil, parent: p_root, width: 10, height: 10, mass: 1.0)
+    c_body.set_collider(:circle, radius: 5)
+    Physics.constrain_pin(c_body, [240.0, 200.0])
+    r.assert_in_delta(240.0, c_body.collider.center_x, 0.01, "Physics.constrain_pin updates child local pos accounting for parent scale")
+
+    # 3. VirtualPad relative presets, show_guide default false, and right stick action map integration
+    vpad_sg = VirtualPad.split_gesture
+    r.assert_equal(nil, vpad_sg.gestures[0].guide_text, "VirtualPad.split_gesture defaults to show_guide: false")
+    vpad_oh = VirtualPad.one_hand(show_guide: true)
+    r.assert(vpad_oh.gestures[0].guide_text.is_a?(String) && !vpad_oh.gestures[0].guide_text.empty?, "VirtualPad.one_hand(show_guide: true) sets guide_text")
+    vpad_gp = VirtualPad.gamepad
+    r.assert_equal(true, vpad_gp.buttons[0].relative, "VirtualPad.gamepad uses relative: true")
+    r.assert(vpad_gp.buttons[0].screen_x(800) < 800 && vpad_gp.buttons[0].screen_x(800) > 400, "Relative button scales with screen width")
+
+    Input.define_action(:aim_right_act, axes: [[:right_x, :positive, 0.5]])
+    Input.inject_right_vector(0.8, 0.0)
+    r.assert(Input.action_strength(:aim_right_act) > 0.5, "Input.action_strength integrates VirtualPad right stick")
+    r.assert_equal(true, Input.action_pressed?(:aim_right_act), "Input.action_pressed? integrates VirtualPad right stick")
+    Input.inject_right_vector(0.0, 0.0)
+    Input.vibrate_gamepad(0.5, 0.5, 6, 0)
+
+    # 4. Sound#dispose & SoundEffect wave: keyword
+    se_w = SoundEffect.tone(440, 0.02, wave: :square)
+    se_s = SoundEffect.sweep(220, 440, 0.02, wave: :triangle)
+    r.assert_equal(false, se_w.disposed?, "Sound starts non-disposed")
+    se_w.dispose
+    r.assert_equal(true, se_w.disposed?, "Sound#dispose marks sound disposed")
+    se_w.play
+    se_w.stop
+    se_s.dispose
+
+    # 5. Tween#value(dur, from:, to:), yoyo(0)/yoyo(1), parallel
+    vals = []
+    tw_v = Tween.new(Sprite.new(0, 0))
+    tw_v.value(4, from: 0.0, to: 10.0) { |v| vals << v }
+    4.times { tw_v.update }
+    r.assert_equal(true, tw_v.completed?, "Tween#value(dur, from:, to:) completes in 4 frames")
+    r.assert_in_delta(10.0, vals.last, 0.001, "Tween#value reaches target value")
+
+    sp_y0 = Sprite.new(0, 0)
+    sp_y0.tween.to(4, x: 40).yoyo(0)
+    4.times { sp_y0.update }
+    r.assert_in_delta(40.0, sp_y0.x, 0.001, "Tween#yoyo(0) finishes after forward pass without reversing")
+    r.assert_equal(0, sp_y0.tweens.length, "Tween#yoyo(0) completes and cleans up")
+
+    sp_y1 = Sprite.new(0, 0)
+    sp_y1.tween.to(4, x: 40).yoyo(1)
+    4.times { sp_y1.update }
+    r.assert_in_delta(40.0, sp_y1.x, 0.001, "Tween#yoyo(1) reaches peak at 4 frames")
+    4.times { sp_y1.update }
+    r.assert_in_delta(0.0, sp_y1.x, 0.001, "Tween#yoyo(1) returns to start after 1 round-trip")
+    r.assert_equal(0, sp_y1.tweens.length, "Tween#yoyo(1) completes after 1 round-trip")
+
+    sp_par = Sprite.new(0, 0)
+    sp_par.tween.parallel do |p|
+      p.to(4, x: 100)
+      p.to(4, y: 50)
+    end
+    4.times { sp_par.update }
+    r.assert_in_delta(100.0, sp_par.x, 0.001, "Tween#parallel updates x concurrently")
+    r.assert_in_delta(50.0, sp_par.y, 0.001, "Tween#parallel updates y concurrently")
+    r.assert_equal(0, sp_par.tweens.length, "Tween#parallel completes when all sub-tweens finish")
 
     r.summary
   end

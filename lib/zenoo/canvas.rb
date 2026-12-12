@@ -728,38 +728,19 @@ module Zenoo
       shader = nil
       uniforms = nil
 
-      if style.is_a?(LinearGradient)
+      if style.is_a?(LinearGradient) || style.is_a?(RadialGradient)
         shader = Window.gradient_primitive_shader
         ga = normalized_global_alpha
-        p0 = [style.x0.to_f, style.y0.to_f, 0.0, 0.0]
-        p1 = [style.x1.to_f, style.y1.to_f, 0.0, 0.0]
-        c0 = style.stops.first ? resolve_color(style.stops.first[1]) : [1.0, 1.0, 1.0, 1.0]
-        c1 = style.stops.last ? resolve_color(style.stops.last[1]) : [0.0, 0.0, 0.0, 1.0]
-        uniforms = {
-          u_grad_type: 1,
-          u_grad_p0: p0,
-          u_grad_p1: p1,
-          u_grad_color0: [c0[0].to_f, c0[1].to_f, c0[2].to_f, (c0[3] * ga).to_f],
-          u_grad_color1: [c1[0].to_f, c1[1].to_f, c1[2].to_f, (c1[3] * ga).to_f]
-        }
-        while i < coords.size
-          verts.push(coords[i].to_f, coords[i + 1].to_f, 1.0, 1.0, 1.0, 1.0)
-          i += 2
+        if style.is_a?(LinearGradient)
+          grad_type = 1
+          p0 = [style.x0.to_f, style.y0.to_f, 0.0, 0.0]
+          p1 = [style.x1.to_f, style.y1.to_f, 0.0, 0.0]
+        else
+          grad_type = 2
+          p0 = [style.x0.to_f, style.y0.to_f, style.r0.to_f, 0.0]
+          p1 = [style.x1.to_f, style.y1.to_f, style.r1.to_f, 0.0]
         end
-      elsif style.is_a?(RadialGradient)
-        shader = Window.gradient_primitive_shader
-        ga = normalized_global_alpha
-        p0 = [style.x0.to_f, style.y0.to_f, style.r0.to_f, 0.0]
-        p1 = [style.x1.to_f, style.y1.to_f, style.r1.to_f, 0.0]
-        c0 = style.stops.first ? resolve_color(style.stops.first[1]) : [1.0, 1.0, 1.0, 1.0]
-        c1 = style.stops.last ? resolve_color(style.stops.last[1]) : [0.0, 0.0, 0.0, 1.0]
-        uniforms = {
-          u_grad_type: 2,
-          u_grad_p0: p0,
-          u_grad_p1: p1,
-          u_grad_color0: [c0[0].to_f, c0[1].to_f, c0[2].to_f, (c0[3] * ga).to_f],
-          u_grad_color1: [c1[0].to_f, c1[1].to_f, c1[2].to_f, (c1[3] * ga).to_f]
-        }
+        uniforms = build_gradient_uniforms(grad_type, p0, p1, style.stops, ga)
         while i < coords.size
           verts.push(coords[i].to_f, coords[i + 1].to_f, 1.0, 1.0, 1.0, 1.0)
           i += 2
@@ -787,6 +768,41 @@ module Zenoo
         blend: eff_blend,
         z: eff_z
       )
+    end
+
+    def build_gradient_uniforms(grad_type, p0, p1, stops, ga)
+      colors = Array.new(32, 0.0)
+      offsets = Array.new(8, 1.0)
+      count = stops ? stops.length : 0
+      if count <= 0
+        colors[0] = 1.0; colors[1] = 1.0; colors[2] = 1.0; colors[3] = ga
+        colors[4] = 0.0; colors[5] = 0.0; colors[6] = 0.0; colors[7] = ga
+        offsets[0] = 0.0; offsets[1] = 1.0
+        stop_count = 2
+      else
+        stop_count = count > 8 ? 8 : count
+        si = 0
+        while si < stop_count
+          st = stops[si]
+          col = resolve_color(st[1])
+          base = si * 4
+          colors[base]     = col[0].to_f
+          colors[base + 1] = col[1].to_f
+          colors[base + 2] = col[2].to_f
+          colors[base + 3] = (col[3] * ga).to_f
+          offsets[si] = st[0].to_f
+          si += 1
+        end
+      end
+
+      {
+        u_grad_type: grad_type,
+        u_grad_stop_count: stop_count,
+        u_grad_p0: p0,
+        u_grad_p1: p1,
+        u_grad_colors: colors,
+        u_grad_offsets: offsets
+      }
     end
 
     def capture_triangles_to_mesh(coords, style)
