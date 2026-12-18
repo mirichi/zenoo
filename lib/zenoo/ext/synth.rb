@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative 'sound'
+require_relative '../sound'
 require_relative 'sound_effect'
 require_relative 'synth/fm_patch'
 require_relative 'synth/psg_patch'
@@ -16,7 +16,7 @@ module Zenoo
   # - `ch 8..13` (6ch): ハードウェア制限なし拡張 PSG 音源 (`PSGPatch`)
   # - `ch 14..17`(4ch): SoundEffect / WAV・OGG 同期 PCM サンプラー (`PCMPatch`)
   #
-  # `require 'zenoo/synth'` でロードし、`Zenoo::Synth` またはトップレベル `Synth` として利用する。
+  # `require 'zenoo/ext/synth'` でロードし、`Zenoo::Synth` またはトップレベル `Synth` として利用する。
   module Synth
     FM_CHANNELS    = 8
     PSG_CHANNELS   = 6

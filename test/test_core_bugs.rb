@@ -4,18 +4,22 @@ $LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
 require "zenoo"
 
 CORE_EXT_ISOLATION = {
-  ext_hidden: %i[UI Bone SkinnedMesh ParticleEmitter ParticleSystem VirtualPad Scene GameScene Profiler Physics PhysicsSprite].reject { |c| Object.const_defined?(c) },
-  core_present: %i[Tilemap].select { |c| Object.const_defined?(c) }
+  ext_hidden: %i[Canvas SoundEffect Easing Tween Tweenable Tilemap UI Bone SkinnedMesh ParticleEmitter ParticleSystem VirtualPad Scene GameScene Profiler Physics PhysicsSprite].reject { |c| Object.const_defined?(c) },
+  core_present: %i[Window Sprite Collision].select { |c| Object.const_defined?(c) }
 }.freeze
 
-require "zenoo/ui"
-require "zenoo/bone"
-require "zenoo/skinned_mesh"
-require "zenoo/particle"
-require "zenoo/virtual_pad"
-require "zenoo/scene"
-require "zenoo/profiler"
-require "zenoo/physics"
+require "zenoo/ext/canvas"
+require "zenoo/ext/sound_effect"
+require "zenoo/ext/tween"
+require "zenoo/ext/tilemap"
+require "zenoo/ext/ui"
+require "zenoo/ext/bone"
+require "zenoo/ext/skinned_mesh"
+require "zenoo/ext/particle"
+require "zenoo/ext/virtual_pad"
+require "zenoo/ext/scene"
+require "zenoo/ext/profiler"
+require "zenoo/ext/physics"
 
 module ZenooBugTest
   include Zenoo
@@ -348,14 +352,14 @@ module ZenooBugTest
     tm_poly.add_layer(:walls, [[1, nil], [nil, nil]], solid: true)
     r.assert_equal(false, tm_poly.vanished?, "Tilemap#vanished? returns false")
     tm_probe = Collision::Circle.new(8, 8, 5)
-    r.assert_equal(true, tm_probe.collide?(tm_poly), "Shape#collide?(Tilemap) detects solid tile")
+    r.assert_equal(true, tm_poly.collide?(tm_probe), "Tilemap#collide?(Shape) detects solid tile")
 
     tm_sp_root = Sprite.new(8, 8)
     tm_sp_part = Sprite.new(0, 0)
     tm_sp_part.set_collider(:circle, radius: 5)
     tm_sp_root.add_child(tm_sp_part)
-    r.assert_equal(true, tm_sp_root.collide?(tm_poly), "Sprite#collide?(Tilemap) works with Tilemap#vanished?")
-    r.assert_equal([tm_sp_part], tm_sp_root.hit_parts(tm_poly), "Sprite#hit_parts(Tilemap) returns colliding child parts")
+    r.assert_equal(true, tm_poly.collide?(tm_sp_root), "Tilemap#collide?(Sprite) detects hierarchical Sprite")
+    r.assert_equal(true, tm_poly.collide?(tm_sp_part), "Tilemap#collide?(child Sprite) detects child part")
 
     custom_klass = Class.new do
       def initialize(x, y, rad, vanish = false)
@@ -1260,12 +1264,12 @@ module ZenooBugTest
     r.assert_in_delta(12.0, em_col.to_h[:color_var], 0.01, "ParticleEmitter#to_h exports 0..255 color_var")
 
     # 26. Optional extension modules are isolated from core require "zenoo"
-    r.assert_equal(%i[UI Bone SkinnedMesh ParticleEmitter ParticleSystem VirtualPad Scene GameScene Profiler Physics PhysicsSprite],
+    r.assert_equal(%i[Canvas SoundEffect Easing Tween Tweenable Tilemap UI Bone SkinnedMesh ParticleEmitter ParticleSystem VirtualPad Scene GameScene Profiler Physics PhysicsSprite],
                    CORE_EXT_ISOLATION[:ext_hidden],
                    "Extension constants are undefined on core require 'zenoo'")
-    r.assert_equal(%i[Tilemap],
+    r.assert_equal(%i[Window Sprite Collision],
                    CORE_EXT_ISOLATION[:core_present],
-                   "Tilemap remains loaded in core")
+                   "Core constants remain loaded in core")
 
     # 27. Window.camera block-only temporary switch & without_camera nested override
     cam_inner = Camera.new(x: 123.0, y: 456.0)
@@ -1931,14 +1935,10 @@ module ZenooBugTest
             r.assert_equal(:center, draw_calls[0][2][:pivot], "Uniform Rect#draw_debug rotates around :center")
 
             draw_calls.clear
-            with_stubbed_singleton_method(Window, :draw_path, ->(camera: true, z: 0.0, blend: :alpha, &blk) {
-              draw_calls << [:path, [], { camera: camera, z: z, blend: blend }]
-              blk.call(Canvas.new) if blk
-            }) do
-              r_skew_round = Collision::Rect.new(100, 100, 40, 20, radius: 6, anchor: :center, angle: 30, scale_x: 2.0, scale_y: 1.5)
-              r_skew_round.draw_debug(camera: false, z: 4.0)
-            end
-            r.assert_equal(:path, draw_calls[0][0], "Non-uniform rounded Rect#draw_debug uses Window.draw_path")
+            r_skew_round = Collision::Rect.new(100, 100, 40, 20, radius: 6, anchor: :center, angle: 30, scale_x: 2.0, scale_y: 1.5)
+            r_skew_round.draw_debug(camera: false, z: 4.0)
+            r.assert(draw_calls.any? { |c| c[0] == :triangle }, "Non-uniform rounded Rect#draw_debug draws fill triangles")
+            r.assert(draw_calls.any? { |c| c[0] == :line }, "Non-uniform rounded Rect#draw_debug draws border lines")
             r.assert_equal(false, draw_calls[0][2][:camera], "Non-uniform rounded Rect#draw_debug forwards camera:")
             r.assert_in_delta(4.0, draw_calls[0][2][:z], 0.01, "Non-uniform rounded Rect#draw_debug forwards z:")
 
@@ -2145,24 +2145,19 @@ module ZenooBugTest
     r.assert_in_delta(-1.0, hit_tm.normal_y, 0.001, "Ghost edge skipped: floor normal_y is -1")
     r.assert_in_delta(4.0, hit_tm.depth, 0.001, "Tilemap#penetration depth is 4.0")
 
-    hit_sp = probe.penetration(tm)
-    r.assert(hit_sp.is_a?(Collision::Hit) && hit_sp.normal_y < -0.9, "Sprite#penetration(Tilemap) returns Hit")
+    hit_sp = tm.penetration(probe)
+    r.assert(hit_sp.is_a?(Collision::Hit) && hit_sp.normal_y < -0.9, "Tilemap#penetration(Sprite) returns Hit")
 
-    hit_sh = probe.collider.penetration(tm)
-    r.assert(hit_sh.is_a?(Collision::Hit) && hit_sh.normal_y < -0.9, "Shape#penetration(Tilemap) returns Hit")
-
-    hit_col_a = Collision.penetration(probe, tm)
-    hit_col_b = Collision.penetration(tm, probe)
-    r.assert(hit_col_a.is_a?(Collision::Hit) && hit_col_a.normal_y < -0.9, "Collision.penetration(sprite, tilemap) pushes sprite out")
-    r.assert(hit_col_b.is_a?(Collision::Hit) && hit_col_b.normal_y > 0.9, "Collision.penetration(tilemap, sprite) flips normal")
+    hit_sh = tm.penetration(probe.collider)
+    r.assert(hit_sh.is_a?(Collision::Hit) && hit_sh.normal_y < -0.9, "Tilemap#penetration(Shape) returns Hit")
 
     # Child sprite hierarchy penetration
     parent_sp = Sprite.new(0, 0)
     child_sp = Sprite.new(32, 60, nil, width: 16, height: 16)
     child_sp.set_collider(:rect, width: 16, height: 16)
     parent_sp.add_child(child_sp)
-    hit_hier = parent_sp.penetration(tm)
-    r.assert(hit_hier.is_a?(Collision::Hit) && hit_hier.normal_y < -0.9, "Sprite#penetration(Tilemap) checks child colliders")
+    hit_hier = tm.penetration(parent_sp)
+    r.assert(hit_hier.is_a?(Collision::Hit) && hit_hier.normal_y < -0.9, "Tilemap#penetration(Sprite) checks child colliders")
 
     # Non-contact returns nil
     air_sp = Sprite.new(16, 16, nil, width: 16, height: 16)
@@ -2177,8 +2172,8 @@ module ZenooBugTest
 
     probe2 = Sprite.new(32, 60, nil, width: 16, height: 16)
     probe2.set_collider(:rect, width: 16, height: 16)
-    push_hit = probe2.push_out_of(tm)
-    r.assert(push_hit.is_a?(Collision::Hit), "Sprite#push_out_of(Tilemap) returns Collision::Hit")
+    push_hit = tm.resolve_collision(probe2)
+    r.assert(push_hit.is_a?(Collision::Hit), "Tilemap#resolve_collision returns Collision::Hit")
 
     # 3. PhysicsSprite#resolve_tilemap: bounce & friction
     ball = PhysicsSprite.new(32.0, 58.0, nil, width: 16, height: 16, vy: 5.0, restitution: 0.8, friction: 0.5)
@@ -2254,7 +2249,7 @@ module ZenooBugTest
     sp_tm_p = Sprite.new(0, 0)
     sp_tm_c = Sprite.new(16, 16, nil, parent: sp_tm_p)
     sp_tm_c.set_collider(:circle, radius: 8)
-    r.assert_equal(true, Collision.check(sp_tm_p, tm_c), "Collision.check supports Sprite with child vs Tilemap")
+    r.assert_equal(true, tm_c.collide?(sp_tm_p), "Tilemap#collide? supports Sprite with child")
 
     # Tilemap#resolve_collision supports hierarchical Sprite without root collider
     sp_tm_p.x = 16.0

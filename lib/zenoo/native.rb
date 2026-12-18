@@ -533,10 +533,6 @@ module Zenoo
         @ptr
       end
 
-      def self.canvas(*args, &block)
-        Zenoo::Mesh.canvas(*args, &block)
-      end
-
       def self.grid(*args, &block)
         Zenoo::Mesh.grid(*args, &block)
       end

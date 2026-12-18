@@ -3,8 +3,8 @@
 require 'zlib'
 require 'stringio'
 require_relative '../lib/zenoo'
-require 'zenoo/ui'
-require 'zenoo/synth'
+require 'zenoo/ext/ui'
+require 'zenoo/ext/synth'
 
 # ==============================================================================
 # YM2151 + SegaPCM VGZ / VGM Player (CRuby Sample using Zenoo::Synth)

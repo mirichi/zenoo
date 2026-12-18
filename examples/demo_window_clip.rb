@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require_relative '../lib/zenoo'
-require 'zenoo/ui'
+require 'zenoo/ext/ui'
 
 # ==============================================================================
 # Zenoo Hardware Clipping & Viewport Demo (Window.clip)

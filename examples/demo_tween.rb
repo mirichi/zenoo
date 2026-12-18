@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require_relative '../lib/zenoo'
+require 'zenoo/ext/sound_effect'
+require 'zenoo/ext/tween'
 
 # ==============================================================================
 # Zenoo Tween & Tweenable Animation デモ

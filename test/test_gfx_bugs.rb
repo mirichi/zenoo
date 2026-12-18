@@ -2,11 +2,14 @@
 
 $LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
 require "zenoo"
-require "zenoo/ui"
-require "zenoo/bone"
-require "zenoo/skinned_mesh"
-require "zenoo/particle"
-require "zenoo/scene"
+require "zenoo/ext/canvas"
+require "zenoo/ext/sound_effect"
+require "zenoo/ext/tilemap"
+require "zenoo/ext/ui"
+require "zenoo/ext/bone"
+require "zenoo/ext/skinned_mesh"
+require "zenoo/ext/particle"
+require "zenoo/ext/scene"
 
 include Zenoo
 

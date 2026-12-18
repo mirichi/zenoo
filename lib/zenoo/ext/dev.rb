@@ -352,8 +352,9 @@ module Zenoo
           # エラー発生中は通常のゲームロジック・GUI更新を一時停止
           # ただし入力（F5等）の更新および UI のフレーム整合性は維持
           Input.__begin_frame
-          __run_ui_begin_frame
-          __run_ui_end_frame
+          @cursor_set_by_user = false
+          __run_hooks(@before_update_hooks)
+          __run_hooks(@after_update_hooks)
           Input.__update_step
           return
         end
@@ -389,15 +390,14 @@ module Zenoo
         # 通常のゲームブロック実行を begin ... rescue で保護
         Audio.update(delta_time)
         Input.__begin_frame
-        __run_ui_begin_frame
+        @cursor_set_by_user = false
+        __run_hooks(@before_update_hooks)
         Zenoo::Dev::Inspector.update_gui if Zenoo::Dev.enabled
-        Input.__update_virtual_pad if @current_frame_ran_game
         if @main_loop_block
           begin
             if @current_frame_ran_game
               Zenoo::Dev.game_block_active = true
               @main_loop_block.call
-              Input.__draw_virtual_pad
             end
             Zenoo::Dev.game_block_active = false
           rescue ScriptError, StandardError => e
@@ -417,7 +417,7 @@ module Zenoo
         # F12 インスペクタ GUI の描画
         Zenoo::Dev::Inspector.draw_gui if Zenoo::Dev.enabled
 
-        __run_ui_end_frame
+        __run_hooks(@after_update_hooks)
         Zenoo::Dev.game_block_active = true
         Input.__update_step
         Zenoo::Dev.game_block_active = false

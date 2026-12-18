@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-require_relative 'color'
-require_relative 'window'
+require_relative '../color'
+require_relative '../window'
 
 module Zenoo
   # HTML5 Canvas 2D 風のベクターパス・グラデーション描画およびメッシュ生成クラス
@@ -1343,3 +1343,91 @@ module Zenoo
     end
   end
 end
+
+Canvas = Zenoo::Canvas
+
+module Zenoo
+  class Mesh
+    # Canvas の描画命令を 1 つのメッシュ（頂点＋インデックス）へベイクして生成します
+    #
+    # - `width:` (`Numeric`, `nil`): メッシュ幅の明示指定
+    # - `height:` (`Numeric`, `nil`): メッシュ高さの明示指定
+    # - `image:` (`Image`, `nil`): 貼り付けるテクスチャ
+    # - `shader:` (`Shader`, `nil`): カスタムシェーダー
+    # - `uniforms:` (`Hash`, `nil`): シェーダーユニフォーム
+    # - `blend:` (`Symbol`): ブレンドモード
+    # - ブロック引数 (`canvas`): 描画命令を記録する `Canvas` インスタンス
+    # - 戻り値: `Zenoo::Mesh`
+    def self.canvas(width_or_image = nil, height_arg = nil, width: nil, height: nil, image: nil, shader: nil, uniforms: nil, blend: :alpha, &block)
+      Canvas.to_mesh(width_or_image, height_arg, width: width, height: height, image: image, shader: shader, uniforms: uniforms, blend: blend, &block)
+    end
+  end
+
+  module Window
+    @canvas = nil
+    @canvas_scope_depth = 0
+
+    # ベクターパス描画 (`Window.draw_path`) で共有利用される `Canvas` インスタンスを返します。
+    #
+    # - 戻り値: `Canvas`
+    def self.canvas
+      @canvas ||= Canvas.new
+    end
+
+    # @api private
+    def self.__reset_canvas_state
+      if @canvas_scope_depth > 0
+        @canvas.__reset_state if @canvas
+        @canvas_scope_depth = 0
+      end
+    end
+
+    # @api private
+    def self.__begin_draw_path(camera, z = 0.0, blend = :alpha)
+      @canvas_scope_depth += 1
+      c = canvas
+      c.save
+      c.z = z.to_f
+      c.blend = blend
+      cam = camera ? active_camera : nil
+      zoom, cam_ox, cam_oy = cam ? cam.view : [1.0, 0.0, 0.0]
+      cam_ox += __offset_x
+      cam_oy += __offset_y
+
+      if cam_ox != 0.0 || cam_oy != 0.0 || zoom != 1.0
+        c.translate(cam_ox, cam_oy)
+        c.scale(zoom, zoom) if zoom != 1.0
+      end
+      c.begin_path
+      c
+    end
+
+    # @api private
+    def self.__end_draw_path(c)
+      c.restore
+      @canvas_scope_depth -= 1 if @canvas_scope_depth > 0
+    end
+
+    # ベクターパス描画 (HTML5 Canvas 2D API 互換のベクター図形描画)
+    #
+    # - `camera:` (`Boolean`): カメラ適用有無 (デフォルト: `true`)
+    # - `z:` (`Numeric`): パス内の描画に使うデフォルト Z オーダー (デフォルト: `0.0`)
+    # - `blend:` (`Symbol`): パス内の描画に使うデフォルトブレンドモード (デフォルト: `:alpha`)
+    # - `&block`: パス描画用の `Canvas` オブジェクトを渡すブロック (`|c|`)
+    def self.draw_path(camera: true, z: 0.0, blend: :alpha)
+      c = __begin_draw_path(camera, z, blend)
+      yield c
+      __end_draw_path(c)
+    end
+  end
+
+  module Native
+    class Mesh
+      def self.canvas(*args, &block)
+        Zenoo::Mesh.canvas(*args, &block)
+      end
+    end
+  end
+end
+
+Zenoo::Window.on_reset_render_state { Zenoo::Window.__reset_canvas_state }

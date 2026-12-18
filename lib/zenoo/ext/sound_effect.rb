@@ -357,3 +357,5 @@ module Zenoo
     end
   end
 end
+
+SoundEffect = Zenoo::SoundEffect

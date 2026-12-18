@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 require_relative "../lib/zenoo"
+require "zenoo/ext/canvas"
 
 # ====================================================================
 # Zenoo Canvas × Mesh × Sprite デモ (examples/demo_canvas_mesh.rb)

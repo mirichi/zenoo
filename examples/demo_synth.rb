@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 require_relative '../lib/zenoo'
-require 'zenoo/ui'
-require 'zenoo/synth'
+require 'zenoo/ext/ui'
+require 'zenoo/ext/synth'
 
 # ==============================================================================
 # Zenoo::Synth - YM2151 (8ch FM) + 拡張 PSG (6ch) + 同期 PCM (4ch) リアルタイム統合音源デモ

@@ -10,8 +10,9 @@
 # ==============================================================================
 
 require_relative '../lib/zenoo'
-require 'zenoo/ui'
-require 'zenoo/particle'
+require 'zenoo/ext/easing'
+require 'zenoo/ext/ui'
+require 'zenoo/ext/particle'
 
 WIDTH    = 1280
 HEIGHT   = 720

@@ -33,23 +33,17 @@ require_relative 'zenoo/image'
 require_relative 'zenoo/input'
 require_relative 'zenoo/browser'
 require_relative 'zenoo/window'
-require_relative 'zenoo/canvas'
 require_relative 'zenoo/sound'
-require_relative 'zenoo/sound_effect'
-require_relative 'zenoo/easing'
-require_relative 'zenoo/tween'
 require_relative 'zenoo/collision'
 require_relative 'zenoo/sprite'
-require_relative 'zenoo/tilemap'
 require_relative 'zenoo/camera'
 require_relative 'zenoo/mesh'
 
 # トップレベルへの便利エイリアス (DXRubyスタイル・コア分のみ)
-# ※ 拡張クラス (UI, Bone, SkinnedMesh, ParticleEmitter, ParticleSystem, VirtualPad, Scene, GameScene, Profiler, Physics, PhysicsSprite) は
-#   各 `zenoo/<module>` を require した際にトップレベルへ定義されます。
+# ※ 拡張クラス (Canvas, SoundEffect, Easing, Tween, Tweenable, Tilemap, UI, Bone, SkinnedMesh, ParticleEmitter, ParticleSystem, VirtualPad, Scene, GameScene, Profiler, Physics, PhysicsSprite, Synth) は
+#   各 `zenoo/ext/<module>` を require した際にトップレベルへ定義されます。
 Window         = Zenoo::Window
 Browser        = Zenoo::Browser
-Canvas         = Zenoo::Canvas
 Input          = Zenoo::Input
 Image          = Zenoo::Image
 Mesh           = Zenoo::Mesh
@@ -59,21 +53,16 @@ Color          = Zenoo::Color
 Font           = Zenoo::Font
 Audio          = Zenoo::Audio
 Sound          = Zenoo::Sound
-SoundEffect    = Zenoo::SoundEffect
 Collision      = Zenoo::Collision
 Camera         = Zenoo::Camera
-Easing         = Zenoo::Easing
-Tween          = Zenoo::Tween
-Tweenable      = Zenoo::Tweenable
 Sprite         = Zenoo::Sprite
-Tilemap        = Zenoo::Tilemap
 
 # ====================================================
 # CRuby 専用 開発支援モジュール (Spinel 静的走査回避)
 # ====================================================
 if RUBY_ENGINE != "spinel"
   begin
-    send(:require_relative, 'zenoo/dev')
+    send(:require_relative, 'zenoo/ext/dev')
   rescue LoadError
     # ロードできなかった場合は無視
   end

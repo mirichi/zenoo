@@ -8,7 +8,8 @@
 # ==============================================================================
 
 require_relative '../lib/zenoo'
-require 'zenoo/ui'
+require 'zenoo/ext/sound_effect'
+require 'zenoo/ext/ui'
 
 # ------------------------------------------------------------------------------
 # 1. 効果音合成エンジン (RetroSynth)

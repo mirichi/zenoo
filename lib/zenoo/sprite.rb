@@ -2,9 +2,44 @@
 
 module Zenoo
   # 2D スプライトを表す基本ゲームオブジェクトクラス。
-  # 画像・座標・回転・拡大縮小・親子階層・スプライトシートアニメーション・コライダー衝突判定・`Tweenable` アニメーションを統合します。
+  # 画像・座標・回転・拡大縮小・親子階層・スプライトシートアニメーション・コライダー衝突判定を統合します。
   class Sprite
-    include Tweenable
+    @ext_update_hooks = []
+    @ext_vanish_hooks = []
+
+    # 拡張モジュール向け: スプライト更新時のフックを登録します
+    def self.on_update(&block)
+      @ext_update_hooks << block if block
+    end
+
+    # 拡張モジュール向け: スプライト消滅時のフックを登録します
+    def self.on_vanish(&block)
+      @ext_vanish_hooks << block if block
+    end
+
+    # @api private
+    def self.__run_update_hooks(sprite)
+      hooks = @ext_update_hooks
+      return if hooks.empty?
+      i = 0
+      len = hooks.length
+      while i < len
+        hooks[i].call(sprite)
+        i += 1
+      end
+    end
+
+    # @api private
+    def self.__run_vanish_hooks(sprite)
+      hooks = @ext_vanish_hooks
+      return if hooks.empty?
+      i = 0
+      len = hooks.length
+      while i < len
+        hooks[i].call(sprite)
+        i += 1
+      end
+    end
 
     # ワールド変換キャッシュ構造体 (親子関係がある場合のみ遅延生成)
     WorldTransform = Struct.new(
@@ -285,7 +320,7 @@ module Zenoo
     def __vanish_recursive
       return if @vanished
       @vanished = true
-      kill_tweens
+      Sprite.__run_vanish_hooks(self)
       if (ch = @children)
         snapshot = ch.dup
         i = 0
@@ -304,10 +339,10 @@ module Zenoo
       @vanished
     end
 
-    # フレーム更新 (継承先でオーバーライド。super でアニメーション・Tweenおよび子スプライトが自動更新されます)
+    # フレーム更新 (継承先でオーバーライド。super でアニメーション・拡張機能および子スプライトが自動更新されます)
     def update
       update_animation
-      update_tweens
+      Sprite.__run_update_hooks(self)
       update_children if @children
     end
 
@@ -1177,8 +1212,6 @@ module Zenoo
 
       if other.is_a?(Sprite)
         other.collide_any_shape?(col_a)
-      elsif other.is_a?(Tilemap)
-        other.collide?(col_a)
       else
         col_b = other.collider
         col_b ? Collision.check(col_a, col_b) : false
@@ -1245,11 +1278,10 @@ module Zenoo
     # 衝突めり込み量・押し出しベクトルを取得 (MTV: 自身または子スプライトの中で最深のめり込みを検出)
     # 返却される `Collision::Hit` の `part_a` / `part_b` から衝突した部位を取得できます。
     #
-    # - `other` (`Sprite`, `Collision::Shape`, `Tilemap`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
+    # - `other` (`Sprite`, `Collision::Shape`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
     # - 戻り値: `Collision::Hit`, `nil` 衝突している場合は押し出しベクトル情報、非衝突時は `nil`
     def penetration(other)
       return nil if @vanished || other.nil? || other.vanished?
-      return other.penetration(self) if other.is_a?(Tilemap)
 
       best = nil
 
@@ -1292,16 +1324,12 @@ module Zenoo
 
     # other と衝突している自分自身および子孫スプライトの全部位 Hit 配列を取得
     #
-    # - `other` (`Sprite`, `Collision::Shape`, `Tilemap`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
+    # - `other` (`Sprite`, `Collision::Shape`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
     # - 戻り値: `Array<Collision::Hit>` 衝突中の全部位 Hit 配列（`part_a` / `part_b` 付き）
     def penetrations(other)
       return [] if @vanished || other.nil? || other.vanished?
       result = []
-      if other.is_a?(Tilemap)
-        other.__collect_penetrations_sprite(self, nil, 2.0, result)
-      else
-        collect_penetrations(other, result)
-      end
+      collect_penetrations(other, result)
       result
     end
 
@@ -1405,12 +1433,11 @@ module Zenoo
     # other が配列の場合は各オブジェクトに対して順次押し出しを行う
     # target_root: true の場合、子パーツが衝突しても関節が外れないようルート親（キャラクター全体）を押し出します
     #
-    # - `other` (`Sprite`, `Collision::Shape`, `Tilemap`, `Array`, `nil`): 押し出し元の障害物
+    # - `other` (`Sprite`, `Collision::Shape`, `Array`, `nil`): 押し出し元の障害物
     # - `target_root:` (`Boolean`): 子パーツ衝突時にルート親全体を移動させるか（デフォルト: `true`）
     # - 戻り値: `Collision::Hit`, `Array<Collision::Hit>`, `nil`
     def push_out_of(other, target_root: true)
       return nil if @vanished || other.nil?
-      return other.resolve_collision(self, target_root: target_root) if other.is_a?(Tilemap)
       if other.is_a?(Array)
         resolved_hits = []
         other.each do |item|

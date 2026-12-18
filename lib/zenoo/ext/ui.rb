@@ -126,8 +126,6 @@ end
 
 UI = Zenoo::UI
 
-Zenoo::Window.__register_ui_hooks(
-  -> { Zenoo::UI.begin_frame },
-  -> { Zenoo::UI.end_frame },
-  -> { Zenoo::UI.mouse_captured? }
-)
+Zenoo::Window.on_before_update { Zenoo::UI.begin_frame }
+Zenoo::Window.on_after_update { Zenoo::UI.end_frame }
+Zenoo::Window.on_pointer_captured? { Zenoo::UI.mouse_captured? }

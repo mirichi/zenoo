@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative '../lib/zenoo'
+require 'zenoo/ext/sound_effect'
 
 # ==============================================================================
 # Zenoo Billiards & MTV (Minimum Translation Vector) Physics Demo

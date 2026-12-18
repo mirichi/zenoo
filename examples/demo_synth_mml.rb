@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 require_relative '../lib/zenoo'
-require 'zenoo/ui'
-require 'zenoo/synth'
+require 'zenoo/ext/ui'
+require 'zenoo/ext/synth'
 
 def find_asset_file(rel_path)
   candidates = [

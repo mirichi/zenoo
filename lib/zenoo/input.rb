@@ -13,8 +13,6 @@ module Zenoo
     def prev_x; @prev_x; end     # 前フレームの論理 X 座標
     def prev_y; @prev_y; end     # 前フレームの論理 Y 座標
     def duration; @duration; end # 押下継続フレーム数
-    def vpad_stick; @vpad_stick; end         # @api private このタッチを捕捉している VirtualPad::Stick（未捕捉時は nil）
-    def vpad_stick=(v); @vpad_stick = v; end # @api private このタッチを捕捉している VirtualPad::Stick を設定します
 
     # 新しいタッチセッションを初期化します（通常は `Input` 内部で自動生成されます）。
     #
@@ -34,7 +32,6 @@ module Zenoo
       @cancelled = false
       @consumed = false
       @duration = 0
-      @vpad_stick = nil
     end
 
     # 指がまだ画面に触れている状態かどうかを返します。
@@ -597,7 +594,12 @@ module Zenoo
         t = __mouse_emulation_touch
         t.consume! if t
       else
-        @virtual_pad.consume_mouse_touch! if @virtual_pad
+        i = 0
+        len = @consume_mouse_hooks.length
+        while i < len
+          @consume_mouse_hooks[i].call
+          i += 1
+        end
       end
     end
 
@@ -914,7 +916,8 @@ module Zenoo
     @gamepad_hold_frames = {}
     @tracked_gamepad_mask = 0xF
     @tracked_gamepad_ids = [0, 1, 2, 3]
-    @virtual_pad = nil
+    @consume_mouse_hooks = []
+    @cancel_touches_hooks = []
     @vpad_actions_cur = {}
     @vpad_rx = 0.0
     @vpad_ry = 0.0
@@ -926,20 +929,18 @@ module Zenoo
       @actions
     end
 
-    # 現在セットされている `VirtualPad` インスタンスを取得します。
-    #
-    # - 戻り値: `VirtualPad`, `nil`
-    def self.virtual_pad
-      @virtual_pad
+    # 拡張モジュール向け: マウス入力消費時のフックを登録します
+    def self.on_consume_mouse(&block)
+      @consume_mouse_hooks << block if block
     end
 
-    # 画面上のタッチバーチャルパッドを設定します（`nil` で解除）。
-    # セットしたパッドは毎フレーム自動で更新・描画され、アクションや移動ベクトルへ統合されます。
-    #
-    # - `pad` (`VirtualPad`, `nil`): 使用する `VirtualPad` インスタンス
-    def self.virtual_pad=(pad)
-      @virtual_pad.reset if @virtual_pad
-      @virtual_pad = pad
+    # 拡張モジュール向け: タッチキャンセル時のフックを登録します
+    def self.on_cancel_touches(&block)
+      @cancel_touches_hooks << block if block
+    end
+
+    # @api private
+    def self.__clear_injected_inputs
       @vpad_actions_cur.clear
       @vpad_rx = 0.0
       @vpad_ry = 0.0
@@ -1354,7 +1355,12 @@ module Zenoo
       @vpad_actions_cur.clear
       @vpad_rx = 0.0
       @vpad_ry = 0.0
-      @virtual_pad.reset if @virtual_pad
+      i = 0
+      len = @cancel_touches_hooks.length
+      while i < len
+        @cancel_touches_hooks[i].call
+        i += 1
+      end
       Native::Input.touch_clear_events
     end
 
@@ -1449,16 +1455,6 @@ module Zenoo
       end
       @prev_mouse_x = cur_mx
       @prev_mouse_y = cur_my
-    end
-
-    # GUI.begin_frame の直後に呼ばれ、VirtualPad の状態を今フレームの Input へ反映
-    def self.__update_virtual_pad
-      @virtual_pad.update if @virtual_pad && @virtual_pad.enabled
-    end
-
-    # メインループブロック終了後に呼ばれ、VirtualPad を自動描画
-    def self.__draw_virtual_pad
-      @virtual_pad.draw if @virtual_pad && @virtual_pad.enabled && @virtual_pad.visible && @virtual_pad.auto_draw
     end
 
     def self.__update_action_prev_mask(sym)

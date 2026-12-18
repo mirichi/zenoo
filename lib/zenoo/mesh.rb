@@ -437,17 +437,6 @@ module Zenoo
     # - `width_or_image` (`Numeric`, `Image`, `nil`): 幅または基準 `Image`
     # - `height_arg` (`Numeric`, `nil`): 高さ
     # - `width:` (`Numeric`, `nil`): メッシュ幅の明示指定
-    # - `height:` (`Numeric`, `nil`): メッシュ高さの明示指定
-    # - `image:` (`Image`, `nil`): 貼り付けるテクスチャ
-    # - `shader:` (`Shader`, `nil`): カスタムシェーダー
-    # - `uniforms:` (`Hash`, `nil`): シェーダーユニフォーム
-    # - `blend:` (`Symbol`): ブレンドモード
-    # - ブロック引数 (`canvas`): 描画命令を記録する `Canvas` インスタンス
-    # - 戻り値: `Zenoo::Mesh`
-    def self.canvas(width_or_image = nil, height_arg = nil, width: nil, height: nil, image: nil, shader: nil, uniforms: nil, blend: :alpha, &block)
-      Canvas.to_mesh(width_or_image, height_arg, width: width, height: height, image: image, shader: shader, uniforms: uniforms, blend: blend, &block)
-    end
-
     # 8-float 頂点配列 [x, y, u, v, r, g, b, a, ...] とインデックス配列から管理メッシュを直接構築
     #
     # - `vertices` (`Array<Numeric>`): `[x, y, u, v, r, g, b, a, ...]` のフラット配列（色成分 `r, g, b, a` は `0〜255`）

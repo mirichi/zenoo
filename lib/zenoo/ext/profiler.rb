@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative 'color'
+require_relative '../color'
 
 module Zenoo
   # ====================================================
@@ -247,13 +247,6 @@ end
 
 Profiler = Zenoo::Profiler
 
-Zenoo::Window.__register_profiler_hooks(
-  -> {
-    if Zenoo::Profiler.enabled
-      Zenoo::Profiler.measure(:draw) { Zenoo::Window.__flush_frame_draw }
-    else
-      Zenoo::Window.__flush_frame_draw
-    end
-  },
-  -> { Zenoo::Profiler.end_frame }
-)
+Zenoo::Window.on_before_draw { Zenoo::Profiler.begin_section(:draw) if Zenoo::Profiler.enabled }
+Zenoo::Window.on_after_draw { Zenoo::Profiler.end_section(:draw) if Zenoo::Profiler.enabled }
+Zenoo::Window.on_after_frame { Zenoo::Profiler.end_frame }

@@ -772,3 +772,15 @@ module Zenoo
     end
   end
 end
+
+Tween     = Zenoo::Tween
+Tweenable = Zenoo::Tweenable
+
+module Zenoo
+  class Sprite
+    include Zenoo::Tweenable
+  end
+end
+
+Zenoo::Sprite.on_update { |sprite| sprite.update_tweens }
+Zenoo::Sprite.on_vanish { |sprite| sprite.kill_tweens }

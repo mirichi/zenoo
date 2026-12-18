@@ -110,7 +110,7 @@ check.call(ok && out.include?('AFTER_IMG=[800, 600, "KeepMe", 16, 16];IN_LOOP=[8
 # 5. GameScene のデフォルトカメラ中心が Window.loop(800, 600) に追従し、camera=nil も維持されること
 ok, out, err = run_snippet.call(<<~'RUBY')
   require "zenoo"
-  require "zenoo/scene"
+  require "zenoo/ext/scene"
 
   class DummyPlayScene < GameScene
   end
@@ -149,7 +149,7 @@ check.call(ok && out.include?("FRAMES=3;"),
 # 7. ネイティブ環境での 2 回連続 Window.loop において、GPU キャッシュ・フォントアトラスが破綻しないこと
 ok, out, err = run_snippet.call(<<~'RUBY')
   require "zenoo"
-  require "zenoo/particle"
+  require "zenoo/ext/particle"
 
   def snap(str, size)
     img = Image.new(96, 48)

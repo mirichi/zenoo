@@ -136,9 +136,14 @@ module Zenoo
         @relative ? (@fixed_y < 0.0 ? win_h + win_h * @fixed_y : win_h * @fixed_y) : (@fixed_y < 0.0 ? win_h + @fixed_y : @fixed_y)
       end
 
+      # 現在のタッチから算出された、または直前に捕捉していたタッチ ID
+      # @api private
+      def captured_touch_id; @captured_touch_id; end
+
       # スティックの操作状態と出力ベクトルを初期状態にリセットします。
       def reset
-        @touch      = nil
+        @touch             = nil
+        @captured_touch_id = nil
         @ox         = @fixed_x || 0.0
         @oy         = @fixed_y || 0.0
         @cx         = @ox
@@ -194,7 +199,7 @@ module Zenoo
             t = touches[i]
             if t.active? && !t.consumed? && VirtualPad.in_zone?(@zone, t.start_x, t.start_y, win_w, win_h)
               @touch = t
-              t.vpad_stick = self
+              @captured_touch_id = t.id
               t.consume!
               Input.__release_mouse_touch!(t)
               @ox = fx ? fx : t.x
@@ -491,7 +496,19 @@ module Zenoo
             @claimed_touches << t unless @claimed_touches.include?(t)
           elsif t.released? && VirtualPad.in_zone?(@zone, t.start_x, t.start_y, win_w, win_h)
             claimed = @claimed_touches.delete(t) ? true : false
-            shared_ok = @shared_with_stick && t.vpad_stick && sticks.include?(t.vpad_stick)
+            shared_ok = false
+            if @shared_with_stick && sticks
+              tid = t.id
+              si = 0
+              slen = sticks.length
+              while si < slen
+                if sticks[si].captured_touch_id == tid
+                  shared_ok = true
+                  break
+                end
+                si += 1
+              end
+            end
             if claimed || !t.consumed? || shared_ok
               t.consume!
               Input.__release_mouse_touch!(t)
@@ -884,7 +901,7 @@ module Zenoo
         mx = Input.mouse_x.to_f
         my = Input.mouse_y.to_f
 
-        if Input.mouse_push?(:left) && !Window.__ui_mouse_captured?
+        if Input.mouse_push?(:left) && !Window.pointer_captured?
           @mouse_touch = Touch.new(-1, mx, my)
         elsif @mouse_touch
           @mouse_touch.__step
@@ -976,3 +993,46 @@ module Zenoo
 end
 
 VirtualPad = Zenoo::VirtualPad
+
+module Zenoo
+  module Input
+    @virtual_pad = nil
+
+    # 現在セットされている `VirtualPad` インスタンスを取得します。
+    #
+    # - 戻り値: `VirtualPad`, `nil`
+    def self.virtual_pad
+      @virtual_pad
+    end
+
+    # 画面上のタッチバーチャルパッドを設定します（`nil` で解除）。
+    # セットしたパッドは毎フレーム自動で更新・描画され、アクションや移動ベクトルへ統合されます。
+    #
+    # - `pad` (`VirtualPad`, `nil`): 使用する `VirtualPad` インスタンス
+    def self.virtual_pad=(pad)
+      @virtual_pad.reset if @virtual_pad
+      @virtual_pad = pad
+      __clear_injected_inputs
+    end
+  end
+end
+
+Zenoo::Window.on_before_update do
+  pad = Zenoo::Input.virtual_pad
+  pad.update if pad && pad.enabled
+end
+
+Zenoo::Window.on_after_update do
+  pad = Zenoo::Input.virtual_pad
+  pad.draw if pad && pad.enabled && pad.visible && pad.auto_draw
+end
+
+Zenoo::Input.on_consume_mouse do
+  pad = Zenoo::Input.virtual_pad
+  pad.consume_mouse_touch! if pad
+end
+
+Zenoo::Input.on_cancel_touches do
+  pad = Zenoo::Input.virtual_pad
+  pad.reset if pad
+end

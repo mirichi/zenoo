@@ -8,8 +8,8 @@
 # ==============================================================================
 
 require_relative '../lib/zenoo'
-require 'zenoo/ui'
-require 'zenoo/synth'
+require 'zenoo/ext/ui'
+require 'zenoo/ext/synth'
 
 module FMEditorUtil
   module_function

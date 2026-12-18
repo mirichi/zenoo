@@ -18,7 +18,7 @@
 # ==============================================================================
 
 require_relative "../lib/zenoo"
-require "zenoo/synth"
+require "zenoo/ext/synth"
 
 require_relative "suncoast_run/constants"
 require_relative "suncoast_run/shaders"

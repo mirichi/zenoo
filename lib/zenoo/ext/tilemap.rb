@@ -1919,3 +1919,5 @@ module Zenoo
     end
   end
 end
+
+Tilemap = Zenoo::Tilemap

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 require_relative "../lib/zenoo"
-require "zenoo/bone"
+require "zenoo/ext/bone"
 
 # ====================================================================
 # Zenoo 2D Inverse Kinematics (FABRIK) デモ: 多関節 触手クリーチャー

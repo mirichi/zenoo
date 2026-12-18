@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require 'zenoo/ext/sound_effect'
+
 module SuncoastRun
   # FM BGM 3曲 + 連続エンジン音 + スキール音 + 各種アーケード SE 管理
   class AudioBank

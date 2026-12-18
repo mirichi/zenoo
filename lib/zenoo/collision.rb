@@ -578,14 +578,12 @@ module Zenoo
       # 対象と衝突しているか判定します。
       # 独自オブジェクトを渡す場合は `vanished?` と `collider`（`Collision::Shape | nil`）を実装してください。
       #
-      # - `other` (`Zenoo::Collision::Shape`, `Sprite`, `Tilemap`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
+      # - `other` (`Zenoo::Collision::Shape`, `Sprite`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
       # - 戻り値: `Boolean`
       def collide?(other)
         return false if other.nil? || other.vanished?
         if other.is_a?(Sprite)
           other.collide_any_shape?(self)
-        elsif other.is_a?(Tilemap)
-          other.collide?(self)
         else
           col_b = other.collider
           col_b ? Collision.check(self, col_b) : false
@@ -595,11 +593,10 @@ module Zenoo
       # 対象とのめり込み量・押し出しベクトル (`Hit`) を計算します（`self` を `other` から押し出す向き）。
       # 独自オブジェクトを渡す場合は `vanished?` と `collider`（`Collision::Shape | nil`）を実装してください。
       #
-      # - `other` (`Zenoo::Collision::Shape`, `Sprite`, `Tilemap`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
+      # - `other` (`Zenoo::Collision::Shape`, `Sprite`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
       # - 戻り値: `Zenoo::Collision::Hit` | `nil`
       def penetration(other)
         return nil if other.nil? || other.vanished?
-        return other.penetration(self) if other.is_a?(Tilemap)
         if other.is_a?(Sprite)
           other.penetration_against_shape(self)
         else
@@ -1271,19 +1268,36 @@ module Zenoo
         sx = scale_x.abs
         sy = scale_y.abs
         if @is_rounded && (sx - sy).abs > 0.0001
-          max_s = sx > sy ? sx : sy
-          bw = border_width.to_f
-          Window.draw_path(camera: camera, z: z) do |c|
-            c.save
-            c.translate(@center_x, @center_y)
-            c.rotate(angle)
-            c.scale(scale_x, scale_y)
-            c.begin_path
-            c.round_rect(-@half_w, -@half_h, width, height, @radius)
-            c.fill(color) if color
-            c.stroke(border_color, max_s > 0.0001 ? (bw / max_s) : bw) if border_color && bw > 0.0
-            c.restore
+          cw = @half_w - @radius
+          cw = 0.0 if cw < 0.0
+          ch = @half_h - @radius
+          ch = 0.0 if ch < 0.0
+          r = @radius
+          verts = []
+          steps = 4
+          half_pi = Math::PI * 0.5
+          corners = [
+            [ cw,  ch, 0.0],
+            [-cw,  ch, half_pi],
+            [-cw, -ch, Math::PI],
+            [ cw, -ch, half_pi * 3.0]
+          ]
+          ci = 0
+          while ci < 4
+            cx_c = corners[ci][0]
+            cy_c = corners[ci][1]
+            start_a = corners[ci][2]
+            si = 0
+            while si <= steps
+              a = start_a + half_pi * (si.to_f / steps)
+              lx = cx_c + Math.cos(a) * r
+              ly = cy_c + Math.sin(a) * r
+              verts << [@center_x + (@m00 * lx + @m01 * ly), @center_y + (@m10 * lx + @m11 * ly)]
+              si += 1
+            end
+            ci += 1
           end
+          draw_debug_polygon(verts, color, border_color, border_width, camera, z)
           return
         end
         w = width * sx
@@ -1573,8 +1587,8 @@ module Zenoo
     # - 戻り値: `Boolean`（接触していれば `true`）
     def self.check(shape_a, shape_b)
       return false unless shape_a && shape_b
-      return shape_a.collide?(shape_b) if shape_a.is_a?(Sprite) || shape_a.is_a?(Tilemap)
-      return shape_b.collide?(shape_a) if shape_b.is_a?(Sprite) || shape_b.is_a?(Tilemap)
+      return shape_a.collide?(shape_b) if shape_a.is_a?(Sprite)
+      return shape_b.collide?(shape_a) if shape_b.is_a?(Sprite)
       shape_a = shape_a.collider
       shape_b = shape_b.collider
       return false unless shape_a && shape_b
@@ -2045,17 +2059,12 @@ module Zenoo
     # ====================================================
     # 2つの形状間のめり込み量・法線・接触点（MTV）を計算する
     #
-    # - `shape_a` (`Zenoo::Collision::Shape`, `Sprite`, `Tilemap`): 判定対象 A（独自オブジェクトは `collider` が必要）
-    # - `shape_b` (`Zenoo::Collision::Shape`, `Sprite`, `Tilemap`): 判定対象 B（独自オブジェクトは `collider` が必要）
+    # - `shape_a` (`Zenoo::Collision::Shape`, `Sprite`): 判定対象 A（独自オブジェクトは `collider` が必要）
+    # - `shape_b` (`Zenoo::Collision::Shape`, `Sprite`): 判定対象 B（独自オブジェクトは `collider` が必要）
     # - 戻り値: `Zenoo::Collision::Hit` | `nil`（非接触時は `nil`）
     def self.penetration(shape_a, shape_b)
       return nil unless shape_a && shape_b
       return nil if shape_a.is_a?(Array) || shape_b.is_a?(Array)
-      return shape_b.penetration(shape_a) if shape_b.is_a?(Tilemap)
-      if shape_a.is_a?(Tilemap)
-        hit = shape_a.penetration(shape_b)
-        return hit ? hit.flipped : nil
-      end
       shape_a = shape_a.collider
       shape_b = shape_b.collider
       return nil unless shape_a && shape_b

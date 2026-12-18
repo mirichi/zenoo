@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 require_relative "../lib/zenoo"
-require "zenoo/ui"
-require "zenoo/bone"
+require "zenoo/ext/ui"
+require "zenoo/ext/bone"
+require "zenoo/ext/tween"
 
 # ====================================================================
 # Zenoo 2D プロシージャル・ランナー & 剣振り下ろし IK デモ

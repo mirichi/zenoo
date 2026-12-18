@@ -198,3 +198,5 @@ module Zenoo
     end
   end
 end
+
+Easing = Zenoo::Easing

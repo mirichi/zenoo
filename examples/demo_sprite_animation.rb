@@ -1,8 +1,10 @@
 # frozen_string_literal: true
 
 require_relative '../lib/zenoo'
-require 'zenoo/virtual_pad'
-require 'zenoo/scene'
+require 'zenoo/ext/canvas'
+require 'zenoo/ext/tilemap'
+require 'zenoo/ext/virtual_pad'
+require 'zenoo/ext/scene'
 
 # ==============================================================================
 # Zenoo - 斜め4方向スプライト & 多層 Yソート Tilemap アクションデモ

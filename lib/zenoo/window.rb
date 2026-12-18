@@ -28,26 +28,71 @@ module Zenoo
     @paused = false
     @pause_handlers = []
     @resume_handlers = []
-    @ui_begin_hook = nil
-    @ui_end_hook = nil
-    @ui_mouse_captured_hook = nil
-    @profiler_draw_hook = nil
-    @profiler_end_frame_hook = nil
+    @before_update_hooks = []
+    @after_update_hooks = []
+    @before_draw_hooks = []
+    @after_draw_hooks = []
+    @after_frame_hooks = []
+    @reset_render_state_hooks = []
+    @pointer_capture_checks = []
     @native_shutdown_hooks = []
     @cursor_set_by_user = false
 
     class << self
-      # 内部用: 拡張モジュール (`zenoo/ui`) からのフレーム前後フック登録
-      def __register_ui_hooks(begin_hook, end_hook, mouse_captured_hook)
-        @ui_begin_hook = begin_hook
-        @ui_end_hook = end_hook
-        @ui_mouse_captured_hook = mouse_captured_hook
+      # フレーム更新前のフックを登録します（拡張モジュール向け汎用フック）
+      def on_before_update(&block)
+        @before_update_hooks << block if block
       end
 
-      # 内部用: 拡張モジュール (`zenoo/profiler`) からのフレーム計測フック登録
-      def __register_profiler_hooks(draw_hook, end_frame_hook)
-        @profiler_draw_hook = draw_hook
-        @profiler_end_frame_hook = end_frame_hook
+      # フレーム更新後のフックを登録します（拡張モジュール向け汎用フック）
+      def on_after_update(&block)
+        @after_update_hooks << block if block
+      end
+
+      # 描画フラッシュ前のフックを登録します（拡張モジュール向け汎用フック）
+      def on_before_draw(&block)
+        @before_draw_hooks << block if block
+      end
+
+      # 描画フラッシュ後のフックを登録します（拡張モジュール向け汎用フック）
+      def on_after_draw(&block)
+        @after_draw_hooks << block if block
+      end
+
+      # フレーム終了時のフックを登録します（拡張モジュール向け汎用フック）
+      def on_after_frame(&block)
+        @after_frame_hooks << block if block
+      end
+
+      # 描画ステートリセット時のフックを登録します（拡張モジュール向け汎用フック）
+      def on_reset_render_state(&block)
+        @reset_render_state_hooks << block if block
+      end
+
+      # ポインタ（マウス等）が拡張機能により捕捉されているかを判定するチェックを登録します
+      def on_pointer_captured?(&block)
+        @pointer_capture_checks << block if block
+      end
+
+      # 登録されたいずれかの拡張機能によってポインタが捕捉されているかを返します
+      def pointer_captured?
+        i = 0
+        len = @pointer_capture_checks.length
+        while i < len
+          return true if @pointer_capture_checks[i].call
+          i += 1
+        end
+        false
+      end
+
+      # @api private
+      def __run_hooks(hooks)
+        i = 0
+        len = hooks.length
+        while i < len
+          hooks[i].call
+          i += 1
+        end
       end
 
       # 内部用: 拡張モジュールからのコンテキスト破棄前キャッシュ解放フック登録
@@ -92,21 +137,8 @@ module Zenoo
         Native::FontHelper.__clear_atlas_image
       end
 
-      def __run_ui_begin_frame
-        @cursor_set_by_user = false
-        @ui_begin_hook.call if @ui_begin_hook
-      end
-
-      def __run_ui_end_frame
-        @ui_end_hook.call if @ui_end_hook
-      end
-
       def __cursor_set_by_user?
         @cursor_set_by_user
-      end
-
-      def __ui_mouse_captured?
-        @ui_mouse_captured_hook ? @ui_mouse_captured_hook.call : false
       end
 
       def __flush_frame_draw
@@ -128,10 +160,7 @@ module Zenoo
         @offset_x = 0.0
         @offset_y = 0.0
 
-        if @canvas_scope_depth > 0
-          @canvas.__reset_state if @canvas
-          @canvas_scope_depth = 0
-        end
+        __run_hooks(@reset_render_state_hooks)
 
         Backend.reset_scopes
         Native::Image.reset_render_target
@@ -331,20 +360,17 @@ module Zenoo
 
       Audio.update(delta_time)
       Input.__begin_frame
-      __run_ui_begin_frame
-      Input.__update_virtual_pad
+      @cursor_set_by_user = false
+      __run_hooks(@before_update_hooks)
       @main_loop_block.call if @main_loop_block
-      Input.__draw_virtual_pad
-      __run_ui_end_frame
+      __run_hooks(@after_update_hooks)
       Input.__update_step
     end
 
     def self.__draw_step
-      if @profiler_draw_hook
-        @profiler_draw_hook.call
-      else
-        __flush_frame_draw
-      end
+      __run_hooks(@before_draw_hooks)
+      __flush_frame_draw
+      __run_hooks(@after_draw_hooks)
     end
 
     def self.__step_frame
@@ -353,7 +379,7 @@ module Zenoo
       __reset_render_state
       __update_step
       __draw_step
-      @profiler_end_frame_hook.call if @profiler_end_frame_hook
+      __run_hooks(@after_frame_hooks)
       __reset_render_state
     end
 
@@ -765,7 +791,6 @@ module Zenoo
     @active_camera = nil
     @camera_disabled_depth = 0
     @camera_scope_depth = 0
-    @canvas_scope_depth = 0
 
     def self.__sync_active_camera
       @active_camera = @camera_disabled_depth.zero? ? @camera : nil
@@ -2198,49 +2223,6 @@ module Zenoo
         char_offset += 1
       end
       char_offset
-    end
-
-    # ベクターパス描画 (`Window.draw_path`) で共有利用される `Canvas` インスタンスを返します。
-    #
-    # - 戻り値: `Canvas`
-    def self.canvas
-      @canvas ||= Canvas.new
-    end
-
-    def self.__begin_draw_path(camera, z = 0.0, blend = :alpha)
-      @canvas_scope_depth += 1
-      c = canvas
-      c.save
-      c.z = z.to_f
-      c.blend = blend
-      cam = camera ? @active_camera : nil
-      zoom, cam_ox, cam_oy = cam ? cam.view : [1.0, 0.0, 0.0]
-      cam_ox += @offset_x
-      cam_oy += @offset_y
-
-      if cam_ox != 0.0 || cam_oy != 0.0 || zoom != 1.0
-        c.translate(cam_ox, cam_oy)
-        c.scale(zoom, zoom) if zoom != 1.0
-      end
-      c.begin_path
-      c
-    end
-
-    def self.__end_draw_path(c)
-      c.restore
-      @canvas_scope_depth -= 1 if @canvas_scope_depth > 0
-    end
-
-    # ベクターパス描画 (HTML5 Canvas 2D API 互換のベクター図形描画)
-    #
-    # - `camera:` (`Boolean`): カメラ適用有無 (デフォルト: `true`)
-    # - `z:` (`Numeric`): パス内の描画に使うデフォルト Z オーダー (デフォルト: `0.0`)
-    # - `blend:` (`Symbol`): パス内の描画に使うデフォルトブレンドモード (デフォルト: `:alpha`)
-    # - `&block`: パス描画用の `Canvas` オブジェクトを渡すブロック (`|c|`)
-    def self.draw_path(camera: true, z: 0.0, blend: :alpha)
-      c = __begin_draw_path(camera, z, blend)
-      yield c
-      __end_draw_path(c)
     end
   end
 end

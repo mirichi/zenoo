@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative '../lib/zenoo'
+require 'zenoo/ext/canvas'
 
 # ==============================================================================
 # Zenoo Vector Graphics (NanoGL / HTML5 Canvas 2D 互換) デモ

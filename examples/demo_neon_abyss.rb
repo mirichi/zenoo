@@ -31,8 +31,8 @@
 # ==============================================================================
 
 require_relative "../lib/zenoo"
-require "zenoo/bone"
-require "zenoo/particle"
+require "zenoo/ext/bone"
+require "zenoo/ext/particle"
 
 WIDTH   = 1280
 HEIGHT  = 720

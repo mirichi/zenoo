@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 require_relative '../lib/zenoo'
-require 'zenoo/ui'
+require 'zenoo/ext/ui'
+require 'zenoo/ext/tween'
 
 # ==============================================================================
 # Zenoo UI (Retained Mode / Sprite-based) Showcase Demo
