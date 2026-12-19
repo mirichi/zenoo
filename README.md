@@ -227,8 +227,8 @@ bin/zenoo serve wasm
 
 - **Windows (MSYS2 / ucrt64)**:
   ```cmd
-  build.bat
-  ruby -Ilib examples\game_zenoo.rb
+  bin\zenoo.bat setup
+  bin\zenoo.bat run examples\game_zenoo.rb
   ```
 
 - **Linux / macOS / 共通 CLI**:
@@ -320,7 +320,6 @@ zenoo/
 ├── patches/                   # 外部依存 (Spinel 等) の対応メモ
 │   └── README.md              # Emscripten 対応状況・暫定注意点メモ
 ├── test/                      # テストコード
-├── build.bat                  # Windows CRuby C 拡張ビルドスクリプト
 └── README.md                  # 本ドキュメント
 ```
 

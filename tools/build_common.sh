@@ -14,13 +14,15 @@ ZENOO_COMMON_C_SRCS=(
     "src/zenoo_gfx.c"
     "src/zenoo_font.c"
     "src/zenoo_audio.c"
-    "src/zenoo_synth.c"
     "src/zenoo_batch.c"
     "src/zenoo_ffi_shim.c"
 )
 
 ZENOO_NATIVE_C_SRCS=("src/glad.c" "${ZENOO_COMMON_C_SRCS[@]}")
 ZENOO_WASM_C_SRCS=("${ZENOO_COMMON_C_SRCS[@]}")
+
+# オプション C 拡張ソース
+ZENOO_EXT_SYNTH_C_SRC="ext/zenoo_synth/zenoo_synth.c"
 
 # Spinel コンパイラの場所を解決
 zenoo_find_spinel() {
@@ -82,10 +84,75 @@ zenoo_needs_c_rebuild() {
     [ ! -f "${obj}" ] && return 0
     [ "${src}" -nt "${obj}" ] && return 0
     local h
-    for h in "${ZENOO_ROOT}"/include/*.h "${ZENOO_ROOT}"/include/glad/*.h; do
+    for h in "${ZENOO_ROOT}"/include/*.h "${ZENOO_ROOT}"/include/glad/*.h "${ZENOO_ROOT}"/ext/zenoo_synth/*.h; do
         [ -e "${h}" ] && [ "${h}" -nt "${obj}" ] && return 0
     done
     return 1
+}
+
+# Ruby エントリファイルから require / require_relative を再帰走査し、zenoo/ext/synth を使用していれば 0 を返す
+zenoo_detect_uses_synth() {
+    local entry_rb="$1"
+    ruby -e '
+entry = File.expand_path(ARGV[0])
+zenoo_lib = File.expand_path("lib", ARGV[1])
+visited = {}
+queue = [entry]
+uses_synth = false
+
+while (path = queue.shift)
+  next if visited[path] || !File.file?(path)
+  visited[path] = true
+  src = File.read(path, encoding: "UTF-8", invalid: :replace, undef: :replace)
+  src.scan(/\brequire(?:_relative)?\s*\(?\s*["\x27]([^"\x27]+)["\x27]\s*\)?/) do |m|
+    req = m[0]
+    if req == "zenoo/ext/synth" || req.end_with?("/zenoo/ext/synth") || req.end_with?("ext/synth.rb")
+      uses_synth = true
+      break
+    end
+    dir = File.dirname(path)
+    candidates = []
+    if req.start_with?(".")
+      candidates << File.expand_path(req, dir)
+      candidates << File.expand_path("#{req}.rb", dir)
+    else
+      candidates << File.expand_path(req, dir)
+      candidates << File.expand_path("#{req}.rb", dir)
+      candidates << File.expand_path(req, zenoo_lib)
+      candidates << File.expand_path("#{req}.rb", zenoo_lib)
+    end
+    cand = candidates.find { |c| File.file?(c) }
+    queue << cand if cand && !visited[cand]
+  end
+  break if uses_synth
+end
+exit(uses_synth ? 0 : 1)
+' "${entry_rb}" "${ZENOO_ROOT}"
+}
+
+# Linux ネイティブ向け synth 拡張オブジェクト (zenoo_synth.o) を差分ビルド
+zenoo_build_native_synth_obj() {
+    local cache_dir="${1:-${HOME}/.cache/zenoo_native}"
+    mkdir -p "${cache_dir}"
+    local src="${ZENOO_ROOT}/${ZENOO_EXT_SYNTH_C_SRC}"
+    local obj="${cache_dir}/zenoo_synth.o"
+    if zenoo_needs_c_rebuild "${src}" "${obj}"; then
+        gcc -O2 -fPIC -I"${ZENOO_ROOT}/include" -I"${ZENOO_ROOT}/ext/zenoo_synth" -c "${src}" -o "${obj}"
+    fi
+    ZENOO_NATIVE_SYNTH_OBJ="${obj}"
+}
+
+# Wasm 向け synth 拡張オブジェクト (zenoo_synth.o) を差分ビルド
+zenoo_build_wasm_synth_obj() {
+    local cache_dir="$1"
+    local opt_level="$2"
+    mkdir -p "${cache_dir}"
+    local src="${ZENOO_ROOT}/${ZENOO_EXT_SYNTH_C_SRC}"
+    local obj="${cache_dir}/zenoo_synth.o"
+    if zenoo_needs_c_rebuild "${src}" "${obj}"; then
+        emcc -c "${opt_level}" -s USE_SDL=3 -s SUPPORT_LONGJMP=emscripten -I"${ZENOO_ROOT}/include" -I"${ZENOO_ROOT}/ext/zenoo_synth" "${src}" -o "${obj}"
+    fi
+    ZENOO_WASM_SYNTH_OBJ="${obj}"
 }
 
 # Linux ネイティブ向け Zenoo C カーネルアーカイブ (libzenoo_spinel.a) を差分ビルド

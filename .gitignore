@@ -9,6 +9,13 @@ ext/zenoo/*.o
 ext/zenoo/*.so
 ext/zenoo/*.bundle
 ext/zenoo/*.dll
+ext/zenoo/*.def
+ext/zenoo_synth/Makefile
+ext/zenoo_synth/*.o
+ext/zenoo_synth/*.so
+ext/zenoo_synth/*.bundle
+ext/zenoo_synth/*.dll
+ext/zenoo_synth/*.def
 mkmf.log
 
 # 一時検証・スクラッチファイル

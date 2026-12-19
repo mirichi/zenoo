@@ -27,6 +27,7 @@ def print_help
         -o, --out <path>                            出力先（native: 実行ファイル, web: 出力ディレクトリ）
         --shell <file.html>                         Wasm 用シェル HTML
         --assets <dir>                              Wasm 用アセットディレクトリ
+        --ext <name>                                リンクする C 拡張を明示指定（例: synth、カンマ区切り可）
       zenoo serve [wasm|examples|samples|dir] [port] ローカル開発サーバー起動
       zenoo help                                    このヘルプを表示
       zenoo --version                               バージョン表示
@@ -75,31 +76,41 @@ def native_extension_path
   File.join(ZENOO_ROOT, 'ext', 'zenoo', "zenoo.#{RbConfig::CONFIG['DLEXT']}")
 end
 
-def native_extension_outdated?
-  so_path = native_extension_path
+def synth_extension_path
+  File.join(ZENOO_ROOT, 'ext', 'zenoo_synth', "zenoo_synth.#{RbConfig::CONFIG['DLEXT']}")
+end
+
+def ext_outdated?(so_path, patterns)
   return true unless File.exist?(so_path)
 
   so_mtime = File.mtime(so_path)
-  patterns = [
-    File.join(ZENOO_ROOT, 'src', '*.c'),
-    File.join(ZENOO_ROOT, 'include', '**', '*.h'),
-    File.join(ZENOO_ROOT, 'ext', 'zenoo', '*.c'),
-    File.join(ZENOO_ROOT, 'ext', 'zenoo', 'extconf.rb')
-  ]
   patterns.any? do |pattern|
     Dir.glob(pattern).any? { |f| File.file?(f) && File.mtime(f) > so_mtime }
   end
 end
 
-def cmd_setup(args)
-  clean = args.include?('--clean')
-  ensure_windows_gcc_env!
+def native_extension_outdated?
+  core_patterns = [
+    File.join(ZENOO_ROOT, 'src', '*.c'),
+    File.join(ZENOO_ROOT, 'include', '**', '*.h'),
+    File.join(ZENOO_ROOT, 'ext', 'zenoo', '*.c'),
+    File.join(ZENOO_ROOT, 'ext', 'zenoo', 'extconf.rb')
+  ]
+  synth_patterns = [
+    File.join(ZENOO_ROOT, 'include', 'zenoo_audio_host.h'),
+    File.join(ZENOO_ROOT, 'ext', 'zenoo_synth', '*.c'),
+    File.join(ZENOO_ROOT, 'ext', 'zenoo_synth', '*.h'),
+    File.join(ZENOO_ROOT, 'ext', 'zenoo_synth', 'extconf.rb')
+  ]
+  ext_outdated?(native_extension_path, core_patterns) ||
+    ext_outdated?(synth_extension_path, synth_patterns)
+end
 
-  ext_dir = File.join(ZENOO_ROOT, 'ext', 'zenoo')
+def build_cruby_ext(label, ext_dir, clean)
   makefile = File.join(ext_dir, 'Makefile')
   extconf = File.join(ext_dir, 'extconf.rb')
 
-  puts '[Zenoo] Building CRuby C extension...'
+  puts "[Zenoo] Building #{label}..."
   Dir.chdir(ext_dir) do
     if clean || !File.exist?(makefile) || File.mtime(extconf) > File.mtime(makefile)
       ok = system(RbConfig.ruby, 'extconf.rb')
@@ -112,7 +123,15 @@ def cmd_setup(args)
     ok = system('make')
     exit 1 unless ok
   end
-  puts "[Zenoo] C extension ready: #{native_extension_path}"
+end
+
+def cmd_setup(args)
+  clean = args.include?('--clean')
+  ensure_windows_gcc_env!
+
+  build_cruby_ext('CRuby core C extension (zenoo.so)', File.join(ZENOO_ROOT, 'ext', 'zenoo'), clean)
+  build_cruby_ext('CRuby synth C extension (zenoo_synth.so)', File.join(ZENOO_ROOT, 'ext', 'zenoo_synth'), clean)
+  puts "[Zenoo] C extensions ready: #{native_extension_path}, #{synth_extension_path}"
 end
 
 def ensure_native_extension_ready!
@@ -229,6 +248,7 @@ def cmd_build(args)
   out_path = nil
   shell_file = nil
   assets_dir = nil
+  ext_list = nil
   src_arg = nil
 
   i = 0
@@ -261,6 +281,13 @@ def cmd_build(args)
     when '--assets'
       i += 1
       assets_dir = args[i]
+    when '--ext'
+      i += 1
+      ext_list = args[i]
+      if ext_list.nil? || ext_list.empty?
+        warn 'Error: --ext には拡張名を指定してください（例: synth）。'
+        exit 1
+      end
     when /^-/
       warn "Error: 不明なオプション: #{a}"
       exit 1
@@ -305,6 +332,7 @@ def cmd_build(args)
       '--shell', to_wsl_path(shell_file),
       '--assets', assets_dir.empty? ? '' : to_wsl_path(assets_dir)
     ]
+    wsl_args += ['--ext', ext_list] if ext_list
     system(*wsl_args)
   else
     cmd_args = [
@@ -316,6 +344,7 @@ def cmd_build(args)
       '--shell', shell_file,
       '--assets', assets_dir
     ]
+    cmd_args += ['--ext', ext_list] if ext_list
     system(*cmd_args)
   end
   exit($?.exitstatus || 1)

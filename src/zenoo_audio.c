@@ -81,9 +81,41 @@ static int parse_ogg_comments_for_loop(const char* filepath, uint64_t* out_start
     return 0;
 }
 
+struct ZenAudioStream {
+    ma_data_source_base ds_base; // 必ず先頭メンバ
+    ma_sound            sound;
+    int                 sound_initialized;
+    int                 sample_rate;
+    int                 channels;
+    ZenAudioStreamCallbacks cb;
+    void*               userdata;
+    struct ZenAudioStream* prev;
+    struct ZenAudioStream* next;
+};
+
+struct ZenAudioMutex {
+#ifndef MA_NO_THREADING
+    ma_mutex mutex;
+#else
+    int dummy;
+#endif
+};
+
 static bool s_audio_initialized = false;
 static ma_resource_manager s_resource_manager;
 static ma_engine s_engine;
+static ZenAudioStream* s_stream_head = NULL;
+
+static void zen_stream_shutdown_all(void) {
+    ZenAudioStream* cur = s_stream_head;
+    while (cur) {
+        if (cur->sound_initialized) {
+            ma_sound_uninit(&cur->sound);
+            cur->sound_initialized = 0;
+        }
+        cur = cur->next;
+    }
+}
 
 // ==========================================
 // ライフサイクル & グローバル制御
@@ -131,24 +163,17 @@ void zen_audio_shutdown(void) {
         return;
     }
 
-    zen__synth_shutdown_all();
+    zen_stream_shutdown_all();
     ma_engine_uninit(&s_engine);
     ma_resource_manager_uninit(&s_resource_manager);
     s_audio_initialized = false;
 }
 
-void* zen__audio_get_engine(void) {
-    if (!s_audio_initialized && !zen_audio_init()) {
-        return NULL;
-    }
-    return (void*)&s_engine;
-}
-
-int zen__audio_is_initialized(void) {
+static int zen_audio_host_is_initialized(void) {
     return s_audio_initialized ? 1 : 0;
 }
 
-int zen__audio_decode_file_f32(
+static int zen_audio_host_decode_file_f32(
     const char* filepath,
     float** out_frames,
     uint64_t* out_frame_count,
@@ -579,4 +604,219 @@ void zen_sound_clear_loop_points(ZenSound* sound) {
     sound->loop_start_pcm = 0;
     sound->loop_end_pcm = 0;
     sound->has_loop_points = 0;
+}
+
+// ==========================================
+// 汎用ストリーミング音源 & ホスト API テーブル
+// ==========================================
+static ma_result zen_stream_on_read(ma_data_source* pDataSource, void* pFramesOut, ma_uint64 frameCount, ma_uint64* pFramesRead) {
+    ZenAudioStream* s = (ZenAudioStream*)pDataSource;
+    float* out = (float*)pFramesOut;
+    if (!s || !out || !s->cb.on_read) {
+        if (pFramesRead) *pFramesRead = 0;
+        return MA_INVALID_ARGS;
+    }
+
+    int at_end = 0;
+    uint64_t got = s->cb.on_read(s->userdata, out, (uint64_t)frameCount, &at_end);
+    if (pFramesRead) *pFramesRead = (ma_uint64)got;
+    return at_end ? MA_AT_END : MA_SUCCESS;
+}
+
+static ma_result zen_stream_on_seek(ma_data_source* pDataSource, ma_uint64 frameIndex) {
+    ZenAudioStream* s = (ZenAudioStream*)pDataSource;
+    if (!s) return MA_INVALID_ARGS;
+    if (s->cb.on_seek) s->cb.on_seek(s->userdata, (uint64_t)frameIndex);
+    return MA_SUCCESS;
+}
+
+static ma_result zen_stream_on_get_data_format(ma_data_source* pDataSource, ma_format* pFormat, ma_uint32* pChannels, ma_uint32* pSampleRate, ma_channel* pChannelMap, size_t channelMapCap) {
+    ZenAudioStream* s = (ZenAudioStream*)pDataSource;
+    ma_uint32 ch = (s && s->channels > 0) ? (ma_uint32)s->channels : 2;
+    ma_uint32 sr = (s && s->sample_rate > 0) ? (ma_uint32)s->sample_rate : 44100;
+    if (pFormat) *pFormat = ma_format_f32;
+    if (pChannels) *pChannels = ch;
+    if (pSampleRate) *pSampleRate = sr;
+    if (pChannelMap) {
+        ma_channel_map_init_standard(ma_standard_channel_map_default, pChannelMap, channelMapCap, ch);
+    }
+    return MA_SUCCESS;
+}
+
+static ma_result zen_stream_on_get_cursor(ma_data_source* pDataSource, ma_uint64* pCursor) {
+    ZenAudioStream* s = (ZenAudioStream*)pDataSource;
+    if (!s || !pCursor) return MA_INVALID_ARGS;
+    *pCursor = s->cb.on_get_cursor ? (ma_uint64)s->cb.on_get_cursor(s->userdata) : 0;
+    return MA_SUCCESS;
+}
+
+static ma_result zen_stream_on_get_length(ma_data_source* pDataSource, ma_uint64* pLength) {
+    ZenAudioStream* s = (ZenAudioStream*)pDataSource;
+    if (!s || !pLength) return MA_INVALID_ARGS;
+    *pLength = s->cb.on_get_length ? (ma_uint64)s->cb.on_get_length(s->userdata) : 0;
+    return MA_SUCCESS;
+}
+
+static ma_result zen_stream_on_set_looping(ma_data_source* pDataSource, ma_bool32 isLooping) {
+    ZenAudioStream* s = (ZenAudioStream*)pDataSource;
+    if (!s) return MA_INVALID_ARGS;
+    if (s->cb.on_set_looping) s->cb.on_set_looping(s->userdata, isLooping ? 1 : 0);
+    return MA_SUCCESS;
+}
+
+static ma_data_source_vtable g_zen_stream_vtable = {
+    zen_stream_on_read,
+    zen_stream_on_seek,
+    zen_stream_on_get_data_format,
+    zen_stream_on_get_cursor,
+    zen_stream_on_get_length,
+    zen_stream_on_set_looping,
+    MA_DATA_SOURCE_SELF_MANAGED_RANGE_AND_LOOP_POINT
+};
+
+static ZenAudioStream* zen_audio_host_stream_create(int sample_rate, int channels, const ZenAudioStreamCallbacks* callbacks, void* userdata) {
+    if (!callbacks || !callbacks->on_read) return NULL;
+    if (!s_audio_initialized && !zen_audio_init()) return NULL;
+
+    ZenAudioStream* s = (ZenAudioStream*)calloc(1, sizeof(ZenAudioStream));
+    if (!s) return NULL;
+
+    s->sample_rate = (sample_rate > 0) ? sample_rate : 44100;
+    s->channels = (channels > 0) ? channels : 2;
+    s->cb = *callbacks;
+    s->userdata = userdata;
+
+    ma_data_source_config ds_cfg = ma_data_source_config_init();
+    ds_cfg.vtable = &g_zen_stream_vtable;
+    if (ma_data_source_init(&ds_cfg, &s->ds_base) != MA_SUCCESS) {
+        free(s);
+        return NULL;
+    }
+
+    if (ma_sound_init_from_data_source(&s_engine, (ma_data_source*)&s->ds_base, 0, NULL, &s->sound) != MA_SUCCESS) {
+        ma_data_source_uninit(&s->ds_base);
+        free(s);
+        return NULL;
+    }
+    s->sound_initialized = 1;
+
+    s->prev = NULL;
+    s->next = s_stream_head;
+    if (s_stream_head) s_stream_head->prev = s;
+    s_stream_head = s;
+    return s;
+}
+
+static void zen_audio_host_stream_destroy(ZenAudioStream* stream) {
+    if (!stream) return;
+    if (stream->sound_initialized && s_audio_initialized) {
+        ma_sound_uninit(&stream->sound);
+        stream->sound_initialized = 0;
+    }
+    if (stream->prev) stream->prev->next = stream->next;
+    else if (s_stream_head == stream) s_stream_head = stream->next;
+    if (stream->next) stream->next->prev = stream->prev;
+    stream->prev = NULL;
+    stream->next = NULL;
+
+    ma_data_source_uninit(&stream->ds_base);
+    free(stream);
+}
+
+static void zen_audio_host_stream_start(ZenAudioStream* stream) {
+    if (stream && stream->sound_initialized) {
+        ma_sound_start(&stream->sound);
+    }
+}
+
+static void zen_audio_host_stream_stop(ZenAudioStream* stream) {
+    if (stream && stream->sound_initialized) {
+        ma_sound_stop(&stream->sound);
+    }
+}
+
+static void zen_audio_host_stream_seek(ZenAudioStream* stream, uint64_t frame_index) {
+    if (stream && stream->sound_initialized) {
+        ma_sound_seek_to_pcm_frame(&stream->sound, (ma_uint64)frame_index);
+    }
+}
+
+static int zen_audio_host_stream_is_playing(const ZenAudioStream* stream) {
+    if (!stream || !stream->sound_initialized) return 0;
+    return ma_sound_is_playing(&stream->sound) ? 1 : 0;
+}
+
+static void zen_audio_host_stream_set_volume(ZenAudioStream* stream, float volume) {
+    if (stream && stream->sound_initialized) {
+        ma_sound_set_volume(&stream->sound, volume);
+    }
+}
+
+static float zen_audio_host_stream_get_volume(const ZenAudioStream* stream) {
+    if (!stream || !stream->sound_initialized) return 1.0f;
+    return ma_sound_get_volume(&stream->sound);
+}
+
+static ZenAudioMutex* zen_audio_host_mutex_create(void) {
+    ZenAudioMutex* m = (ZenAudioMutex*)calloc(1, sizeof(ZenAudioMutex));
+    if (!m) return NULL;
+#ifndef MA_NO_THREADING
+    if (ma_mutex_init(&m->mutex) != MA_SUCCESS) {
+        free(m);
+        return NULL;
+    }
+#endif
+    return m;
+}
+
+static void zen_audio_host_mutex_destroy(ZenAudioMutex* mutex) {
+    if (!mutex) return;
+#ifndef MA_NO_THREADING
+    ma_mutex_uninit(&mutex->mutex);
+#endif
+    free(mutex);
+}
+
+static void zen_audio_host_mutex_lock(ZenAudioMutex* mutex) {
+#ifndef MA_NO_THREADING
+    if (mutex) ma_mutex_lock(&mutex->mutex);
+#else
+    (void)mutex;
+#endif
+}
+
+static void zen_audio_host_mutex_unlock(ZenAudioMutex* mutex) {
+#ifndef MA_NO_THREADING
+    if (mutex) ma_mutex_unlock(&mutex->mutex);
+#else
+    (void)mutex;
+#endif
+}
+
+static void zen_audio_host_free_buffer(void* ptr) {
+    free(ptr);
+}
+
+static const ZenAudioHostApi s_audio_host_api = {
+    ZEN_AUDIO_HOST_ABI_VERSION,
+    zen_audio_host_is_initialized,
+    zen_audio_host_stream_create,
+    zen_audio_host_stream_destroy,
+    zen_audio_host_stream_start,
+    zen_audio_host_stream_stop,
+    zen_audio_host_stream_seek,
+    zen_audio_host_stream_is_playing,
+    zen_audio_host_stream_set_volume,
+    zen_audio_host_stream_get_volume,
+    zen_audio_host_mutex_create,
+    zen_audio_host_mutex_destroy,
+    zen_audio_host_mutex_lock,
+    zen_audio_host_mutex_unlock,
+    zen_audio_host_decode_file_f32,
+    zen_audio_host_free_buffer,
+    zen_sound_load_memory_pcm
+};
+
+const ZenAudioHostApi* zen_audio_get_host_api(void) {
+    return &s_audio_host_api;
 }

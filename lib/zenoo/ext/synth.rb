@@ -2,6 +2,7 @@
 
 require_relative '../sound'
 require_relative 'sound_effect'
+require_relative 'synth/native'
 require_relative 'synth/fm_patch'
 require_relative 'synth/psg_patch'
 require_relative 'synth/pcm_patch'

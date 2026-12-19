@@ -1,16 +1,16 @@
 /*
  * Zenoo リアルタイム統合シンセサイザ (YM2151 FM 8ch + 拡張 PSG 6ch + 同期 PCM 4ch)
  *
- * 注意: Unity Build (ext/zenoo/zenoo_all.c) で zenoo_audio.c と同一翻訳単位に
- *       結合されるため、ここでは MINIAUDIO_IMPLEMENTATION を定義しない。
+ * miniaudio.h に依存せず、ZenAudioHostApi 関数ポインタテーブル経由で
+ * コアの汎用ストリーミング音源・排他ロック・デコーダを利用する。
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
 
-#include "miniaudio.h"
-#include "zenoo_internal.h"
+#include "zenoo_audio_host.h"
+#include "zenoo_synth.h"
 
 #define ZEN_SYNTH_FM_CH     8
 #define ZEN_SYNTH_PSG_CH    6
@@ -85,6 +85,7 @@ struct ZenSynthPcm {
     uint64_t loop_start;
     uint64_t loop_end;
     int      has_loop;
+    int      from_host_alloc;
     int      ref_count;
 };
 
@@ -230,17 +231,11 @@ typedef struct {
 } ZenPcmVoice;
 
 // ==========================================
-// 統合シンセサイザ本体 (ma_data_source 先頭配置)
+// 統合シンセサイザ本体
 // ==========================================
 struct ZenSynth {
-    ma_data_source_base ds_base; // 必ず先頭メンバ
-    ma_sound            sound;
-    int                 sound_initialized;
-    ma_mutex            lock;
-    int                 lock_initialized;
-
-    struct ZenSynth*    prev;
-    struct ZenSynth*    next;
+    ZenAudioStream* stream;
+    ZenAudioMutex*  lock;
 
     int    sample_rate;
     double inv_sr;
@@ -378,7 +373,22 @@ static const uint8_t s_dt1_table[4][32]  = {
 static ZenFmPatchData  s_stage_fm;
 static ZenPsgPatchData s_stage_psg;
 
-static ZenSynth* s_synth_head = NULL;
+static const ZenAudioHostApi* s_host_api = NULL;
+
+void zen_synth_set_host_api(const ZenAudioHostApi* api) {
+    s_host_api = api;
+}
+
+static const ZenAudioHostApi* synth_host(void) {
+#ifdef ZENOO_SYNTH_SHARED
+    return s_host_api;
+#else
+    if (!s_host_api) {
+        s_host_api = zen_audio_get_host_api();
+    }
+    return s_host_api;
+#endif
+}
 
 static void synth_init_tables(void) {
     if (s_tables_initialized) return;
@@ -408,23 +418,17 @@ static float clamp_float(float v, float lo, float hi) {
 }
 
 static void synth_lock(ZenSynth* s) {
-#ifndef MA_NO_THREADING
-    if (s && s->lock_initialized) {
-        ma_mutex_lock(&s->lock);
+    const ZenAudioHostApi* api = synth_host();
+    if (api && api->mutex_lock && s && s->lock) {
+        api->mutex_lock(s->lock);
     }
-#else
-    (void)s;
-#endif
 }
 
 static void synth_unlock(ZenSynth* s) {
-#ifndef MA_NO_THREADING
-    if (s && s->lock_initialized) {
-        ma_mutex_unlock(&s->lock);
+    const ZenAudioHostApi* api = synth_host();
+    if (api && api->mutex_unlock && s && s->lock) {
+        api->mutex_unlock(s->lock);
     }
-#else
-    (void)s;
-#endif
 }
 
 // ==========================================
@@ -469,13 +473,19 @@ ZenSynthPcm* zen_synth_pcm_load_file(const char* filepath) {
     uint64_t loop_end = 0;
     int has_loop = 0;
 
-    if (!zen__audio_decode_file_f32(filepath, &frames, &frame_count, &channels, &sample_rate, &loop_start, &loop_end, &has_loop)) {
+    const ZenAudioHostApi* api = synth_host();
+    if (!api || !api->decode_file_f32) {
+        return NULL;
+    }
+
+    if (!api->decode_file_f32(filepath, &frames, &frame_count, &channels, &sample_rate, &loop_start, &loop_end, &has_loop)) {
         return NULL;
     }
 
     ZenSynthPcm* p = (ZenSynthPcm*)calloc(1, sizeof(ZenSynthPcm));
     if (!p) {
-        free(frames);
+        if (api->free_buffer) api->free_buffer(frames);
+        else free(frames);
         return NULL;
     }
     p->frames = frames;
@@ -483,6 +493,7 @@ ZenSynthPcm* zen_synth_pcm_load_file(const char* filepath) {
     p->channels = channels;
     p->sample_rate = sample_rate;
     p->has_loop = has_loop ? 1 : 0;
+    p->from_host_alloc = 1;
     p->loop_start = loop_start;
     p->loop_end = (loop_end > loop_start && loop_end <= frame_count) ? loop_end : frame_count;
     p->ref_count = 1;
@@ -499,7 +510,12 @@ void zen_synth_pcm_release(ZenSynthPcm* pcm) {
     if (!pcm) return;
     pcm->ref_count--;
     if (pcm->ref_count <= 0) {
-        free(pcm->frames);
+        if (pcm->from_host_alloc) {
+            const ZenAudioHostApi* api = synth_host();
+            if (api && api->free_buffer) api->free_buffer(pcm->frames);
+        } else {
+            free(pcm->frames);
+        }
         free(pcm);
     }
 }
@@ -1671,54 +1687,48 @@ static uint32_t synth_render_frames_locked(ZenSynth* s, float* out_lr, uint32_t 
 }
 
 // ==========================================
-// miniaudio カスタムデータソース コールバック
+// 汎用オーディオストリーム コールバック
 // ==========================================
-static ma_result synth_ds_on_read(ma_data_source* pDataSource, void* pFramesOut, ma_uint64 frameCount, ma_uint64* pFramesRead) {
-    ZenSynth* s = (ZenSynth*)pDataSource;
-    float* out = (float*)pFramesOut;
-    if (!s || !out) {
-        if (pFramesRead) *pFramesRead = 0;
-        return MA_INVALID_ARGS;
-    }
+static uint64_t synth_stream_on_read(void* userdata, float* out, uint64_t frame_count, int* out_at_end) {
+    ZenSynth* s = (ZenSynth*)userdata;
+    if (out_at_end) *out_at_end = 0;
+    if (!s || !out) return 0;
 
     synth_lock(s);
 
     if (s->paused) {
-        memset(out, 0, (size_t)frameCount * 2 * sizeof(float));
-        if (pFramesRead) *pFramesRead = frameCount;
+        memset(out, 0, (size_t)frame_count * 2 * sizeof(float));
         synth_unlock(s);
-        return MA_SUCCESS;
+        return frame_count;
     }
 
     if (s->events_count > 0) {
         if (!s->seq_playing) {
-            if (pFramesRead) *pFramesRead = 0;
+            if (out_at_end) *out_at_end = 1;
             synth_unlock(s);
-            return MA_AT_END;
+            return 0;
         }
-        uint32_t got = synth_render_frames_locked(s, out, (uint32_t)frameCount, 1);
-        if (pFramesRead) *pFramesRead = (ma_uint64)got;
+        uint32_t got = synth_render_frames_locked(s, out, (uint32_t)frame_count, 1);
+        if (got == 0 && out_at_end) *out_at_end = 1;
         synth_unlock(s);
-        return (got == 0) ? MA_AT_END : MA_SUCCESS;
+        return (uint64_t)got;
     } else {
         if (!s->live_active) {
-            memset(out, 0, (size_t)frameCount * 2 * sizeof(float));
-            if (pFramesRead) *pFramesRead = frameCount;
+            memset(out, 0, (size_t)frame_count * 2 * sizeof(float));
             synth_unlock(s);
-            return MA_SUCCESS;
+            return frame_count;
         }
-        uint32_t got = synth_render_frames_locked(s, out, (uint32_t)frameCount, 1);
-        if (pFramesRead) *pFramesRead = (ma_uint64)got;
+        uint32_t got = synth_render_frames_locked(s, out, (uint32_t)frame_count, 1);
         synth_unlock(s);
-        return MA_SUCCESS;
+        return (uint64_t)got;
     }
 }
 
-static ma_result synth_ds_on_seek(ma_data_source* pDataSource, ma_uint64 frameIndex) {
-    ZenSynth* s = (ZenSynth*)pDataSource;
-    if (!s) return MA_INVALID_ARGS;
+static void synth_stream_on_seek(void* userdata, uint64_t frame_index) {
+    ZenSynth* s = (ZenSynth*)userdata;
+    if (!s) return;
     synth_lock(s);
-    double target = (double)frameIndex * s->inv_sr;
+    double target = (double)frame_index * s->inv_sr;
     if (target < 0.0) target = 0.0;
     s->song_time = target;
     s->event_cursor = 0;
@@ -1726,76 +1736,50 @@ static ma_result synth_ds_on_seek(ma_data_source* pDataSource, ma_uint64 frameIn
         s->event_cursor++;
     }
     synth_unlock(s);
-    return MA_SUCCESS;
 }
 
-static ma_result synth_ds_on_get_data_format(ma_data_source* pDataSource, ma_format* pFormat, ma_uint32* pChannels, ma_uint32* pSampleRate, ma_channel* pChannelMap, size_t channelMapCap) {
-    ZenSynth* s = (ZenSynth*)pDataSource;
-    if (pFormat) *pFormat = ma_format_f32;
-    if (pChannels) *pChannels = 2;
-    if (pSampleRate) *pSampleRate = s ? (ma_uint32)s->sample_rate : 44100;
-    if (pChannelMap) {
-        ma_channel_map_init_standard(ma_standard_channel_map_default, pChannelMap, channelMapCap, 2);
-    }
-    return MA_SUCCESS;
-}
-
-static ma_result synth_ds_on_get_cursor(ma_data_source* pDataSource, ma_uint64* pCursor) {
-    ZenSynth* s = (ZenSynth*)pDataSource;
-    if (!s || !pCursor) return MA_INVALID_ARGS;
+static uint64_t synth_stream_on_get_cursor(void* userdata) {
+    ZenSynth* s = (ZenSynth*)userdata;
+    if (!s) return 0;
     synth_lock(s);
-    *pCursor = (ma_uint64)(s->song_time * (double)s->sample_rate);
+    uint64_t cursor = (uint64_t)(s->song_time * (double)s->sample_rate);
     synth_unlock(s);
-    return MA_SUCCESS;
+    return cursor;
 }
 
-static ma_result synth_ds_on_get_length(ma_data_source* pDataSource, ma_uint64* pLength) {
-    ZenSynth* s = (ZenSynth*)pDataSource;
-    if (!s || !pLength) return MA_INVALID_ARGS;
+static uint64_t synth_stream_on_get_length(void* userdata) {
+    ZenSynth* s = (ZenSynth*)userdata;
+    if (!s) return 0;
     synth_lock(s);
-    *pLength = (s->events_count > 0) ? (ma_uint64)(s->duration * (double)s->sample_rate) : 0;
+    uint64_t len = (s->events_count > 0) ? (uint64_t)(s->duration * (double)s->sample_rate) : 0;
     synth_unlock(s);
-    return MA_SUCCESS;
+    return len;
 }
 
-static ma_result synth_ds_on_set_looping(ma_data_source* pDataSource, ma_bool32 isLooping) {
-    ZenSynth* s = (ZenSynth*)pDataSource;
-    if (!s) return MA_INVALID_ARGS;
+static void synth_stream_on_set_looping(void* userdata, int is_looping) {
+    ZenSynth* s = (ZenSynth*)userdata;
+    if (!s) return;
     synth_lock(s);
-    s->looping = isLooping ? 1 : 0;
+    s->looping = is_looping ? 1 : 0;
     synth_unlock(s);
-    return MA_SUCCESS;
 }
 
-static ma_data_source_vtable g_synth_ds_vtable = {
-    synth_ds_on_read,
-    synth_ds_on_seek,
-    synth_ds_on_get_data_format,
-    synth_ds_on_get_cursor,
-    synth_ds_on_get_length,
-    synth_ds_on_set_looping,
-    MA_DATA_SOURCE_SELF_MANAGED_RANGE_AND_LOOP_POINT
+static const ZenAudioStreamCallbacks g_synth_stream_cb = {
+    synth_stream_on_read,
+    synth_stream_on_seek,
+    synth_stream_on_get_cursor,
+    synth_stream_on_get_length,
+    synth_stream_on_set_looping
 };
 
 // ==========================================
-// ライフサイクル & 終了管理
+// ライフサイクル
 // ==========================================
-void zen__synth_shutdown_all(void) {
-    ZenSynth* cur = s_synth_head;
-    while (cur) {
-        if (cur->sound_initialized) {
-            ma_sound_uninit(&cur->sound);
-            cur->sound_initialized = 0;
-        }
-        cur = cur->next;
-    }
-}
-
 ZenSynth* zen_synth_create(int sample_rate, double clock_hz) {
     synth_init_tables();
 
-    ma_engine* engine = (ma_engine*)zen__audio_get_engine();
-    if (!engine) {
+    const ZenAudioHostApi* api = synth_host();
+    if (!api || !api->stream_create) {
         return NULL;
     }
 
@@ -1823,38 +1807,20 @@ ZenSynth* zen_synth_create(int sample_rate, double clock_hz) {
     }
     synth_reset_voices_locked(s);
 
-#ifndef MA_NO_THREADING
-    if (ma_mutex_init(&s->lock) != MA_SUCCESS) {
+    if (api->mutex_create) {
+        s->lock = api->mutex_create();
+        if (!s->lock) {
+            free(s);
+            return NULL;
+        }
+    }
+
+    s->stream = api->stream_create(sr, 2, &g_synth_stream_cb, s);
+    if (!s->stream) {
+        if (s->lock && api->mutex_destroy) api->mutex_destroy(s->lock);
         free(s);
         return NULL;
     }
-    s->lock_initialized = 1;
-#endif
-
-    ma_data_source_config ds_cfg = ma_data_source_config_init();
-    ds_cfg.vtable = &g_synth_ds_vtable;
-    if (ma_data_source_init(&ds_cfg, &s->ds_base) != MA_SUCCESS) {
-#ifndef MA_NO_THREADING
-        ma_mutex_uninit(&s->lock);
-#endif
-        free(s);
-        return NULL;
-    }
-
-    if (ma_sound_init_from_data_source(engine, (ma_data_source*)&s->ds_base, 0, NULL, &s->sound) != MA_SUCCESS) {
-        ma_data_source_uninit(&s->ds_base);
-#ifndef MA_NO_THREADING
-        ma_mutex_uninit(&s->lock);
-#endif
-        free(s);
-        return NULL;
-    }
-    s->sound_initialized = 1;
-
-    s->prev = NULL;
-    s->next = s_synth_head;
-    if (s_synth_head) s_synth_head->prev = s;
-    s_synth_head = s;
 
     return s;
 }
@@ -1862,25 +1828,16 @@ ZenSynth* zen_synth_create(int sample_rate, double clock_hz) {
 void zen_synth_destroy(ZenSynth* synth) {
     if (!synth) return;
 
-    // 必ずロック外で ma_sound_uninit を完了させ、オーディオスレッドを停止する
-    if (synth->sound_initialized && zen__audio_is_initialized()) {
-        ma_sound_uninit(&synth->sound);
-        synth->sound_initialized = 0;
+    const ZenAudioHostApi* api = synth_host();
+    // 必ずロック外で stream_destroy を完了させ、オーディオスレッドを停止する
+    if (synth->stream && api && api->stream_destroy) {
+        api->stream_destroy(synth->stream);
+        synth->stream = NULL;
     }
-
-    if (synth->prev) synth->prev->next = synth->next;
-    else if (s_synth_head == synth) s_synth_head = synth->next;
-    if (synth->next) synth->next->prev = synth->prev;
-    synth->prev = NULL;
-    synth->next = NULL;
-
-    ma_data_source_uninit(&synth->ds_base);
-#ifndef MA_NO_THREADING
-    if (synth->lock_initialized) {
-        ma_mutex_uninit(&synth->lock);
-        synth->lock_initialized = 0;
+    if (synth->lock && api && api->mutex_destroy) {
+        api->mutex_destroy(synth->lock);
+        synth->lock = NULL;
     }
-#endif
 
     for (uint32_t i = 0; i < synth->patches_count; ++i) {
         if (synth->patches[i].kind == SYNTH_PATCH_PCM && synth->patches[i].u.pcm.pcm) {
@@ -1919,17 +1876,19 @@ void zen_synth_play(ZenSynth* synth) {
     }
     synth_unlock(synth);
 
-    if (synth->sound_initialized) {
-        ma_sound_seek_to_pcm_frame(&synth->sound, 0);
-        ma_sound_start(&synth->sound);
+    const ZenAudioHostApi* api = synth_host();
+    if (synth->stream && api) {
+        if (api->stream_seek) api->stream_seek(synth->stream, 0);
+        if (api->stream_start) api->stream_start(synth->stream);
     }
 }
 
 void zen_synth_stop(ZenSynth* synth) {
     if (!synth) return;
-    if (synth->sound_initialized) {
-        ma_sound_stop(&synth->sound);
-        ma_sound_seek_to_pcm_frame(&synth->sound, 0);
+    const ZenAudioHostApi* api = synth_host();
+    if (synth->stream && api) {
+        if (api->stream_stop) api->stream_stop(synth->stream);
+        if (api->stream_seek) api->stream_seek(synth->stream, 0);
     }
     synth_lock(synth);
     synth->paused = 0;
@@ -1943,8 +1902,9 @@ void zen_synth_stop(ZenSynth* synth) {
 
 void zen_synth_pause(ZenSynth* synth) {
     if (!synth) return;
-    if (synth->sound_initialized) {
-        ma_sound_stop(&synth->sound);
+    const ZenAudioHostApi* api = synth_host();
+    if (synth->stream && api && api->stream_stop) {
+        api->stream_stop(synth->stream);
     }
     synth_lock(synth);
     if ((synth->events_count > 0 && synth->seq_playing) ||
@@ -1963,14 +1923,16 @@ void zen_synth_resume(ZenSynth* synth) {
         need_start = 1;
     }
     synth_unlock(synth);
-    if (need_start && synth->sound_initialized) {
-        ma_sound_start(&synth->sound);
+    const ZenAudioHostApi* api = synth_host();
+    if (need_start && synth->stream && api && api->stream_start) {
+        api->stream_start(synth->stream);
     }
 }
 
 int zen_synth_is_playing(const ZenSynth* synth) {
-    if (!synth || !synth->sound_initialized) return 0;
-    if (!ma_sound_is_playing(&synth->sound)) return 0;
+    const ZenAudioHostApi* api = synth_host();
+    if (!synth || !synth->stream || !api || !api->stream_is_playing) return 0;
+    if (!api->stream_is_playing(synth->stream)) return 0;
     if (synth->paused) return 0;
     if (synth->events_count > 0) {
         return synth->seq_playing ? 1 : 0;
@@ -1981,15 +1943,17 @@ int zen_synth_is_playing(const ZenSynth* synth) {
 void zen_synth_set_volume(ZenSynth* synth, float volume) {
     if (!synth) return;
     synth->volume = volume;
-    if (synth->sound_initialized) {
-        ma_sound_set_volume(&synth->sound, volume);
+    const ZenAudioHostApi* api = synth_host();
+    if (synth->stream && api && api->stream_set_volume) {
+        api->stream_set_volume(synth->stream, volume);
     }
 }
 
 float zen_synth_get_volume(const ZenSynth* synth) {
     if (!synth) return 0.0f;
-    if (synth->sound_initialized) {
-        return ma_sound_get_volume(&synth->sound);
+    const ZenAudioHostApi* api = synth_host();
+    if (synth->stream && api && api->stream_get_volume) {
+        return api->stream_get_volume(synth->stream);
     }
     return synth->volume;
 }
@@ -2533,7 +2497,12 @@ ZenSound* zen_synth_render_to_sound(ZenSynth* synth, int frames, float gain) {
     int sr = synth->sample_rate;
     synth_unlock(synth);
 
-    ZenSound* snd = zen_sound_load_memory_pcm(buf, frames, 2, sr);
+    const ZenAudioHostApi* api = synth_host();
+    if (!api || !api->sound_load_memory_pcm) {
+        free(buf);
+        return NULL;
+    }
+    ZenSound* snd = api->sound_load_memory_pcm(buf, frames, 2, sr);
     free(buf);
     return snd;
 }
@@ -2571,4 +2540,9 @@ int zen_synth_offline_sample_count(const ZenSynth* synth) {
 float zen_synth_offline_sample(const ZenSynth* synth, int index) {
     if (!synth || !synth->offline_pcm || index < 0 || index >= synth->offline_sample_count) return 0.0f;
     return synth->offline_pcm[index];
+}
+
+ZenSynthPcm* zen_ffi_synth_pcm_create_memory(const void* pcm_data, int frame_count, int channels, int sample_rate) {
+    if (!pcm_data || frame_count <= 0) return NULL;
+    return zen_synth_pcm_create_memory((const float*)pcm_data, frame_count, channels, sample_rate);
 }

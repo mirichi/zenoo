@@ -65,11 +65,18 @@ build_single_sample() {
     rm -rf "${tmp_out}"
     mkdir -p "${tmp_out}"
 
+    local extra_links=()
+    if zenoo_detect_uses_synth "${STAGE_DIR}/${src_rb}"; then
+        zenoo_build_wasm_synth_obj "${CACHE_DIR}" "${OPT_LEVEL}"
+        extra_links+=(--link "${ZENOO_WASM_SYNTH_OBJ}")
+    fi
+
     "${SPINEL_BIN}" --target=wasm32-emscripten --no-inline-hot "-O${OPT_NUM}" \
         "${SPINEL_DEBUG_FLAG[@]}" \
         -I"${STAGE_DIR}/lib" "${STAGE_DIR}/${src_rb}" \
         -o "${tmp_out}/index.html" \
         "${ZENOO_WASM_LINK_FLAGS[@]}" \
+        "${extra_links[@]}" \
         --link "--shell-file=${STAGE_DIR}/${shell_file}"
 
     zenoo_patch_emscripten_js "${tmp_out}/index.js"

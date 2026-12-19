@@ -16,6 +16,8 @@ OUT_PATH=""
 MODE="${BUILD_MODE:-release}"
 SHELL_FILE="${ZENOO_ROOT}/tools/templates/web_shell.html"
 ASSETS_DIR=""
+EXT_LIST=""
+EXT_SPECIFIED=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -43,6 +45,11 @@ while [ $# -gt 0 ]; do
             ASSETS_DIR="${2-}"
             shift 2
             ;;
+        --ext)
+            EXT_LIST="${2-}"
+            EXT_SPECIFIED=1
+            shift 2
+            ;;
         *)
             echo "Unknown option: $1"
             exit 1
@@ -57,17 +64,43 @@ fi
 
 zenoo_find_spinel
 
+USE_SYNTH=0
+if [ "${EXT_SPECIFIED}" -eq 1 ]; then
+    case ",${EXT_LIST}," in
+        *,synth,*) USE_SYNTH=1 ;;
+    esac
+else
+    if zenoo_detect_uses_synth "${SRC_RB}"; then
+        USE_SYNTH=1
+    fi
+fi
+
+if [ "${USE_SYNTH}" -eq 1 ]; then
+    echo "=== Extensions: synth ==="
+else
+    echo "=== Extensions: none (core only) ==="
+fi
+
 case "${TARGET}" in
     native)
         OUT_PATH="${OUT_PATH:-build/$(basename "${SRC_RB}" .rb)}"
+        NATIVE_CACHE="${NATIVE_CACHE_DIR:-${HOME}/.cache/zenoo_native}"
         echo "=== [1/2] Preparing Zenoo Spinel C Archive (cached) ==="
-        zenoo_build_native_archive "${NATIVE_CACHE_DIR:-${HOME}/.cache/zenoo_native}"
+        zenoo_build_native_archive "${NATIVE_CACHE}"
         echo "  -> ${ZENOO_NATIVE_ARCHIVE}"
+
+        EXTRA_NATIVE_LINKS=()
+        if [ "${USE_SYNTH}" -eq 1 ]; then
+            zenoo_build_native_synth_obj "${NATIVE_CACHE}"
+            EXTRA_NATIVE_LINKS+=(--link "${ZENOO_NATIVE_SYNTH_OBJ}")
+            echo "  -> ${ZENOO_NATIVE_SYNTH_OBJ}"
+        fi
 
         mkdir -p "$(dirname "${OUT_PATH}")"
         echo "=== [2/2] AOT Compiling Ruby app: ${SRC_RB} ==="
         "${SPINEL_BIN}" --no-inline-hot -I"${ZENOO_ROOT}/lib" "${SRC_RB}" -o "${OUT_PATH}" \
             --link "${ZENOO_NATIVE_ARCHIVE}" \
+            "${EXTRA_NATIVE_LINKS[@]}" \
             "${ZENOO_SDL_LINK_FLAGS[@]}" \
             --link -lSDL3 \
             --link -lGL \
@@ -89,6 +122,13 @@ case "${TARGET}" in
         PRE_JS="${ZENOO_ROOT}/tools/templates/wasm_pre.js"
         zenoo_setup_wasm_flags "${CACHE_DIR}" "${PRE_JS}" "${ASSETS_DIR}" "${OPT_LEVEL}" "${DEBUG_FLAGS:--g0}"
 
+        EXTRA_WASM_LINKS=()
+        if [ "${USE_SYNTH}" -eq 1 ]; then
+            zenoo_build_wasm_synth_obj "${CACHE_DIR}" "${OPT_LEVEL}"
+            EXTRA_WASM_LINKS+=(--link "${ZENOO_WASM_SYNTH_OBJ}")
+            echo "  -> ${ZENOO_WASM_SYNTH_OBJ}"
+        fi
+
         # NTFS 共有違反回避のため Linux 側 /tmp に出力してからコピー
         TMP_OUT="/tmp/zenoo_app_wasm_$$"
         cleanup() {
@@ -108,6 +148,7 @@ case "${TARGET}" in
             -I"${ZENOO_ROOT}/lib" "${SRC_RB}" \
             -o "${TMP_OUT}/index.html" \
             "${ZENOO_WASM_LINK_FLAGS[@]}" \
+            "${EXTRA_WASM_LINKS[@]}" \
             --link "--shell-file=${SHELL_FILE}"
 
         zenoo_patch_emscripten_js "${TMP_OUT}/index.js"

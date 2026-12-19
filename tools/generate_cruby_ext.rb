@@ -211,3 +211,87 @@ out << "}"
 
 File.write(OUT_PATH, out.join("\n") + "\n", mode: "wb:UTF-8")
 puts "Generated #{OUT_PATH} (#{funcs.length + 1} singleton methods on Zenoo::Native::C)"
+
+# ==========================================
+# Synth Extension Wrapper Generation
+# ==========================================
+SYNTH_FFI_PATH = File.expand_path("../ext/spinel/zenoo_synth_ffi.rb", __dir__)
+SYNTH_OUT_PATH = File.expand_path("../ext/zenoo_synth/zenoo_synth_ext.c", __dir__)
+
+synth_funcs = []
+File.readlines(SYNTH_FFI_PATH, encoding: "UTF-8").each do |line|
+  next unless line =~ /^\s*ffi_func\s+:([a-zA-Z0-9_]+),\s*\[(.*?)\],\s*:([a-zA-Z0-9_]+)/
+
+  name = Regexp.last_match(1)
+  raw_args = Regexp.last_match(2).strip
+  ret = Regexp.last_match(3)
+  args = raw_args.empty? ? [] : raw_args.scan(/:([a-zA-Z0-9_]+)/).flatten
+  synth_funcs << { name: name, args: args, ret: ret }
+end
+
+sout = []
+sout << <<~'C'
+  /*
+   * AUTO-GENERATED FILE — DO NOT EDIT DIRECTLY.
+   * Generated from ext/spinel/zenoo_synth_ffi.rb by tools/generate_cruby_ext.rb
+   */
+  #include <ruby.h>
+  #include <stdint.h>
+  #include "../../include/zenoo_audio_host.h"
+  #include "zenoo_synth.h"
+
+C
+
+synth_funcs.each do |f|
+  params = ["VALUE self"] + f[:args].each_index.map { |i| "VALUE arg#{i}" }
+  sout << "static VALUE cruby_#{f[:name]}(#{params.join(', ')}) {"
+  sout << "    (void)self;"
+
+  f[:args].each_with_index do |t, i|
+    spec = TYPE_MAP.fetch(t) { raise "Unsupported arg FFI type :#{t} in #{f[:name]}" }
+    raise "Arg type :#{t} missing converter in #{f[:name]}" unless spec[:to_c]
+
+    sout << "    #{spec[:to_c].call("arg#{i}", i)}"
+  end
+
+  call_args = f[:args].each_index.map { |i| "c_arg#{i}" }.join(", ")
+  call_expr = "#{f[:name]}(#{call_args})"
+
+  if f[:ret] == "void"
+    sout << "    #{call_expr};"
+    sout << "    return Qnil;"
+  else
+    spec = TYPE_MAP.fetch(f[:ret]) { raise "Unsupported return FFI type :#{f[:ret]} in #{f[:name]}" }
+    raise "Return type :#{f[:ret]} missing converter in #{f[:name]}" unless spec[:from_c]
+
+    ret_decl = f[:ret] == "ptr" ? "void* ret = (void*)(#{call_expr});" : "#{spec[:c_type]} ret = #{call_expr};"
+    sout << "    #{ret_decl}"
+    sout << "    return #{spec[:from_c].call('ret')};"
+  end
+
+  sout << "}"
+  sout << ""
+end
+
+sout << <<~'C'
+  void Init_zenoo_synth(void) {
+      VALUE rb_mZenoo = rb_define_module("Zenoo");
+      VALUE rb_mNative = rb_define_module_under(rb_mZenoo, "Native");
+      VALUE rb_mCoreC = rb_define_module_under(rb_mNative, "C");
+      VALUE v_api = rb_funcall(rb_mCoreC, rb_intern("zen_audio_get_host_api"), 0);
+      if (!NIL_P(v_api)) {
+          zen_synth_set_host_api((const ZenAudioHostApi*)(uintptr_t)NUM2ULL(v_api));
+      }
+
+      VALUE rb_mSynthNative = rb_define_module_under(rb_mZenoo, "SynthNative");
+      VALUE rb_mC = rb_define_module_under(rb_mSynthNative, "C");
+
+C
+
+synth_funcs.each do |f|
+  sout << "    rb_define_singleton_method(rb_mC, \"#{f[:name]}\", cruby_#{f[:name]}, #{f[:args].length});"
+end
+sout << "}"
+
+File.write(SYNTH_OUT_PATH, sout.join("\n") + "\n", mode: "wb:UTF-8")
+puts "Generated #{SYNTH_OUT_PATH} (#{synth_funcs.length} singleton methods on Zenoo::SynthNative::C)"
