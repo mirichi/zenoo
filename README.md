@@ -29,7 +29,7 @@ DXRuby に着想を得た直感的な API を備え、デスクトップ（CRuby
 Spinel AOT コンパイラにより WebAssembly 出力に対応しており、ブラウザ上で動作するインタラクティブデモを GitHub Pages にて公開しています。
 👉 **[Zenoo WebAssembly Showcase (GitHub Pages)](https://mirichi.github.io/zenoo/)**
 
-`./build_pages.sh` を実行すると、隣接ディレクトリ `../zenoo-pages/examples/` に WebAssembly 向けにビルドされた **全 24 種類のデモ・ツール** とポータルハブ（`index.html`）が生成されます（また `./build_samples.sh` により `samples/` 配下の基礎サンプル群が `../zenoo-pages/samples/` に出力されます）。
+`./tools/build_pages.sh` を実行すると、隣接ディレクトリ `../zenoo-pages/examples/` に WebAssembly 向けにビルドされた **全 24 種類のデモ・ツール** とポータルハブ（`index.html`）が生成されます（また `./tools/build_samples.sh` により `samples/` 配下の基礎サンプル群が `../zenoo-pages/samples/` に出力されます）。
 
 | デモ名 | 出力パス (`../zenoo-pages/examples/`) | 内容 |
 |---|---|---|
@@ -145,16 +145,37 @@ jump_sound.play
 
 ## 🛠️ ビルドと実行
 
+### ユーザー向け CLI (`bin/zenoo` / `bin/zenoo.bat`)
+
+プロジェクト作成・実行・ビルド・配信を 1 つの CLI から行えます（Windows では `bin\zenoo.bat` を使用し、`build` は自動的に WSL 上で実行されます）。
+
+```bash
+# CRuby C 拡張のセットアップ (初回のみ)
+bin/zenoo setup
+
+# 最小ゲームプロジェクトの雛形を作成
+bin/zenoo new my_game
+
+# CRuby で実行 (C 拡張が古い場合のみ自動ビルド)
+bin/zenoo run my_game/main.rb
+
+# Spinel ネイティブバイナリ AOT ビルド (出力: build/<name>)
+bin/zenoo build my_game/main.rb
+
+# 単体 Wasm ビルド (出力: build/wasm/index.html)
+bin/zenoo build --web --mode dev my_game/main.rb
+```
+
 ### ローカル開発サーバーの起動
 
 ```bash
 # ../zenoo-pages (examples/ & samples/) をポート 8088 で配信
-ruby server.rb
+bin/zenoo serve
 
-# サブディレクトリ指定 (examples / samples は 8088、build/wasm は 8089)
-ruby server.rb examples
-ruby server.rb samples
-ruby server.rb wasm
+# サブディレクトリ指定 (examples / samples は 8088、build/wasm は 8089、任意ディレクトリ指定も可)
+bin/zenoo serve examples
+bin/zenoo serve samples
+bin/zenoo serve wasm
 
 # ブラウザでアクセス:
 # PC: http://localhost:8088/examples/ (または /samples/)
@@ -167,22 +188,22 @@ WSL2 または Linux 環境で以下を実行します：
 
 ```bash
 # ショーケース全 24 デモ＆ツールを ../zenoo-pages/examples/ に出力
-./build_pages.sh
+./tools/build_pages.sh
 
 # 基礎サンプル集 (samples/*.rb) を ../zenoo-pages/samples/ に出力
-./build_samples.sh
+./tools/build_samples.sh
 ```
-特定ターゲットのみビルドする場合は `./build_pages.sh game` のように引数を指定できます（出力先ルートは環境変数 `PAGES_ROOT` で変更可能、デフォルト `../zenoo-pages`）。
+特定ターゲットのみビルドする場合は `./tools/build_pages.sh game` のように引数を指定できます（出力先ルートは環境変数 `PAGES_ROOT` で変更可能、デフォルト `../zenoo-pages`）。
 
 #### Wasm ビルドモードの指定 (速度優先 / 開発イテレーション)
 
-環境変数 `BUILD_MODE` を指定することで、ビルド速度（開発イテレーション）と実行速度を切り替えることができます：
+環境変数 `BUILD_MODE` または `--mode` を指定することで、ビルド速度（開発イテレーション）と実行速度を切り替えることができます：
 
 | モード | 指定例 | 最適化 | 特徴・用途 |
 |---|---|---|---|
-| **`dev`** / `fast` | `BUILD_MODE=dev ./build_pages.sh game` | `-O1` | **ビルド速度最優先**。試行錯誤・デバッグ用（`build_samples.sh` のデフォルト） |
-| **`release`** | `BUILD_MODE=release ./build_pages.sh game` | `-O2` | **標準リリース最適化**。速度と安定性のバランス重視（`build_wasm.sh` のデフォルト） |
-| **`max`** / `o3` | `BUILD_MODE=max ./build_pages.sh game` | `-O3` | **最高実行速度**（`build_pages.sh` のデフォルト） |
+| **`dev`** / `fast` | `BUILD_MODE=dev ./tools/build_pages.sh game` | `-O1` | **ビルド速度最優先**。試行錯誤・デバッグ用（`tools/build_samples.sh` のデフォルト） |
+| **`release`** | `BUILD_MODE=release ./tools/build_pages.sh game` | `-O2` | **標準リリース最適化**。速度と安定性のバランス重視（`tools/build_pages.sh` / `bin/zenoo build --web` のデフォルト） |
+| **`max`** / `o3` | `BUILD_MODE=max ./tools/build_pages.sh game` | `-O3` | **最高実行速度** |
 
 > **Note (Spinel Emscripten ランタイムの準備)**:
 > Spinel の `--target=wasm32-emscripten` を使用するため、事前に Spinel ディレクトリで `make emscripten-rt` を実行しておく必要があります（`lib/sp_slab.c` / `lib/sp_fiber.c` のパッチは上流統合により不要になりました。なお `ObjectSpace.define_finalizer` 用の 32bit Wasm 注意点は [patches/README.md](./patches/README.md) を参照してください）。
@@ -191,13 +212,13 @@ WSL2 または Linux 環境で以下を実行します：
 
 ```bash
 # 開発モード (ビルド最速)
-BUILD_MODE=dev ./build_wasm.sh examples/game_zenoo.rb
+bin/zenoo build --web --mode dev examples/game_zenoo.rb
 
 # リリースモード (デフォルト -O2)
-./build_wasm.sh examples/game_zenoo.rb
+bin/zenoo build --web examples/game_zenoo.rb
 
 # 実行確認 (ポート 8089 で build/wasm を配信)
-ruby server.rb wasm
+bin/zenoo serve wasm
 ```
 
 ### CRuby ネイティブ C 拡張のビルド (デスクトップ版)
@@ -210,23 +231,20 @@ ruby server.rb wasm
   ruby -Ilib examples\game_zenoo.rb
   ```
 
-- **Linux / macOS**:
+- **Linux / macOS / 共通 CLI**:
   ```bash
-  ./build.sh
-  ruby -Ilib examples/game_zenoo.rb
+  bin/zenoo setup
+  bin/zenoo run examples/game_zenoo.rb
   ```
 
 ### Spinel ネイティブバイナリ AOT ビルド (Linux / WSL2)
 
-Spinel を用いてスタンドアロンの ELF ネイティブバイナリを生成します：
+Spinel を用いてスタンドアロンの ELF ネイティブバイナリを生成します（Windows から実行した場合は自動で WSL に委譲されます）：
 
 ```bash
 # 単一スクリプトのコンパイル
-./build_spinel.sh examples/game_zenoo.rb
+bin/zenoo build examples/game_zenoo.rb
 ./build/game_zenoo
-
-# 全デモの一括コンパイル
-./build_all_linux.sh
 ```
 
 ---
@@ -235,9 +253,15 @@ Spinel を用いてスタンドアロンの ELF ネイティブバイナリを�
 
 ```
 zenoo/
+├── bin/                       # ユーザー向け CLI (zenoo / zenoo.bat)
 ├── examples/                  # 各種ショーケースデモ & Web シェルテンプレート (examples/web/)
 ├── samples/                   # API ごとの基礎サンプル集
-├── tools/                     # エンジン付属ツール & Web シェル生成スクリプト
+├── tools/                     # エンジン付属ツール & ビルド・配信・生成スクリプト
+│   ├── build_common.sh        # 共通ビルド定義 (C ソース一覧・キャッシュ・Emscripten フラグ)
+│   ├── build_app.sh           # 単体アプリビルド (native / web)
+│   ├── build_pages.sh         # GitHub Pages 全デモ一括ビルド (出力先: ../zenoo-pages/examples/)
+│   ├── build_samples.sh       # サンプル集一括 Wasm ビルド (出力先: ../zenoo-pages/samples/)
+│   ├── server.rb              # 統合開発サーバー (../zenoo-pages / build/wasm / 任意ディレクトリ配信)
 │   ├── particle_editor.rb     # GPU パーティクルエディタ
 │   ├── sound_generator.rb     # レトロ効果音ジェネレータ
 │   ├── generate_shells.rb     # デモ用 Wasm シェル HTML 生成
@@ -296,17 +320,11 @@ zenoo/
 ├── patches/                   # 外部依存 (Spinel 等) の対応メモ
 │   └── README.md              # Emscripten 対応状況・暫定注意点メモ
 ├── test/                      # テストコード
-├── server.rb                  # 統合開発サーバー (../zenoo-pages / build/wasm 配信)
-├── build_pages.sh             # GitHub Pages 全デモ一括ビルドスクリプト (出力先: ../zenoo-pages/examples/)
-├── build_samples.sh           # サンプル集一括 Wasm ビルドスクリプト (出力先: ../zenoo-pages/samples/)
-├── build_wasm.sh              # 単体 Wasm ビルドスクリプト (出力先: build/wasm/)
-├── build_spinel.sh            # 単体 Linux ネイティブ AOT ビルドスクリプト
-├── build_all_linux.sh         # 全デモ Linux ネイティブ一括 AOT ビルドスクリプト
-├── build.bat / build.sh       # CRuby C 拡張ビルドスクリプト
+├── build.bat                  # Windows CRuby C 拡張ビルドスクリプト
 └── README.md                  # 本ドキュメント
 ```
 
-※ `build_pages.sh` / `build_samples.sh` の Web 成果物は隣接する配布リポジトリ `../zenoo-pages/`（`examples/`・`samples/`）に出力されます。
+※ `tools/build_pages.sh` / `tools/build_samples.sh` の Web 成果物は隣接する配布リポジトリ `../zenoo-pages/`（`examples/`・`samples/`）に出力されます。
 
 ---
 

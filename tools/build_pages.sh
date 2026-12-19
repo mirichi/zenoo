@@ -2,9 +2,14 @@
 set -e
 
 # ====================================================
-# Zenoo GitHub Pages 一括ビルドスクリプト
+# Zenoo GitHub Pages 一括ビルドスクリプト (tools/build_pages.sh)
 # Game (Survival Shooting) & GUI Demo を別リポジトリ (../zenoo-pages/examples) に生成
 # ====================================================
+
+ZENOO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "${ZENOO_ROOT}"
+# shellcheck disable=SC1091
+source "${ZENOO_ROOT}/tools/build_common.sh"
 
 START_TIME=$(date +%s)
 
@@ -28,44 +33,12 @@ while [ $# -gt 0 ]; do
 done
 TARGET="${TARGET:-all}"
 
-# 1. Emscripten 環境の有効化
-if [ -z "$EMSDK" ]; then
-    if [ -f "$HOME/emsdk/emsdk_env.sh" ]; then
-        source "$HOME/emsdk/emsdk_env.sh" > /dev/null 2>&1
-    else
-        echo "Error: EMSDK not found in $HOME/emsdk"
-        exit 1
-    fi
-fi
-
-SPINEL_DIR="${HOME}/spinel"
-SPINEL_BIN="${SPINEL_DIR}/bin/spinel"
-SPINEL_EM_RT="${SPINEL_DIR}/lib/wasm32-emscripten/libspinel_rt.a"
-
-if [ ! -f "$SPINEL_EM_RT" ]; then
-    echo "Error: ${SPINEL_EM_RT} not found. Run 'make emscripten-rt' in ${SPINEL_DIR}."
-    exit 1
-fi
+# 1. Emscripten 環境の有効化 & Spinel 確認
+zenoo_find_spinel
+zenoo_ensure_emscripten
 
 # ビルドモード判定 (デフォルト: release = -O2)
-#   BUILD_MODE=dev  (または fast) : -O1 (Clang最適化を軽量化し、ビルド時間を短縮)
-#   BUILD_MODE=release            : -O2 (ビルド速度と実行速度のバランスに優れた標準最適化, デフォルト)
-#   BUILD_MODE=max  (または o3)   : -O3 (最高速の実行速度)
-case "${BUILD_MODE:-release}" in
-    dev|fast)
-        OPT_LEVEL="${OPT_LEVEL:--O1}"
-        BUILD_MODE_NAME="dev"
-        ;;
-    max|o3)
-        OPT_LEVEL="${OPT_LEVEL:--O3}"
-        BUILD_MODE_NAME="max"
-        ;;
-    release|*)
-        OPT_LEVEL="${OPT_LEVEL:--O2}"
-        BUILD_MODE_NAME="release"
-        ;;
-esac
-OPT_NUM="${OPT_LEVEL#-O}"
+zenoo_resolve_opt_level "${BUILD_MODE:-release}"
 DEBUG_FLAGS="${DEBUG_FLAGS:--g0}"
 SPINEL_DEBUG_FLAG=()
 if [ "$DEBUG_FLAGS" = "-g" ]; then
@@ -177,129 +150,9 @@ cp -a assets lib ext examples tools include "${STAGE_DIR}/"
 echo "=== Build Mode: ${BUILD_MODE_NAME} (${OPT_LEVEL}) | Demo Jobs: ${DEMO_JOBS} (CPU: ${CPU_CORES}, Mem: ${MEM_GB}GB) ==="
 echo "=== Cache Dir: ${CACHE_DIR} ==="
 
-# 並列バックグラウンドジョブ用ヘルパー (C単体コンパイル向け)
-C_PIDS=()
-wait_c_slot() {
-    while [ "${#C_PIDS[@]}" -ge "$C_JOBS" ]; do
-        local done_pid=""
-        if ! wait -n -p done_pid "${C_PIDS[@]}"; then
-            echo "Error: C compilation job (PID: ${done_pid}) failed."
-            for p in "${C_PIDS[@]}"; do
-                kill "$p" 2>/dev/null || true
-            done
-            exit 1
-        fi
-        local next_pids=()
-        for p in "${C_PIDS[@]}"; do
-            [ "$p" != "$done_pid" ] && next_pids+=("$p")
-        done
-        C_PIDS=("${next_pids[@]}")
-    done
-}
-
-flush_c_jobs() {
-    for p in "${C_PIDS[@]}"; do
-        if ! wait "$p"; then
-            echo "Error: C compilation job (PID: ${p}) failed."
-            exit 1
-        fi
-    done
-    C_PIDS=()
-}
-
 echo "=== [2/4] Building Common Zenoo C Kernel ==="
-needs_c_rebuild() {
-    local src="$1"
-    local obj="$2"
-    [ ! -f "$obj" ] && return 0
-    [ "$src" -nt "$obj" ] && return 0
-    local h
-    for h in include/*.h; do
-        [ -e "$h" ] && [ "$h" -nt "$obj" ] && return 0
-    done
-    return 1
-}
-
-build_c_kernel_obj() {
-    local src="$1"
-    local obj="$2"
-    if needs_c_rebuild "$src" "$obj"; then
-        wait_c_slot
-        emcc -c "${OPT_LEVEL}" -s USE_SDL=3 -s SUPPORT_LONGJMP=emscripten -Iinclude "$src" -o "$obj" &
-        C_PIDS+=($!)
-    fi
-}
-
-build_c_kernel_obj "src/zenoo_window.c" "${CACHE_DIR}/zenoo_window.o"
-build_c_kernel_obj "src/zenoo_input.c" "${CACHE_DIR}/zenoo_input.o"
-build_c_kernel_obj "src/zenoo_vibration.c" "${CACHE_DIR}/zenoo_vibration.o"
-build_c_kernel_obj "src/zenoo_image.c" "${CACHE_DIR}/zenoo_image.o"
-build_c_kernel_obj "src/zenoo_gfx.c" "${CACHE_DIR}/zenoo_gfx.o"
-build_c_kernel_obj "src/zenoo_font.c" "${CACHE_DIR}/zenoo_font.o"
-build_c_kernel_obj "src/zenoo_audio.c" "${CACHE_DIR}/zenoo_audio.o"
-build_c_kernel_obj "src/zenoo_synth.c" "${CACHE_DIR}/zenoo_synth.o"
-build_c_kernel_obj "src/zenoo_batch.c" "${CACHE_DIR}/zenoo_batch.o"
-build_c_kernel_obj "src/zenoo_ffi_shim.c" "${CACHE_DIR}/zenoo_ffi_shim.o"
-flush_c_jobs
-
-COMMON_EMCC_BASE_FLAGS=(
-    "${OPT_LEVEL}"
-    ${DEBUG_FLAGS}
-    -s USE_SDL=3
-    -s SUPPORT_LONGJMP=emscripten
-    -s MAX_WEBGL_VERSION=2
-    -s MIN_WEBGL_VERSION=2
-    -s STACK_SIZE=8MB
-    -s INITIAL_MEMORY=67108864
-    -s ALLOW_MEMORY_GROWTH=1
-    -s EXIT_RUNTIME=1
-    -s WASM=1
-    -s MINIFY_HTML=0
-    -s EXPORTED_FUNCTIONS="['_main','_zen_push_char','_zen_push_touch','_zen_web_clipboard_begin','_zen_web_clipboard_push_char','_zen_web_clipboard_end','_zen_web_storage_begin','_zen_web_storage_push_char']"
-    -s EXPORTED_RUNTIME_METHODS="['FS','IDBFS']"
-    -lidbfs.js
-)
-
-COMMON_SPINEL_LINK_FLAGS=(
-    --link "${CACHE_DIR}/zenoo_window.o"
-    --link "${CACHE_DIR}/zenoo_input.o"
-    --link "${CACHE_DIR}/zenoo_vibration.o"
-    --link "${CACHE_DIR}/zenoo_image.o"
-    --link "${CACHE_DIR}/zenoo_gfx.o"
-    --link "${CACHE_DIR}/zenoo_font.o"
-    --link "${CACHE_DIR}/zenoo_audio.o"
-    --link "${CACHE_DIR}/zenoo_synth.o"
-    --link "${CACHE_DIR}/zenoo_batch.o"
-    --link "${CACHE_DIR}/zenoo_ffi_shim.o"
-    --link -sUSE_SDL=3
-    --link -sMAX_WEBGL_VERSION=2
-    --link -sMIN_WEBGL_VERSION=2
-    --link -sINITIAL_MEMORY=67108864
-    --link -sWASM=1
-    --link -sMINIFY_HTML=0
-    --link -sEXPORTED_FUNCTIONS=_main,_zen_push_char,_zen_push_touch,_zen_web_clipboard_begin,_zen_web_clipboard_push_char,_zen_web_clipboard_end,_zen_web_storage_begin,_zen_web_storage_push_char
-    --link -sEXPORTED_RUNTIME_METHODS=FS,IDBFS
-    --link -lidbfs.js
-    --link -Wl,--wrap=sp_fin_run_exit
-    --link "--pre-js=${STAGE_DIR}/tools/templates/wasm_pre.js"
-    --link "--preload-file=${STAGE_DIR}/assets@/assets"
-)
-
-patch_emscripten_js() {
-    ruby -e '
-p = ARGV[0]
-begin
-  s = File.read(p, encoding: "UTF-8")
-  s = s.gsub("const total=Number(headers.get(\"Content-Length\")||packageSize);", "const total=packageSize||Number(headers.get(\"Content-Length\")||0);")
-  if s.include?("totalLoaded+=download.loaded;totalSize+=download.total}") && !s.include?("totalSize=Math.max(totalSize,totalLoaded);")
-    s = s.gsub("totalLoaded+=download.loaded;totalSize+=download.total}", "totalLoaded+=download.loaded;totalSize+=download.total}totalSize=Math.max(totalSize,totalLoaded);")
-  end
-  File.write(p, s, mode: "wb:UTF-8")
-rescue => e
-  puts "Failed to patch #{p} #{e}"
-end
-' "$1"
-}
+zenoo_build_wasm_objs "${CACHE_DIR}" "${OPT_LEVEL}" "${C_JOBS}"
+zenoo_setup_wasm_flags "${CACHE_DIR}" "${STAGE_DIR}/tools/templates/wasm_pre.js" "${STAGE_DIR}/assets" "${OPT_LEVEL}" "${DEBUG_FLAGS}"
 
 build_item() {
     local title="$1"
@@ -320,10 +173,10 @@ build_item() {
         "${SPINEL_DEBUG_FLAG[@]}" \
         -I"${STAGE_DIR}/lib" "${STAGE_DIR}/${src_rb}" \
         -o "${tmp_out}/index.html" \
-        "${COMMON_SPINEL_LINK_FLAGS[@]}" \
+        "${ZENOO_WASM_LINK_FLAGS[@]}" \
         --link "--shell-file=${STAGE_DIR}/${shell_file}"
 
-    patch_emscripten_js "${tmp_out}/index.js"
+    zenoo_patch_emscripten_js "${tmp_out}/index.js"
 
     # docs/ へ一括コピー (NTFSファイル共有違反を完全回避)
     cp "${tmp_out}"/* "${out_dir}/"
@@ -335,13 +188,13 @@ build_item() {
 
 echo "=== [3/4] Building WebAssembly Demos ==="
 if [ "$TARGET" = "all" ]; then
-    # 並列リンク前に Emscripten システムライブラリ (USE_GLFW=3 等) を確実にウォームアップ
+    # 並列リンク前に Emscripten システムライブラリ (USE_SDL=3 等) を確実にウォームアップ
     if [ ! -f "${CACHE_DIR}/.syslibs_ready" ]; then
         echo "=== Pre-building Emscripten system libraries ==="
         probe_dir="${WORK_ROOT}/syslib_probe"
         mkdir -p "${probe_dir}"
         echo 'int main(void) { return 0; } void zen_push_char(void) {} void zen_push_touch(void) {} void zen_web_clipboard_begin(void) {} void zen_web_clipboard_push_char(void) {} void zen_web_clipboard_end(void) {} void zen_web_storage_begin(void) {} void zen_web_storage_push_char(void) {}' > "${probe_dir}/probe.c"
-        emcc "${COMMON_EMCC_BASE_FLAGS[@]}" "${probe_dir}/probe.c" -o "${probe_dir}/probe.js"
+        emcc "${ZENOO_EMCC_BASE_FLAGS[@]}" "${probe_dir}/probe.c" -o "${probe_dir}/probe.js"
         rm -rf "${probe_dir}"
         touch "${CACHE_DIR}/.syslibs_ready"
     fi

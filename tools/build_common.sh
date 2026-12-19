@@ -1,0 +1,247 @@
+#!/usr/bin/env bash
+# ====================================================
+# Zenoo 共通ビルド定義 (tools/build_common.sh)
+# tools/build_app.sh, tools/build_pages.sh, tools/build_samples.sh から source される
+# ====================================================
+
+ZENOO_ROOT="${ZENOO_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
+
+ZENOO_COMMON_C_SRCS=(
+    "src/zenoo_window.c"
+    "src/zenoo_input.c"
+    "src/zenoo_vibration.c"
+    "src/zenoo_image.c"
+    "src/zenoo_gfx.c"
+    "src/zenoo_font.c"
+    "src/zenoo_audio.c"
+    "src/zenoo_synth.c"
+    "src/zenoo_batch.c"
+    "src/zenoo_ffi_shim.c"
+)
+
+ZENOO_NATIVE_C_SRCS=("src/glad.c" "${ZENOO_COMMON_C_SRCS[@]}")
+ZENOO_WASM_C_SRCS=("${ZENOO_COMMON_C_SRCS[@]}")
+
+# Spinel コンパイラの場所を解決
+zenoo_find_spinel() {
+    SPINEL_DIR="${SPINEL_DIR:-${HOME}/spinel}"
+    if [ -f "${SPINEL_DIR}/bin/spinel" ]; then
+        SPINEL_BIN="${SPINEL_DIR}/bin/spinel"
+    else
+        SPINEL_BIN="spinel"
+    fi
+}
+
+# Emscripten 環境と Spinel Emscripten ランタイムを検証・有効化
+zenoo_ensure_emscripten() {
+    if [ -z "${EMSDK:-}" ]; then
+        if [ -f "${HOME}/emsdk/emsdk_env.sh" ]; then
+            # shellcheck disable=SC1091
+            source "${HOME}/emsdk/emsdk_env.sh" > /dev/null 2>&1
+        else
+            echo "Error: EMSDK not found in ${HOME}/emsdk"
+            exit 1
+        fi
+    fi
+
+    SPINEL_DIR="${SPINEL_DIR:-${HOME}/spinel}"
+    SPINEL_EM_RT="${SPINEL_DIR}/lib/wasm32-emscripten/libspinel_rt.a"
+    if [ ! -f "${SPINEL_EM_RT}" ]; then
+        echo "Error: ${SPINEL_EM_RT} not found. Run 'make emscripten-rt' in ${SPINEL_DIR}."
+        exit 1
+    fi
+}
+
+# ビルドモードから最適化レベルを決定
+#   dev|fast : -O1 (ビルド時間優先)
+#   release  : -O2 (標準最適化)
+#   max|o3   : -O3 (実行速度優先)
+zenoo_resolve_opt_level() {
+    local mode="${1:-release}"
+    case "${mode}" in
+        dev|fast)
+            OPT_LEVEL="${OPT_LEVEL:--O1}"
+            BUILD_MODE_NAME="dev"
+            ;;
+        max|o3)
+            OPT_LEVEL="${OPT_LEVEL:--O3}"
+            BUILD_MODE_NAME="max"
+            ;;
+        release|*)
+            OPT_LEVEL="${OPT_LEVEL:--O2}"
+            BUILD_MODE_NAME="release"
+            ;;
+    esac
+    OPT_NUM="${OPT_LEVEL#-O}"
+}
+
+# ソース・ヘッダのタイムスタンプを比較して再コンパイル要否を判定
+zenoo_needs_c_rebuild() {
+    local src="$1"
+    local obj="$2"
+    [ ! -f "${obj}" ] && return 0
+    [ "${src}" -nt "${obj}" ] && return 0
+    local h
+    for h in "${ZENOO_ROOT}"/include/*.h "${ZENOO_ROOT}"/include/glad/*.h; do
+        [ -e "${h}" ] && [ "${h}" -nt "${obj}" ] && return 0
+    done
+    return 1
+}
+
+# Linux ネイティブ向け Zenoo C カーネルアーカイブ (libzenoo_spinel.a) を差分ビルド
+zenoo_build_native_archive() {
+    local cache_dir="${1:-${HOME}/.cache/zenoo_native}"
+    mkdir -p "${cache_dir}"
+
+    local sdl_inc=""
+    ZENOO_SDL_LINK_FLAGS=()
+    if [ -d "${HOME}/.local/include/SDL3" ]; then
+        sdl_inc="-I${HOME}/.local/include"
+    fi
+    if [ -d "${HOME}/.local/lib/x86_64-linux-gnu" ]; then
+        ZENOO_SDL_LINK_FLAGS+=(--link "-L${HOME}/.local/lib/x86_64-linux-gnu" --link "-Wl,--disable-new-dtags,-rpath,${HOME}/.local/lib/x86_64-linux-gnu")
+    fi
+
+    local archive="${cache_dir}/libzenoo_spinel.a"
+    local need_ar=0
+    local objs=()
+    local src base obj
+    for src in "${ZENOO_NATIVE_C_SRCS[@]}"; do
+        base="$(basename "${src}" .c)"
+        obj="${cache_dir}/${base}.o"
+        objs+=("${obj}")
+        if zenoo_needs_c_rebuild "${ZENOO_ROOT}/${src}" "${obj}"; then
+            gcc -O2 -fPIC -I"${ZENOO_ROOT}/include" ${sdl_inc} -c "${ZENOO_ROOT}/${src}" -o "${obj}"
+            need_ar=1
+        fi
+    done
+
+    if [ "${need_ar}" -eq 1 ] || [ ! -f "${archive}" ]; then
+        rm -f "${archive}"
+        ar rcs "${archive}" "${objs[@]}"
+    fi
+
+    ZENOO_NATIVE_ARCHIVE="${archive}"
+}
+
+# Wasm 向け Zenoo C カーネル .o 群を差分ビルド（c_jobs > 1 で並列実行）
+zenoo_build_wasm_objs() {
+    local cache_dir="$1"
+    local opt_level="$2"
+    local c_jobs="${3:-1}"
+    mkdir -p "${cache_dir}"
+
+    if [ "${c_jobs}" -le 1 ]; then
+        local src base obj
+        for src in "${ZENOO_WASM_C_SRCS[@]}"; do
+            base="$(basename "${src}" .c)"
+            obj="${cache_dir}/${base}.o"
+            if zenoo_needs_c_rebuild "${ZENOO_ROOT}/${src}" "${obj}"; then
+                emcc -c "${opt_level}" -s USE_SDL=3 -s SUPPORT_LONGJMP=emscripten -I"${ZENOO_ROOT}/include" "${ZENOO_ROOT}/${src}" -o "${obj}"
+            fi
+        done
+        return 0
+    fi
+
+    local c_pids=()
+    local src base obj done_pid next_pids p
+    for src in "${ZENOO_WASM_C_SRCS[@]}"; do
+        base="$(basename "${src}" .c)"
+        obj="${cache_dir}/${base}.o"
+        if zenoo_needs_c_rebuild "${ZENOO_ROOT}/${src}" "${obj}"; then
+            while [ "${#c_pids[@]}" -ge "${c_jobs}" ]; do
+                done_pid=""
+                if ! wait -n -p done_pid "${c_pids[@]}"; then
+                    echo "Error: C compilation job (PID: ${done_pid}) failed."
+                    for p in "${c_pids[@]}"; do
+                        kill "${p}" 2>/dev/null || true
+                    done
+                    exit 1
+                fi
+                next_pids=()
+                for p in "${c_pids[@]}"; do
+                    [ "${p}" != "${done_pid}" ] && next_pids+=("${p}")
+                done
+                c_pids=("${next_pids[@]}")
+            done
+            emcc -c "${opt_level}" -s USE_SDL=3 -s SUPPORT_LONGJMP=emscripten -I"${ZENOO_ROOT}/include" "${ZENOO_ROOT}/${src}" -o "${obj}" &
+            c_pids+=($!)
+        fi
+    done
+
+    for p in "${c_pids[@]}"; do
+        if ! wait "${p}"; then
+            echo "Error: C compilation job (PID: ${p}) failed."
+            exit 1
+        fi
+    done
+}
+
+# Emscripten 共通ベースフラグおよび Spinel 向けリンクフラグ配列を構築
+zenoo_setup_wasm_flags() {
+    local cache_dir="$1"
+    local pre_js_path="$2"
+    local preload_assets_dir="${3:-}"
+    local opt_level="${4:-${OPT_LEVEL:--O2}}"
+    local debug_flags="${5:-${DEBUG_FLAGS:--g0}}"
+
+    ZENOO_EMCC_BASE_FLAGS=(
+        "${opt_level}"
+        ${debug_flags}
+        -s USE_SDL=3
+        -s SUPPORT_LONGJMP=emscripten
+        -s MAX_WEBGL_VERSION=2
+        -s MIN_WEBGL_VERSION=2
+        -s STACK_SIZE=8MB
+        -s INITIAL_MEMORY=67108864
+        -s ALLOW_MEMORY_GROWTH=1
+        -s EXIT_RUNTIME=1
+        -s WASM=1
+        -s MINIFY_HTML=0
+        -s EXPORTED_FUNCTIONS="['_main','_zen_push_char','_zen_push_touch','_zen_web_clipboard_begin','_zen_web_clipboard_push_char','_zen_web_clipboard_end','_zen_web_storage_begin','_zen_web_storage_push_char']"
+        -s EXPORTED_RUNTIME_METHODS="['FS','IDBFS']"
+        -lidbfs.js
+    )
+
+    ZENOO_WASM_LINK_FLAGS=()
+    local src base
+    for src in "${ZENOO_WASM_C_SRCS[@]}"; do
+        base="$(basename "${src}" .c)"
+        ZENOO_WASM_LINK_FLAGS+=(--link "${cache_dir}/${base}.o")
+    done
+
+    ZENOO_WASM_LINK_FLAGS+=(
+        --link -sUSE_SDL=3
+        --link -sMAX_WEBGL_VERSION=2
+        --link -sMIN_WEBGL_VERSION=2
+        --link -sINITIAL_MEMORY=67108864
+        --link -sWASM=1
+        --link -sMINIFY_HTML=0
+        --link -sEXPORTED_FUNCTIONS=_main,_zen_push_char,_zen_push_touch,_zen_web_clipboard_begin,_zen_web_clipboard_push_char,_zen_web_clipboard_end,_zen_web_storage_begin,_zen_web_storage_push_char
+        --link -sEXPORTED_RUNTIME_METHODS=FS,IDBFS
+        --link -lidbfs.js
+        --link -Wl,--wrap=sp_fin_run_exit
+        --link "--pre-js=${pre_js_path}"
+    )
+
+    if [ -n "${preload_assets_dir}" ] && [ -d "${preload_assets_dir}" ]; then
+        ZENOO_WASM_LINK_FLAGS+=(--link "--preload-file=${preload_assets_dir}@/assets")
+    fi
+}
+
+# Emscripten 出力 JS の進捗計算パッチを適用
+zenoo_patch_emscripten_js() {
+    ruby -e '
+p = ARGV[0]
+begin
+  s = File.read(p, encoding: "UTF-8")
+  s = s.gsub("const total=Number(headers.get(\"Content-Length\")||packageSize);", "const total=packageSize||Number(headers.get(\"Content-Length\")||0);")
+  if s.include?("totalLoaded+=download.loaded;totalSize+=download.total}") && !s.include?("totalSize=Math.max(totalSize,totalLoaded);")
+    s = s.gsub("totalLoaded+=download.loaded;totalSize+=download.total}", "totalLoaded+=download.loaded;totalSize+=download.total}totalSize=Math.max(totalSize,totalLoaded);")
+  end
+  File.write(p, s, mode: "wb:UTF-8")
+rescue => e
+  puts "Failed to patch #{p} #{e}"
+end
+' "$1"
+}

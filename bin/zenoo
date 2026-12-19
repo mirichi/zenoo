@@ -1,0 +1,350 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require 'rbconfig'
+require 'fileutils'
+
+ZENOO_ROOT = File.expand_path('..', __dir__)
+
+def read_zenoo_version
+  header = File.join(ZENOO_ROOT, 'include', 'zenoo.h')
+  text = File.read(header, encoding: 'UTF-8')
+  m = text.match(/#define\s+ZENOO_VERSION\s+"([^"]+)"/)
+  m ? m[1] : 'unknown'
+end
+
+def print_help
+  puts <<~HELP
+    Zenoo CLI v#{read_zenoo_version}
+
+    使い方:
+      zenoo setup [--clean]                         CRuby C 拡張 (ext/zenoo/zenoo.so) をビルド
+      zenoo new <name>                              最小ゲームプロジェクト雛形を作成
+      zenoo run [file.rb] [-- args...]              CRuby で実行（C 拡張が古い場合のみ自動ビルド）
+      zenoo build [file.rb] [options]               Spinel AOT ビルド（Windows からは WSL 自動実行）
+        --web                                       WebAssembly (Emscripten) 向けにビルド
+        --mode <dev|release|max>                    最適化レベル（dev=-O1, release=-O2, max=-O3）
+        -o, --out <path>                            出力先（native: 実行ファイル, web: 出力ディレクトリ）
+        --shell <file.html>                         Wasm 用シェル HTML
+        --assets <dir>                              Wasm 用アセットディレクトリ
+      zenoo serve [wasm|examples|samples|dir] [port] ローカル開発サーバー起動
+      zenoo help                                    このヘルプを表示
+      zenoo --version                               バージョン表示
+  HELP
+end
+
+def ensure_windows_gcc_env!
+  return unless Gem.win_platform?
+  return if system('where gcc >nul 2>&1')
+
+  if system('where ridk >nul 2>&1')
+    ridk_env = `ridk env 2>nul`
+    ridk_env.each_line do |line|
+      if line =~ /^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/
+        ENV[$1] = $2.strip
+      end
+    end
+    return if system('where gcc >nul 2>&1')
+  end
+
+  prefix = RbConfig::CONFIG['prefix'].tr('\\', '/')
+  candidates = [
+    File.join(prefix, 'msys64', 'ucrt64'),
+    File.join(prefix, 'msys64', 'mingw64'),
+    'C:/msys64/ucrt64',
+    'C:/msys64/mingw64'
+  ]
+  base = candidates.find { |d| Dir.exist?(File.join(d, 'bin')) }
+  if base
+    msys_root = File.dirname(base)
+    add_paths = [File.join(base, 'bin'), File.join(msys_root, 'usr', 'bin')].select { |d| Dir.exist?(d) }
+    ENV['PATH'] = "#{add_paths.map { |d| d.tr('/', '\\') }.join(';')};#{ENV['PATH']}"
+  end
+end
+
+def to_wsl_path(path)
+  expanded = File.expand_path(path).tr('\\', '/')
+  if expanded =~ %r{\A([A-Za-z]):/(.*)\z}
+    "/mnt/#{$1.downcase}/#{$2}"
+  else
+    expanded
+  end
+end
+
+def native_extension_path
+  File.join(ZENOO_ROOT, 'ext', 'zenoo', "zenoo.#{RbConfig::CONFIG['DLEXT']}")
+end
+
+def native_extension_outdated?
+  so_path = native_extension_path
+  return true unless File.exist?(so_path)
+
+  so_mtime = File.mtime(so_path)
+  patterns = [
+    File.join(ZENOO_ROOT, 'src', '*.c'),
+    File.join(ZENOO_ROOT, 'include', '**', '*.h'),
+    File.join(ZENOO_ROOT, 'ext', 'zenoo', '*.c'),
+    File.join(ZENOO_ROOT, 'ext', 'zenoo', 'extconf.rb')
+  ]
+  patterns.any? do |pattern|
+    Dir.glob(pattern).any? { |f| File.file?(f) && File.mtime(f) > so_mtime }
+  end
+end
+
+def cmd_setup(args)
+  clean = args.include?('--clean')
+  ensure_windows_gcc_env!
+
+  ext_dir = File.join(ZENOO_ROOT, 'ext', 'zenoo')
+  makefile = File.join(ext_dir, 'Makefile')
+  extconf = File.join(ext_dir, 'extconf.rb')
+
+  puts '[Zenoo] Building CRuby C extension...'
+  Dir.chdir(ext_dir) do
+    if clean || !File.exist?(makefile) || File.mtime(extconf) > File.mtime(makefile)
+      ok = system(RbConfig.ruby, 'extconf.rb')
+      exit 1 unless ok
+    end
+    if clean
+      ok = system('make', 'clean')
+      exit 1 unless ok
+    end
+    ok = system('make')
+    exit 1 unless ok
+  end
+  puts "[Zenoo] C extension ready: #{native_extension_path}"
+end
+
+def ensure_native_extension_ready!
+  return unless native_extension_outdated?
+
+  puts '[Zenoo] C extension is missing or outdated. Building automatically...'
+  cmd_setup([])
+end
+
+def resolve_target_rb(arg)
+  if arg.nil? || arg.empty?
+    default_main = File.expand_path('main.rb')
+    return default_main if File.exist?(default_main)
+
+    warn 'Error: main.rb が見つかりません。ファイルパスを指定してください。'
+    exit 1
+  end
+
+  return File.expand_path(arg) if File.file?(arg)
+
+  candidates = [
+    File.join(ZENOO_ROOT, 'examples', "demo_#{arg}.rb"),
+    File.join(ZENOO_ROOT, 'examples', "#{arg}.rb"),
+    File.join(ZENOO_ROOT, 'examples', "game_#{arg}.rb")
+  ]
+  found = candidates.find { |p| File.file?(p) }
+  return found if found
+
+  warn "Error: 対象スクリプトが見つかりません: #{arg}"
+  exit 1
+end
+
+def cmd_new(args)
+  name = args.first
+  if name.nil? || name.empty?
+    warn 'Error: プロジェクト名を指定してください。例: zenoo new my_game'
+    exit 1
+  end
+
+  dest = File.expand_path(name)
+  if File.exist?(dest)
+    warn "Error: 既に存在します: #{dest}"
+    exit 1
+  end
+
+  app_title = File.basename(dest)
+  FileUtils.mkdir_p(File.join(dest, 'assets'))
+  File.write(File.join(dest, 'assets', '.gitkeep'), '')
+  File.write(File.join(dest, '.gitignore'), "build/\n*.o\n")
+  File.write(File.join(dest, 'main.rb'), <<~RUBY)
+    # frozen_string_literal: true
+
+    require 'zenoo'
+
+    Window.title    = #{app_title.inspect}
+    Window.width    = 800
+    Window.height   = 600
+    Window.bg_color = [24, 28, 40]
+
+    x = 400.0
+    y = 300.0
+    speed = 5.0
+
+    Window.loop do
+      dx, dy = Input.vector
+      x += dx * speed
+      y += dy * speed
+
+      Window.draw_circle(x, y, 24, color: [80, 200, 255])
+      Window.draw_text(20, 20, "#{app_title} - Arrow / WASD to move", size: 20, color: :white)
+    end
+  RUBY
+
+  puts "[Zenoo] Created project: #{dest}"
+  puts ''
+  puts '次のステップ:'
+  puts "  cd #{name}"
+  puts '  zenoo run'
+  puts '  zenoo build'
+  puts '  zenoo build --web'
+end
+
+def cmd_run(args)
+  ensure_native_extension_ready!
+
+  split_idx = args.index('--')
+  if split_idx
+    head = args[0...split_idx]
+    extra_args = args[(split_idx + 1)..]
+  else
+    head = args
+    extra_args = []
+  end
+
+  target_arg = head.first
+  extra_args = head[1..] + extra_args if head.length > 1
+  target_rb = resolve_target_rb(target_arg)
+
+  system(RbConfig.ruby, '-I', File.join(ZENOO_ROOT, 'lib'), target_rb, *extra_args)
+  exit($?.exitstatus || 1)
+end
+
+def detect_default_assets_dir
+  dir = File.expand_path('assets')
+  return '' unless Dir.exist?(dir)
+
+  entries = Dir.children(dir).reject { |e| e == '.gitkeep' }
+  entries.empty? ? '' : dir
+end
+
+def cmd_build(args)
+  target_type = 'native'
+  mode = ENV.fetch('BUILD_MODE', 'release')
+  out_path = nil
+  shell_file = nil
+  assets_dir = nil
+  src_arg = nil
+
+  i = 0
+  while i < args.length
+    a = args[i]
+    case a
+    when '--web'
+      target_type = 'web'
+    when '--mode'
+      i += 1
+      mode = args[i]
+      if mode.nil? || mode.empty?
+        warn 'Error: --mode には dev / release / max を指定してください。'
+        exit 1
+      end
+    when '-o', '--out'
+      i += 1
+      out_path = args[i]
+      if out_path.nil? || out_path.empty?
+        warn "Error: #{a} には出力パスを指定してください。"
+        exit 1
+      end
+    when '--shell'
+      i += 1
+      shell_file = args[i]
+      if shell_file.nil? || shell_file.empty?
+        warn 'Error: --shell には HTML ファイルパスを指定してください。'
+        exit 1
+      end
+    when '--assets'
+      i += 1
+      assets_dir = args[i]
+    when /^-/
+      warn "Error: 不明なオプション: #{a}"
+      exit 1
+    else
+      src_arg = a
+    end
+    i += 1
+  end
+
+  target_rb = resolve_target_rb(src_arg)
+  if out_path.nil?
+    out_path = if target_type == 'web'
+                 File.expand_path('build/wasm')
+               else
+                 File.expand_path(File.join('build', File.basename(target_rb, '.rb')))
+               end
+  else
+    out_path = File.expand_path(out_path)
+  end
+
+  shell_file = if shell_file
+                 File.expand_path(shell_file)
+               else
+                 File.join(ZENOO_ROOT, 'tools', 'templates', 'web_shell.html')
+               end
+
+  if target_type == 'web'
+    assets_dir = assets_dir ? File.expand_path(assets_dir) : detect_default_assets_dir
+  else
+    assets_dir = ''
+  end
+
+  build_app_sh = File.join(ZENOO_ROOT, 'tools', 'build_app.sh')
+
+  if Gem.win_platform?
+    wsl_args = [
+      'wsl', 'bash', to_wsl_path(build_app_sh),
+      '--target', target_type,
+      '--src', to_wsl_path(target_rb),
+      '--out', to_wsl_path(out_path),
+      '--mode', mode,
+      '--shell', to_wsl_path(shell_file),
+      '--assets', assets_dir.empty? ? '' : to_wsl_path(assets_dir)
+    ]
+    system(*wsl_args)
+  else
+    cmd_args = [
+      'bash', build_app_sh,
+      '--target', target_type,
+      '--src', target_rb,
+      '--out', out_path,
+      '--mode', mode,
+      '--shell', shell_file,
+      '--assets', assets_dir
+    ]
+    system(*cmd_args)
+  end
+  exit($?.exitstatus || 1)
+end
+
+def cmd_serve(args)
+  server_rb = File.join(ZENOO_ROOT, 'tools', 'server.rb')
+  system(RbConfig.ruby, server_rb, *args)
+  exit($?.exitstatus || 1)
+end
+
+cmd = ARGV.shift
+case cmd
+when 'setup'
+  cmd_setup(ARGV)
+when 'new'
+  cmd_new(ARGV)
+when 'run'
+  cmd_run(ARGV)
+when 'build'
+  cmd_build(ARGV)
+when 'serve'
+  cmd_serve(ARGV)
+when 'help', '-h', '--help', nil
+  print_help
+when '-v', '--version'
+  puts "zenoo #{read_zenoo_version}"
+else
+  warn "Error: 不明なコマンド: #{cmd}"
+  print_help
+  exit 1
+end
