@@ -41,13 +41,13 @@ require_relative 'zenoo/vertex_buffer'
 require_relative 'zenoo/mesh'
 
 # トップレベルへの便利エイリアス (DXRubyスタイル・コア分のみ)
-# ※ 拡張クラス (Canvas, SoundEffect, Easing, Tween, Tweenable, Tilemap, UI, Bone, SkinnedMesh, ParticleEmitter, ParticleSystem, InstanceBuffer, VirtualPad, Scene, GameScene, Profiler, Physics, PhysicsSprite, Synth) は
+# ※ 拡張クラス・モジュール (Canvas, SoundEffect, Easing, Tween, Tweenable, Tilemap, UI, Bone, SkinnedMesh, ParticleEmitter, ParticleSystem, InstanceBuffer, VirtualPad, Scene, GameScene, Profiler, Physics, PhysicsSprite, Synth, Ribbon 等) は
 #   各 `zenoo/ext/<module>` を require した際にトップレベルへ定義されます。
+# ※ 低レベル頂点バッファ `Zenoo::VertexBuffer` は内部・拡張実装用インフラとして `Zenoo` 名前空間下のみに定義されます。
 Window         = Zenoo::Window
 Browser        = Zenoo::Browser
 Input          = Zenoo::Input
 Image          = Zenoo::Image
-VertexBuffer   = Zenoo::VertexBuffer
 Mesh           = Zenoo::Mesh
 Shader         = Zenoo::Shader
 Color          = Zenoo::Color

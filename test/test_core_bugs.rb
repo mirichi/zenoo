@@ -4,12 +4,28 @@ $LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
 require "zenoo"
 
 CORE_EXT_ISOLATION = {
-  ext_hidden: %i[Canvas SoundEffect Easing Tween Tweenable Tilemap UI Bone SkinnedMesh ParticleEmitter ParticleSystem VirtualPad Scene GameScene Profiler Physics PhysicsSprite].reject { |c| Object.const_defined?(c) },
-  core_present: %i[Window Sprite Collision].select { |c| Object.const_defined?(c) }
+  ext_hidden: %i[VertexBuffer Ribbon Canvas SoundEffect Easing Tween Tweenable Tilemap UI Bone SkinnedMesh ParticleEmitter ParticleSystem VirtualPad Scene GameScene Profiler Physics PhysicsSprite].reject { |c| Object.const_defined?(c) },
+  core_present: %i[Window Sprite Collision Mesh].select { |c| Object.const_defined?(c) },
+  core_slimmed: (
+    !Collision.const_defined?(:Hit) &&
+    !Collision.respond_to?(:penetration) &&
+    !Collision.respond_to?(:each_pair_spatial) &&
+    !Sprite.method_defined?(:penetration) &&
+    !Sprite.method_defined?(:push_out_of) &&
+    !Sprite.respond_to?(:each_pair_spatial) &&
+    !Mesh.respond_to?(:ring) &&
+    !Mesh.respond_to?(:polygon) &&
+    !Mesh.method_defined?(:set_ribbon) &&
+    !Mesh.method_defined?(:texture_width)
+  )
 }.freeze
 
 require "zenoo/ext/animator"
 require "zenoo/ext/canvas"
+require "zenoo/ext/mesh_shapes"
+require "zenoo/ext/ribbon"
+require "zenoo/ext/penetration"
+require "zenoo/ext/spatial_hash"
 require "zenoo/ext/sound_effect"
 require "zenoo/ext/tween"
 require "zenoo/ext/tilemap"
@@ -1268,12 +1284,14 @@ module ZenooBugTest
     r.assert_in_delta(12.0, em_col.to_h[:color_var], 0.01, "ParticleEmitter#to_h exports 0..255 color_var")
 
     # 26. Optional extension modules are isolated from core require "zenoo"
-    r.assert_equal(%i[Canvas SoundEffect Easing Tween Tweenable Tilemap UI Bone SkinnedMesh ParticleEmitter ParticleSystem VirtualPad Scene GameScene Profiler Physics PhysicsSprite],
+    r.assert_equal(%i[VertexBuffer Ribbon Canvas SoundEffect Easing Tween Tweenable Tilemap UI Bone SkinnedMesh ParticleEmitter ParticleSystem VirtualPad Scene GameScene Profiler Physics PhysicsSprite],
                    CORE_EXT_ISOLATION[:ext_hidden],
-                   "Extension constants are undefined on core require 'zenoo'")
-    r.assert_equal(%i[Window Sprite Collision],
+                   "Extension and internal constants are undefined on core require 'zenoo'")
+    r.assert_equal(%i[Window Sprite Collision Mesh],
                    CORE_EXT_ISOLATION[:core_present],
                    "Core constants remain loaded in core")
+    r.assert(CORE_EXT_ISOLATION[:core_slimmed],
+             "Extracted Mesh shapes/ribbon and Collision penetration/spatial methods are absent from core before requiring ext")
 
     # 27. Window.camera block-only temporary switch & without_camera nested override
     cam_inner = Camera.new(x: 123.0, y: 456.0)

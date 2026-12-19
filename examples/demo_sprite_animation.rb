@@ -3,6 +3,7 @@
 require_relative '../lib/zenoo'
 require 'zenoo/ext/animator'
 require 'zenoo/ext/canvas'
+require 'zenoo/ext/mesh_shapes'
 require 'zenoo/ext/tilemap'
 require 'zenoo/ext/virtual_pad'
 require 'zenoo/ext/scene'

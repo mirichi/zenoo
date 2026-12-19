@@ -34,6 +34,7 @@ require_relative "../lib/zenoo"
 require "zenoo/ext/bone"
 require "zenoo/ext/particle"
 require "zenoo/ext/instance_buffer"
+require "zenoo/ext/ribbon"
 
 WIDTH   = 1280
 HEIGHT  = 720
@@ -1151,9 +1152,9 @@ class NeonLeviathan
       i += 1
     end
 
-    # 外層メッシュ (濃紺黒曜石+サイバー鱗) + 内層発光コアメッシュ (加算合成)
-    @body_mesh = Mesh.grid(skin_tex, cols: SEG_COUNT - 1, rows: 2, blend: :alpha)
-    @core_mesh = Mesh.grid(skin_tex, cols: SEG_COUNT - 1, rows: 2, blend: :add)
+    # 外層リボン (濃紺黒曜石+サイバー鱗) + 内層発光コアリボン (加算合成)
+    @body_ribbon = Ribbon.new(skin_tex, cols: SEG_COUNT - 1, rows: 2, width: @widths_outer, blend: :alpha)
+    @core_ribbon = Ribbon.new(skin_tex, cols: SEG_COUNT - 1, rows: 2, width: @widths_inner, blend: :add)
 
     # 左右の大型胸ビレ + 中型腹ビレ + 尾ビレ (Mesh.grid + deform 羽ばたき)
     @fin_left_mesh   = Mesh.grid(fin_tex, cols: 8, rows: 4, width: 152, height: 76, blend: :add)
@@ -1261,14 +1262,14 @@ class NeonLeviathan
     end
 
     # 3. 2層のボディリボンメッシュを更新 & 生体発光カラーウェーブを焼き込む
-    @body_mesh.set_ribbon(@points, width: @widths_outer, fade: false, taper: false)
-    @core_mesh.set_ribbon(@points, width: @widths_inner, fade: false, taper: false)
+    @body_ribbon.set_points(@points)
+    @core_ribbon.set_points(@points)
 
     ca = theme[:leviathan_a]
     cb = theme[:leviathan_b]
     surge_boost = @surge
 
-    @body_mesh.deform do |v|
+    @body_ribbon.mesh.deform do |v|
       u_ratio = v.col.to_f / (SEG_COUNT - 1)
       row_edge = (v.row == 1) ? 1.0 : 0.35
       pulse = 0.5 + 0.5 * Math.sin(time * 5.2 - u_ratio * 9.5)
@@ -1279,7 +1280,7 @@ class NeonLeviathan
       v.alpha = 235.0
     end
 
-    @core_mesh.deform do |v|
+    @core_ribbon.mesh.deform do |v|
       u_ratio = v.col.to_f / (SEG_COUNT - 1)
       # 頭から尾へ走る高輝度エネルギーパルス
       pulse = 0.5 + 0.5 * Math.sin(time * 7.5 - u_ratio * 12.0)
@@ -1396,9 +1397,9 @@ class NeonLeviathan
       z: 28.0
     )
 
-    # 3. 2層ボディメッシュ (外皮 + 加算発光コア)
-    @body_mesh.draw(z: 29.0)
-    @core_mesh.draw(z: 30.0)
+    # 3. 2層ボディリボン (外皮 + 加算発光コア)
+    @body_ribbon.draw(z: 29.0)
+    @core_ribbon.draw(z: 30.0)
 
     # 背骨に沿った繊細な発光エネルギー節ノード
     i = 1
@@ -1521,7 +1522,7 @@ class PlayerOrb
       @trail_widths << (20.0 * (1.0 - i.to_f / (TRAIL_LEN - 1)))
       i += 1
     end
-    @trail_mesh = Mesh.grid(ribbon_tex, cols: TRAIL_LEN - 1, rows: 2, blend: :add)
+    @trail_ribbon = Ribbon.new(ribbon_tex, cols: TRAIL_LEN - 1, rows: 2, width: @trail_widths, fade: true, start_alpha: 210.0, end_alpha: 0.0, blend: :add)
   end
 
   def update(target_x, target_y, key_dx, key_dy, charging, time, theme)
@@ -1558,9 +1559,9 @@ class PlayerOrb
     @trail[0][0] = @x
     @trail[0][1] = @y
 
-    @trail_mesh.set_ribbon(@trail, width: @trail_widths, fade: true, start_alpha: 210.0, end_alpha: 0.0)
+    @trail_ribbon.set_points(@trail)
     oc = theme[:orb]
-    @trail_mesh.deform do |v|
+    @trail_ribbon.mesh.deform do |v|
       v.r = oc[0]
       v.g = oc[1]
       v.b = oc[2]
@@ -1577,7 +1578,7 @@ class PlayerOrb
 
   def draw(time, theme)
     oc = theme[:orb]
-    @trail_mesh.draw(z: 34.0)
+    @trail_ribbon.draw(z: 34.0)
 
     core_r = 9.0 + @charge * 6.5 + @pulse * 8.0
     aura_r = 26.0 + @charge * 28.0 + @pulse * 22.0 + Math.sin(time * 6.0) * 3.0

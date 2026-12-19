@@ -7,6 +7,7 @@ require 'zenoo/ext/particle'
 require 'zenoo/ext/virtual_pad'
 require 'zenoo/ext/scene'
 require 'zenoo/ext/profiler'
+require 'zenoo/ext/spatial_hash'
 
 # 衝撃波 (Shockwave / Ripple Distortion) シェーダー
 # ボス撃破地点から同心円状に空間が歪み、RGB分散と波面ハイライトが発生

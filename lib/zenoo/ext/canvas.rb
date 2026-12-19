@@ -2,6 +2,7 @@
 
 require_relative '../color'
 require_relative '../window'
+require_relative '../mesh'
 
 module Zenoo
   # HTML5 Canvas 2D 風のベクターパス・グラデーション描画およびメッシュ生成クラス
@@ -299,7 +300,7 @@ module Zenoo
       if v_count == 0
         w = (explicit_w || 1.0).to_f
         h = (explicit_h || explicit_w || 1.0).to_f
-        return Mesh.__from_vertices_f4([0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0] * 3, [0, 1, 2], width: w, height: h, image: img, shader: shader, uniforms: uniforms, blend: blend)
+        return Mesh.from_vertices([0.0, 0.0, 0.0, 0.0, 255.0, 255.0, 255.0, 0.0] * 3, [0, 1, 2], width: w, height: h, image: img, shader: shader, uniforms: uniforms, blend: blend)
       end
 
       min_x = Float::INFINITY
@@ -340,10 +341,14 @@ module Zenoo
       while vi < cap_verts.length
         cap_verts[vi + 2] = cap_verts[vi] * inv_w
         cap_verts[vi + 3] = cap_verts[vi + 1] * inv_h
+        cap_verts[vi + 4] *= 255.0
+        cap_verts[vi + 5] *= 255.0
+        cap_verts[vi + 6] *= 255.0
+        cap_verts[vi + 7] *= 255.0
         vi += 8
       end
 
-      Mesh.__from_vertices_f4(cap_verts, cap_indices, width: w, height: h, image: img, shader: shader, uniforms: uniforms, blend: blend)
+      Mesh.from_vertices(cap_verts, cap_indices, width: w, height: h, image: img, shader: shader, uniforms: uniforms, blend: blend)
     end
     private :__finalize_mesh_capture
 

@@ -2,8 +2,11 @@
 
 $LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
 require "zenoo"
+TOPLEVEL_VERTEX_BUFFER_HIDDEN = !Object.const_defined?(:VertexBuffer)
 require "zenoo/ext/animator"
 require "zenoo/ext/canvas"
+require "zenoo/ext/mesh_shapes"
+require "zenoo/ext/ribbon"
 require "zenoo/ext/sound_effect"
 require "zenoo/ext/tilemap"
 require "zenoo/ext/ui"
@@ -103,9 +106,10 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     rp_out = ring_clamped.get_point(0, 1)
     check.call((rp_in[0] - rp_out[0]).abs < 0.01 && (rp_in[1] - rp_out[1]).abs < 0.01, "Mesh.ring inner_radius clamps >1.0 to ratio 1.0 (no px auto-detect)")
 
-    # 3. VertexBuffer#update & InstanceBuffer#update with offset: 0 preserve buffer byte capacity
+    # 3. Zenoo::VertexBuffer#update & InstanceBuffer#update with offset: 0 preserve buffer byte capacity
+    check.call(TOPLEVEL_VERTEX_BUFFER_HIDDEN, "VertexBuffer is not exposed at top-level Object")
     raw_buf = ([0.0] * (8 * 4)).pack("f*")
-    raw_mesh = VertexBuffer.new(data: raw_buf, count: 4, pipeline: :sprite, width: 32, height: 32)
+    raw_mesh = Zenoo::VertexBuffer.new(data: raw_buf, count: 4, pipeline: :sprite, width: 32, height: 32)
     one_vert = ([1.0] * 8).pack("f*")
     raw_mesh.update(one_vert, offset: 0)
     check.call(raw_mesh.instance_variable_get(:@data).bytesize == raw_buf.bytesize, "VertexBuffer#update(offset: 0) preserves buffer size")
@@ -494,12 +498,25 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     dup_grid.set_offset(0, 50.0, 50.0)
     check.call((grid.get_point(0, 0)[0] - 0.0).abs < 0.01 && (dup_grid.get_point(0, 0)[0] - 50.0).abs < 0.01,
                "Mesh#dup creates independent vertex and native buffers")
-    # Composition checks: Mesh wraps VertexBuffer without exposing raw VBO mutators
-    check.call(grid.vertex_buffer.is_a?(VertexBuffer), "Mesh composes a VertexBuffer internally")
+    # Composition checks: Mesh wraps Zenoo::VertexBuffer without exposing raw VBO mutators or legacy Image methods
+    check.call(grid.vertex_buffer.is_a?(Zenoo::VertexBuffer), "Mesh composes a Zenoo::VertexBuffer internally")
     check.call(!grid.respond_to?(:update) && !grid.respond_to?(:pipeline=), "Mesh does not expose raw VertexBuffer update/pipeline=")
+    check.call(!grid.respond_to?(:x) && !grid.respond_to?(:texture_width) && !grid.respond_to?(:sub_image?),
+               "Mesh removes legacy Image compatibility methods (x, texture_width, sub_image?)")
     m_ctor = Mesh.new(t_img, cols: 2, rows: 2)
-    check.call(m_ctor.cols == 2 && m_ctor.rows == 2 && m_ctor.vertex_count == 9 && m_ctor.vertex_buffer.is_a?(VertexBuffer),
+    check.call(m_ctor.cols == 2 && m_ctor.rows == 2 && m_ctor.vertex_count == 9 && m_ctor.vertex_buffer.is_a?(Zenoo::VertexBuffer),
                "Mesh.new(image, cols:, rows:) matches Mesh.grid")
+
+    # Ribbon extension checks (push trail mode & set_points spine mode)
+    rib = Ribbon.new(t_img, max_points: 4, width: 16.0, fade: true, taper: true, blend: :add)
+    rib.push(10.0, 20.0)
+    rib.draw # 1 point only -> safely skipped
+    rib.push(30.0, 20.0)
+    rib.push(50.0, 40.0)
+    rib.draw
+    check.call(rib.points.length == 3 && rib.mesh.cols == 3, "Ribbon#push tracks trail points and updates underlying Mesh")
+    rib.set_points([[0.0, 0.0], [40.0, 0.0], [80.0, 0.0]], width: [20.0, 12.0, 4.0], fade: false)
+    check.call((rib.mesh.get_point(0, 0)[1] - (-10.0)).abs < 0.01, "Ribbon#set_points builds normal-extruded vertices")
     dup_dirty = dup_grid.dup
     dup_dirty.sync_to_gpu_if_dirty!
     check.call((dup_dirty.get_point(0, 0)[0] - 50.0).abs < 0.01 && dup_dirty.vertex_buffer.native_mesh != dup_grid.vertex_buffer.native_mesh,
@@ -1292,7 +1309,7 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     prim_verts = [0.0, 0.0, 1.0, 1.0, 1.0, 1.0,
                   20.0, 0.0, 1.0, 1.0, 1.0, 1.0,
                   0.0, 20.0, 1.0, 1.0, 1.0, 1.0]
-    prim_mesh = VertexBuffer.new(data: prim_verts.pack("f*"), count: 3, pipeline: :triangles, width: 20, height: 20)
+    prim_mesh = Zenoo::VertexBuffer.new(data: prim_verts.pack("f*"), count: 3, pipeline: :triangles, width: 20, height: 20)
     Window.draw(100, 100, prim_mesh, angle: 45, scale: 1.5, color: :cyan, alpha: 200)
 
     Window.draw_path do |cv|

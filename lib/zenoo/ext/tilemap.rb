@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative 'penetration'
+
 module Zenoo
   # ============================================================================
   # 2D タイルマップ描画・レイヤー・衝突管理クラス (Zenoo::Tilemap)

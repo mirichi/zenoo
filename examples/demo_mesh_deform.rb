@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 require_relative "../lib/zenoo"
+require "zenoo/ext/mesh_shapes"
+require "zenoo/ext/ribbon"
 
 # ====================================================================
 # Zenoo 2D Mesh 変形 & 2バッファインスタンシング デモ
@@ -47,15 +49,15 @@ end
 # 8×8 格子分割により対角線の折れ歪みが出ない滑らかな自由変形メッシュ
 corner_mesh = Zenoo::Mesh.grid(card_img, cols: 8, rows: 8)
 
-# 3. リボン・剣閃トレイル (set_ribbon) 用のテクスチャ (200 x 36)
+# 3. リボン・剣閃トレイル (Ribbon) 用のテクスチャ (200 x 36)
 trail_img = Image.new(200, 36)
 Image.render_to(trail_img) do
   Window.clear(:clear)
   Window.draw_rect(0, 4, 200, 28, radius: 14, color: [60, 220, 255, 220])
   Window.draw_line(4, 18, 196, 18, width: 8, cap: :round, color: [230, 255, 255, 255])
 end
-trail_mesh = Zenoo::Mesh.grid(trail_img, cols: 24, rows: 2, blend: :add)
-trail_points = Array.new(25) { [240.0, 460.0] }
+trail = Ribbon.new(trail_img, max_points: 25, width: 36.0, fade: true, taper: true, blend: :add)
+trail.reset(240.0, 460.0)
 
 # 4. リング・渦巻きメッシュ (Mesh.ring) 用のテクスチャ (160 x 160)
 vortex_img = Image.new(160, 160)
@@ -118,16 +120,14 @@ Window.loop(1024, 640, "Zenoo 2D Mesh Deformation & 2-Stream Instancing Demo") d
   Window.draw(480, 125, corner_mesh, anchor: :top_left)
 
   # ----------------------------------------------------
-  # ③ リボン・軌跡変形 (set_ribbon)
+  # ③ リボン・軌跡変形 (Ribbon#push)
   # ----------------------------------------------------
   head_x = 230.0 + Math.cos(t * 2.8) * 140.0
   head_y = 470.0 + Math.sin(t * 5.6) * 65.0
-  trail_points.unshift([head_x, head_y])
-  trail_points.pop
 
-  # 中心線に沿って太さ 36px、末端に向かって細く (taper: true) & 透明に減衰 (fade: true)
-  trail_mesh.set_ribbon(trail_points, width: 36.0, fade: true, taper: true)
-  trail_mesh.draw(0, 0)
+  # 座標を push するだけで太さ 36px・末端減衰 (taper / fade) の軌跡リボンを描画
+  trail.push(head_x, head_y)
+  trail.draw(0, 0)
   Window.draw_circle(head_x, head_y, 8, color: :white)
 
   # ----------------------------------------------------
@@ -163,7 +163,7 @@ Window.loop(1024, 640, "Zenoo 2D Mesh Deformation & 2-Stream Instancing Demo") d
   Window.draw_text(30, 22, "Zenoo::Mesh Redesign Demo (8-float Vertex VBO + IBO + 16-float Instance VBO)", size: 22, color: :white)
   Window.draw_text(45, 78, "① Mesh.grid + deform (3 Sprites sharing 1 Mesh = 1 Draw Call)", size: 16, color: :yellow)
   Window.draw_text(460, 78, "② Mesh.grid + set_corners (4隅バイリニア自由変形)", size: 16, color: :yellow)
-  Window.draw_text(45, 345, "③ Mesh.grid + set_ribbon (fade: true, taper: true 軌跡リボン)", size: 16, color: :yellow)
+  Window.draw_text(45, 345, "③ Ribbon (push + fade: true, taper: true 軌跡リボン)", size: 16, color: :yellow)
   Window.draw_text(460, 345, "④ Mesh.ring 渦巻き変形", size: 16, color: :yellow)
   Window.draw_text(740, 345, "⑤ Mesh.polygon 星型分割", size: 16, color: :yellow)
 end

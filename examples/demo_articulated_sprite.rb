@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative '../lib/zenoo'
+require 'zenoo/ext/penetration'
 
 # ==============================================================================
 # Zenoo - 多関節スプライト (2Dボーン & 親子階層コライダー同期) デモ

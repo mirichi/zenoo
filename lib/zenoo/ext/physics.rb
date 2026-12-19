@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative '../sprite'
+require_relative 'penetration'
 require_relative 'tilemap'
 
 module Zenoo
