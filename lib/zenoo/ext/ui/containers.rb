@@ -72,7 +72,7 @@ module Zenoo
 
       def update
         UI.notify_stage_updated
-        return if @vanished || !@visible
+        return if vanished? || !visible
 
         self.width  = Zenoo::Window.width.to_f  if @auto_w && Zenoo::Window.width > 0
         self.height = Zenoo::Window.height.to_f if @auto_h && Zenoo::Window.height > 0
@@ -191,7 +191,7 @@ module Zenoo
       end
 
       def draw
-        return if @vanished || !@visible
+        return if vanished? || !visible
         super
         if (pop = @popup_widget) && pop.tree_active?
           pop.__draw_popup_with_context
@@ -417,12 +417,13 @@ module Zenoo
 
       def gap     = @explicit_gap || theme.gap
       def padding = @explicit_pad || theme.padding
-      def height  = @height || content_height
+      def height  = __raw_height || content_height
 
       # @api private
       def mark_layout_dirty!
         @layout_dirty = true
-        @parent.mark_layout_dirty! if @parent.is_a?(Widget)
+        p = parent
+        p.mark_layout_dirty! if p.is_a?(Widget)
       end
 
       def width=(v)
@@ -463,12 +464,13 @@ module Zenoo
         tp = top_padding
         bp = bottom_padding
         g  = gap
-        return tp + bp unless @children
+        ch = __raw_children
+        return tp + bp unless ch
         sum = 0.0
         count = 0
         i = 0
-        while i < @children.length
-          c = @children[i]
+        while i < ch.length
+          c = ch[i]
           if c.is_a?(Widget) && c.visible && !c.vanished?
             count += 1
             sum = (@direction == :column) ? (sum + c.height) : [sum, c.height].max
@@ -481,7 +483,7 @@ module Zenoo
       # @api private
       def perform_layout
         @layout_dirty = false
-        ch = @children
+        ch = __raw_children
         return unless ch && !ch.empty?
 
         lp  = padding
@@ -520,8 +522,8 @@ module Zenoo
         rem = [main_avail - fixed_main - gaps, 0.0].max
 
         cursor = (is_row ? lp : tp) - (is_row ? 0.0 : scroll_offset_y)
-        pax = @anchor_x * width
-        pay = @anchor_y * height
+        pax = anchor_x * width
+        pay = anchor_y * height
 
         i = 0
         while i < ch.length
@@ -599,7 +601,7 @@ module Zenoo
 
       # @api private
       def find_hit(px, py)
-        return nil if @vanished || !@visible || !@enabled
+        return nil if vanished? || !visible || !@enabled
         ensure_layout
         if max_scroll_y > 0.0 && in_scrollbar_track?(px, py)
           return self

@@ -133,65 +133,20 @@ module Zenoo
       DEFAULT_DEBUG_COLOR        = [0, 255, 180, 40].freeze
       DEFAULT_DEBUG_BORDER_COLOR = [0, 255, 180, 220].freeze
 
-      def anchor_x; @anchor_x; end # 単体配置時の正規化 X 基準 (`0.0..1.0`)
-      def anchor_y; @anchor_y; end # 単体配置時の正規化 Y 基準 (`0.0..1.0`)
-      def pivot_x; @pivot_x; end   # 回転・拡大縮小の正規化 X 支点 (`0.0..1.0`)
-      def pivot_y; @pivot_y; end   # 回転・拡大縮小の正規化 Y 支点 (`0.0..1.0`)
-      def offset_x; @offset_x; end # ローカル X オフセット（ピクセル）
-      def offset_y; @offset_y; end # ローカル Y オフセット（ピクセル）
-      def at_x; @at_x; end         # 親 `Sprite` 上の配置先正規化 X 座標 (`0.0..1.0`)
-      def at_y; @at_y; end         # 親 `Sprite` 上の配置先正規化 Y 座標 (`0.0..1.0`)
-      def parent; @parent; end     # 追従先の親オブジェクト (`Sprite | nil`)
-
-      # 親オブジェクト（主に `Sprite`）を設定する
-      #
-      # - `p` (`Sprite`, `nil`): 追従先の親オブジェクト
-      # - 戻り値: `Object`
-      def parent=(p)
-        return if @parent.equal?(p)
-        @parent = p
-        dirty_geom!
-      end
-
-      # anchor: 単体 Shape で自分のどの点を (x, y) に置くか (Sprite#anchor と同義)
-      # at:     親 Sprite に付けた場合、親のどの点にコライダーの中心を置くか (:center, :bottom_center, :pivot 等)
-      #
       # 衝突形状の基底プロパティを初期化する
       #
-      # - `x` (`Float`): 配置 X 座標
+      # - `x` (`Float`): 配置 X 座標（`Rect` は左上基準、`Circle` / `Point` は中心基準、`Polygon` は頂点原点）
       # - `y` (`Float`): 配置 Y 座標
       # - `angle` (`Float`): 回転角度（度数法）
       # - `scale_x` (`Float`): X 方向倍率
       # - `scale_y` (`Float`): Y 方向倍率
-      # - `offset_x` (`Float`): 親からのローカル X オフセット
-      # - `offset_y` (`Float`): 親からのローカル Y オフセット
-      # - `anchor` (`Symbol`, `Array<Float>`): 単体配置時に座標 `(x, y)` へ合わせる自身の基準点
-      # - `pivot` (`Symbol`, `Array<Float>`): 回転・拡大縮小の支点
-      # - `at` (`Symbol`, `Array<Float>`): 親 Sprite 上でコライダー中心を配置する基準点（`:pivot` 等）
-      # - `parent` (`Sprite`, `nil`): 追従先の親オブジェクト
-      def initialize(x = 0.0, y = 0.0, angle: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :center, pivot: :center, at: :center, parent: nil)
-        @parent = parent
+      def initialize(x = 0.0, y = 0.0, angle: 0.0, scale_x: 1.0, scale_y: 1.0)
         @x = x.to_f
         @y = y.to_f
         @angle = angle.to_f
         @scale_x = scale_x.to_f
         @scale_y = scale_y.to_f
-        @offset_x = offset_x.to_f
-        @offset_y = offset_y.to_f
         @_support = [0.0, 0.0]
-
-        @anchor_x = 0.5
-        @anchor_y = 0.5
-        @pivot_x = 0.5
-        @pivot_y = 0.5
-        @at_pivot = false
-        @at_x = 0.5
-        @at_y = 0.5
-
-        self.anchor = anchor || :center
-        self.pivot = pivot
-        self.at = at || :center
-        dirty_pos!
         dirty_geom!
       end
 
@@ -233,20 +188,21 @@ module Zenoo
       def update_cache; end
 
       # @api private
-      def dirty_pos!; @dirty_pos = true; end
+      def dirty_pos!; end
       # @api private
-      def dirty_geom!; @dirty_geom = true; @dirty_pos = true; end
+      def dirty_geom!; end
       # @api private
       def dirty_angle!; dirty_geom!; end
       # @api private
       def dirty_size!; dirty_geom!; end
 
-      # 現在の X 座標を返す（親がある場合は親の `world_x`）
+      # @api private
+      def __sync_from_pose(_cx, _cy, _ang, _sx, _sy, _size_w = nil, _size_h = nil); end
+
+      # 現在の X 座標を返す
       #
       # - 戻り値: `Float`
-      def x
-        @parent ? @parent.world_x : @x
-      end
+      def x; @x; end
 
       # X 座標を設定する
       #
@@ -258,12 +214,10 @@ module Zenoo
         dirty_pos!
       end
 
-      # 現在の Y 座標を返す（親がある場合は親の `world_y`）
+      # 現在の Y 座標を返す
       #
       # - 戻り値: `Float`
-      def y
-        @parent ? @parent.world_y : @y
-      end
+      def y; @y; end
 
       # Y 座標を設定する
       #
@@ -275,12 +229,10 @@ module Zenoo
         dirty_pos!
       end
 
-      # 現在の回転角度（度数法）を返す（親がある場合は親の `world_angle`）
+      # 現在の回転角度（度数法）を返す
       #
       # - 戻り値: `Float`
-      def angle
-        @parent ? @parent.world_angle : @angle
-      end
+      def angle; @angle; end
 
       # 回転角度（度数法）を設定する
       #
@@ -292,12 +244,10 @@ module Zenoo
         dirty_angle!
       end
 
-      # 現在の X 方向スケールを返す（親がある場合は親の `world_scale_x`）
+      # 現在の X 方向スケールを返す
       #
       # - 戻り値: `Float`
-      def scale_x
-        @parent ? @parent.world_scale_x : @scale_x
-      end
+      def scale_x; @scale_x; end
 
       # X 方向スケールを設定する
       #
@@ -309,12 +259,10 @@ module Zenoo
         dirty_geom!
       end
 
-      # 現在の Y 方向スケールを返す（親がある場合は親の `world_scale_y`）
+      # 現在の Y 方向スケールを返す
       #
       # - 戻り値: `Float`
-      def scale_y
-        @parent ? @parent.world_scale_y : @scale_y
-      end
+      def scale_y; @scale_y; end
 
       # Y 方向スケールを設定する
       #
@@ -337,231 +285,33 @@ module Zenoo
         dirty_geom!
       end
 
-      def world_x; x; end
-      def world_y; y; end
-      def world_angle; angle; end
-      def world_scale_x; scale_x; end
-      def world_scale_y; scale_y; end
-      def world_pivot_x; @parent ? @parent.world_pivot_x : @x; end
-      def world_pivot_y; @parent ? @parent.world_pivot_y : @y; end
-
-      # 親 Sprite が存在する場合のワールド重心座標を1パスで算出
-      # コライダー中心の配置先 (at: :center, :bottom_center, :pivot 等) を反映
-      # @api private
-      def compute_parent_center(offset_x, offset_y, cos_v, sin_v, sx, sy)
-        p = @parent
-        pw = p.width
-        ph = p.height
-        pv_x = p.pivot_x
-        pv_y = p.pivot_y
-
-        wpv_x = p.world_pivot_x
-        wpv_y = p.world_pivot_y
-
-        at_x = @at_pivot ? pv_x : @at_x
-        at_y = @at_pivot ? pv_y : @at_y
-
-        rel_cx = (at_x - pv_x) * pw + offset_x
-        rel_cy = (at_y - pv_y) * ph + offset_y
-
-        if rel_cx.abs < 0.0001 && rel_cy.abs < 0.0001
-          [wpv_x, wpv_y]
-        else
-          s_rel_cx = rel_cx * sx
-          s_rel_cy = rel_cy * sy
-          rot_cx = s_rel_cx * cos_v - s_rel_cy * sin_v
-          rot_cy = s_rel_cx * sin_v + s_rel_cy * cos_v
-          [wpv_x + rot_cx, wpv_y + rot_cy]
-        end
-      end
-
       # ワールド重心の X 座標を返す
       #
       # - 戻り値: `Float`
-      def center_x
-        update_cache if dirty?
-        @center_x
-      end
+      def center_x; @x; end
 
       # ワールド重心の Y 座標を返す
       #
       # - 戻り値: `Float`
-      def center_y
-        update_cache if dirty?
-        @center_y
-      end
+      def center_y; @y; end
 
-      # アンカー (取得)
+      # 重心の X 座標を設定する
       #
-      # 単体形状の配置アンカーを返す
-      #
-      # - 戻り値: `Symbol` | `Array<Float>`
-      def anchor
-        if (@anchor_x - 0.0).abs < 0.0001 && (@anchor_y - 0.0).abs < 0.0001
-          :top_left
-        elsif (@anchor_x - 0.5).abs < 0.0001 && (@anchor_y - 0.5).abs < 0.0001
-          :center
-        elsif (@anchor_x - 0.5).abs < 0.0001 && (@anchor_y - 1.0).abs < 0.0001
-          :bottom_center
-        else
-          [@anchor_x, @anchor_y]
-        end
-      end
+      # - `val` (`Float`): 目標重心 X 座標
+      def center_x=(val); self.x = val; end
 
-      # 単体形状の配置アンカーを設定する
+      # 重心の Y 座標を設定する
       #
-      # - `val` (`Symbol`, `Array<Float>`): `:top_left`, `:center`, `:bottom_center` 等のシンボルまたは `[ax, ay]`
-      def anchor=(val)
-        ax, ay = Collision.parse_anchor(val)
-        return if @anchor_x == ax && @anchor_y == ay
-        @anchor_x = ax
-        @anchor_y = ay
-        dirty_pos!
-      end
-
-      # 親 Sprite 上のコライダー中心配置先 (取得)
-      #
-      # - 戻り値: `Symbol` | `Array<Float>`
-      def at
-        return :pivot if @at_pivot
-        if (@at_x - 0.5).abs < 0.0001 && (@at_y - 0.5).abs < 0.0001
-          :center
-        elsif (@at_x - 0.5).abs < 0.0001 && (@at_y - 1.0).abs < 0.0001
-          :bottom_center
-        elsif (@at_x - 0.0).abs < 0.0001 && (@at_y - 0.0).abs < 0.0001
-          :top_left
-        else
-          [@at_x, @at_y]
-        end
-      end
-
-      # 親 Sprite 上のコライダー中心配置先 (設定: :pivot は親のピボットに追従)
-      #
-      # - `val` (`Symbol`, `Array<Float>`): `:center`, `:bottom_center`, `:pivot` 等のシンボルまたは `[ax, ay]`
-      def at=(val)
-        if val == :pivot
-          return if @at_pivot
-          @at_pivot = true
-          dirty_geom!
-          return
-        end
-        ax, ay = Collision.parse_pivot(val)
-        return if !@at_pivot && @at_x == ax && @at_y == ay
-        @at_pivot = false
-        @at_x = ax
-        @at_y = ay
-        dirty_geom!
-      end
-
-      # 親 Sprite 上のコライダー中心配置先 X 比率を設定する
-      #
-      # - `val` (`Float`): 親幅に対する横方向位置（`0.0`〜`1.0`）
-      def at_x=(val)
-        vf = val.to_f
-        return if !@at_pivot && @at_x == vf
-        @at_pivot = false
-        @at_x = vf
-        dirty_geom!
-      end
-
-      # 親 Sprite 上のコライダー中心配置先 Y 比率を設定する
-      #
-      # - `val` (`Float`): 親高さに対する縦方向位置（`0.0`〜`1.0`）
-      def at_y=(val)
-        vf = val.to_f
-        return if !@at_pivot && @at_y == vf
-        @at_pivot = false
-        @at_y = vf
-        dirty_geom!
-      end
-
-      # ピボット (取得)
-      #
-      # 回転・拡大縮小の支点ピボットを返す
-      #
-      # - 戻り値: `Symbol` | `Array<Float>`
-      def pivot
-        if (@pivot_x - 0.5).abs < 0.0001 && (@pivot_y - 0.5).abs < 0.0001
-          :center
-        elsif (@pivot_x - 0.0).abs < 0.0001 && (@pivot_y - 0.0).abs < 0.0001
-          :top_left
-        else
-          [@pivot_x, @pivot_y]
-        end
-      end
-
-      # 回転・拡大縮小の支点ピボットを設定する
-      #
-      # - `val` (`Symbol`, `Array<Float>`): `:center`, `:top_left` 等のシンボルまたは `[px, py]`
-      def pivot=(val)
-        px, py = Collision.parse_pivot(val)
-        return if @pivot_x == px && @pivot_y == py
-        @pivot_x = px
-        @pivot_y = py
-        dirty_geom!
-      end
-
-      # 親からの X オフセットを設定する
-      #
-      # - `val` (`Float`): ローカル X オフセット（ピクセル）
-      def offset_x=(val)
-        vf = val.to_f
-        return if @offset_x == vf
-        @offset_x = vf
-        dirty_geom!
-      end
-
-      # 親からの Y オフセットを設定する
-      #
-      # - `val` (`Float`): ローカル Y オフセット（ピクセル）
-      def offset_y=(val)
-        vf = val.to_f
-        return if @offset_y == vf
-        @offset_y = vf
-        dirty_geom!
-      end
-
-      # 重心 (設定: アンカー位置に関わらず重心が指定座標になるよう平行移動、親付き時はオフセットを逆算更新)
-      #
-      # - `val` (`Float`): 目標ワールド重心 X 座標
-      def center_x=(val)
-        shift_center_by(val.to_f - center_x, 0.0)
-      end
-
-      # 重心の Y 座標を指定位置に合わせるよう平行移動する
-      #
-      # - `val` (`Float`): 目標ワールド重心 Y 座標
-      def center_y=(val)
-        shift_center_by(0.0, val.to_f - center_y)
-      end
+      # - `val` (`Float`): 目標重心 Y 座標
+      def center_y=(val); self.y = val; end
 
       # 重心座標 `(cx, cy)` を直接設定する
       #
-      # - `cx` (`Float`): 目標ワールド重心 X 座標
-      # - `cy` (`Float`): 目標ワールド重心 Y 座標
+      # - `cx` (`Float`): 目標重心 X 座標
+      # - `cy` (`Float`): 目標重心 Y 座標
       def set_center(cx, cy)
-        shift_center_by(cx.to_f - center_x, cy.to_f - center_y)
-      end
-
-      # @api private
-      def shift_center_by(dx, dy)
-        return if dx == 0.0 && dy == 0.0
-        if @parent
-          update_cache if dirty?
-          cur_sx = scale_x
-          cur_sy = scale_y
-          c = cos
-          s = sin
-          rx = dx * c + dy * s
-          ry = -dx * s + dy * c
-          @offset_x += (cur_sx.abs > 0.0001 ? rx / cur_sx : rx)
-          @offset_y += (cur_sy.abs > 0.0001 ? ry / cur_sy : ry)
-          dirty_pos!
-        else
-          @x += dx
-          @y += dy
-          dirty_pos!
-        end
+        self.x = cx
+        self.y = cy
       end
 
       # コライダー形状をデバッグ可視化描画します（サブクラスで実装）。
@@ -641,64 +391,45 @@ module Zenoo
       end
     end
 
-    # 円 / 楕円 (楕円は不等半径・不等スケールの Circle として包含)
+    # 円 / 楕円 (楕円は不等半径・不等スケールの Circle として包含、中心基準)
     class Circle < Shape
       def bounding_radius; @bounding_radius; end   # @api private 広域判定用の外接円半径（ピクセル）
       def is_true_circle; @is_true_circle; end     # @api private スケール適用後に真円とみなせるかどうか (`Boolean`)
       def effective_radius; @effective_radius; end # @api private 真円時の有効半径（`is_true_circle` 時のみ有効）
 
-      # 円または楕円形状を生成する
+      # 円または楕円形状を生成する（中心基準）
       #
-      # - `x` (`Float`): 配置 X 座標
-      # - `y` (`Float`): 配置 Y 座標
+      # - `x` (`Float`): 中心 X 座標
+      # - `y` (`Float`): 中心 Y 座標
       # - `radius_x` (`Float`): X 半径（真円の場合は共通半径）
       # - `radius_y` (`Float`): Y 半径（省略時は `radius_x` と同じ）
       # - `angle` (`Float`): 回転角度（度数法）
       # - `scale_x` (`Float`): X 方向倍率
       # - `scale_y` (`Float`): Y 方向倍率
-      # - `offset_x` (`Float`): ローカル X オフセット
-      # - `offset_y` (`Float`): ローカル Y オフセット
-      # - `anchor` (`Symbol`, `Array<Float>`): 単体配置時の基準点
-      # - `pivot` (`Symbol`, `Array<Float>`): 回転・拡大縮小の支点
-      # - `at` (`Symbol`, `Array<Float>`): 親 Sprite 上の配置先
-      # - `parent` (`Sprite`, `nil`): 親オブジェクト
-      def initialize(x = 0.0, y = 0.0, radius_x = 0.0, radius_y = radius_x, angle: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :center, pivot: :center, at: :center, parent: nil)
-        super(x, y, angle: angle, scale_x: scale_x, scale_y: scale_y, offset_x: offset_x, offset_y: offset_y, anchor: anchor, pivot: pivot, at: at, parent: parent)
+      def initialize(x = 0.0, y = 0.0, radius_x = 0.0, radius_y = radius_x, angle: 0.0, scale_x: 1.0, scale_y: 1.0)
         @radius_x = radius_x.to_f
         @radius_y = (radius_y || radius_x).to_f
-        @rotation_invariant = false
+        super(x, y, angle: angle, scale_x: scale_x, scale_y: scale_y)
         update_cache
       end
 
       # @api private
       def shape_type; TYPE_CIRCLE; end
 
-      # X 半径を取得する（親があり X・Y ともに `0` の場合は親短辺の半分、X のみ `0` の場合は親幅の半分）
+      # X 半径を取得する
       #
       # - 戻り値: `Float`
-      def radius_x
-        if @parent && @radius_x == 0.0
-          @radius_y == 0.0 ? [@parent.width, @parent.height].min * 0.5 : @parent.width * 0.5
-        else
-          @radius_x
-        end
-      end
+      def radius_x; @radius_x; end
 
-      # Y 半径を取得する（親があり X・Y ともに `0` の場合は親短辺の半分、Y のみ `0` の場合は親高さの半分）
+      # Y 半径を取得する
       #
       # - 戻り値: `Float`
-      def radius_y
-        if @parent && @radius_y == 0.0
-          @radius_x == 0.0 ? [@parent.width, @parent.height].min * 0.5 : @parent.height * 0.5
-        else
-          @radius_y
-        end
-      end
+      def radius_y; @radius_y; end
 
       # X 半径を取得する
       #
       # - 戻り値: `Float`
-      def radius; radius_x; end
+      def radius; @radius_x; end
 
       # X / Y 半径を同じ値で一括設定する
       #
@@ -732,114 +463,54 @@ module Zenoo
       end
 
       # @api private
-      def dirty_pos!; @dirty_pos = true; end
-      # @api private
-      def dirty_geom!; @dirty_geom = true; @dirty_pos = true; end
-      # @api private
-      def dirty_angle!
-        return if @rotation_invariant
-        dirty_geom!
-      end
+      def dirty_geom!; @dirty_geom = true; end
 
       # @api private
-      def dirty?
-        @dirty_pos || @dirty_geom
+      def dirty?; @dirty_geom; end
+
+      # @api private
+      def __sync_from_pose(cx, cy, ang, sx, sy, size_w = nil, size_h = nil)
+        new_rx = size_w.nil? ? @radius_x : size_w
+        new_ry = size_h.nil? ? @radius_y : size_h
+        @x = cx
+        @y = cy
+        if new_rx != @radius_x || new_ry != @radius_y || sx != @scale_x || sy != @scale_y || ang != @angle
+          @radius_x = new_rx
+          @radius_y = new_ry
+          @scale_x = sx
+          @scale_y = sy
+          @angle = ang
+          @dirty_geom = true
+        end
+        update_cache if @dirty_geom
       end
 
       # @api private
       def update_cache
-        cur_sx = scale_x
-        cur_sy = scale_y
-        cur_ang = angle
+        return unless @dirty_geom
+        @dirty_geom = false
+        eff_rx = @radius_x * @scale_x.abs
+        eff_ry = @radius_y * @scale_y.abs
 
-        if @dirty_geom
-          @dirty_geom = false
-          cur_rx = radius_x
-          cur_ry = radius_y
-          w = cur_rx * 2.0
-          h = cur_ry * 2.0
-
-          sx = cur_sx.abs
-          sy = cur_sy.abs
-          eff_rx = cur_rx * sx
-          eff_ry = cur_ry * sy
-
-          # 真円判定: 実効半径が等しい場合 (回転不変のため三角関数・行列計算をスキップ)
-          if (eff_rx - eff_ry).abs < 0.0001
-            @is_true_circle = true
-            @effective_radius = eff_rx
-            @bounding_radius = eff_rx
-          else
-            @is_true_circle = false
-            @bounding_radius = eff_rx > eff_ry ? eff_rx : eff_ry
-            @rx2 = cur_rx * cur_rx
-            @ry2 = cur_ry * cur_ry
-          end
-
-          # 回転不変判定: 真円かつ中心が親/自身の回転ピボット上にある場合
-          if @parent
-            pw = @parent.width
-            ph = @parent.height
-            at_x = @at_pivot ? @parent.pivot_x : @at_x
-            at_y = @at_pivot ? @parent.pivot_y : @at_y
-            rel_cx = (at_x - @parent.pivot_x) * pw + @offset_x + @parent.animation_offset_x
-            rel_cy = (at_y - @parent.pivot_y) * ph + @offset_y + @parent.animation_offset_y
-          else
-            rel_cx = (0.5 - @pivot_x) * w + @offset_x
-            rel_cy = (0.5 - @pivot_y) * h + @offset_y
-          end
-          center_on_pivot = (rel_cx.abs < 0.0001 && rel_cy.abs < 0.0001)
-          @rotation_invariant = (@is_true_circle && center_on_pivot)
-
-          if @rotation_invariant
-            @cos = 1.0
-            @sin = 0.0
-          else
-            rad = cur_ang * (Math::PI / 180.0)
-            @cos = Math.cos(rad)
-            @sin = Math.sin(rad)
-            unless @is_true_circle
-              @m00 = @cos * cur_sx
-              @m01 = -@sin * cur_sy
-              @m10 = @sin * cur_sx
-              @m11 = @cos * cur_sy
-            end
-          end
-          @dirty_pos = true
-        end
-
-        if @dirty_pos
-          @dirty_pos = false
-          @_dirty_world_verts = true
-          if @parent
-            cx, cy = compute_parent_center(@offset_x, @offset_y, @cos, @sin, cur_sx, cur_sy)
-            @center_x = cx
-            @center_y = cy
-          else
-            cur_rx = radius_x
-            cur_ry = radius_y
-            w = cur_rx * 2.0
-            h = cur_ry * 2.0
-            tl_x = @x - @anchor_x * w
-            tl_y = @y - @anchor_y * h
-            wpv_x = tl_x + @pivot_x * w
-            wpv_y = tl_y + @pivot_y * h
-
-            rel_cx = (0.5 - @pivot_x) * w + @offset_x
-            rel_cy = (0.5 - @pivot_y) * h + @offset_y
-
-            if rel_cx.abs < 0.0001 && rel_cy.abs < 0.0001
-              @center_x = wpv_x
-              @center_y = wpv_y
-            else
-              s_rel_cx = rel_cx * cur_sx
-              s_rel_cy = rel_cy * cur_sy
-              rot_cx = s_rel_cx * @cos - s_rel_cy * @sin
-              rot_cy = s_rel_cx * @sin + s_rel_cy * @cos
-              @center_x = wpv_x + rot_cx
-              @center_y = wpv_y + rot_cy
-            end
-          end
+        # 真円判定: 実効半径が等しい場合 (回転不変のため三角関数・行列計算をスキップ)
+        if (eff_rx - eff_ry).abs < 0.0001
+          @is_true_circle = true
+          @effective_radius = eff_rx
+          @bounding_radius = eff_rx
+          @cos = 1.0
+          @sin = 0.0
+        else
+          @is_true_circle = false
+          @bounding_radius = eff_rx > eff_ry ? eff_rx : eff_ry
+          @rx2 = @radius_x * @radius_x
+          @ry2 = @radius_y * @radius_y
+          rad = @angle * (Math::PI / 180.0)
+          @cos = Math.cos(rad)
+          @sin = Math.sin(rad)
+          @m00 = @cos * @scale_x
+          @m01 = -@sin * @scale_y
+          @m10 = @sin * @scale_x
+          @m11 = @cos * @scale_y
         end
       end
 
@@ -851,11 +522,11 @@ module Zenoo
           len_sq = dx * dx + dy * dy
           if len_sq > 0.000001
             inv_len = @effective_radius / Math.sqrt(len_sq)
-            @_support[0] = @center_x + dx * inv_len
-            @_support[1] = @center_y + dy * inv_len
+            @_support[0] = @x + dx * inv_len
+            @_support[1] = @y + dy * inv_len
           else
-            @_support[0] = @center_x
-            @_support[1] = @center_y
+            @_support[0] = @x
+            @_support[1] = @y
           end
           return @_support
         end
@@ -873,19 +544,19 @@ module Zenoo
           lpy = 0.0
         end
 
-        @_support[0] = @center_x + (@m00 * lpx + @m01 * lpy)
-        @_support[1] = @center_y + (@m10 * lpx + @m11 * lpy)
+        @_support[0] = @x + (@m00 * lpx + @m01 * lpy)
+        @_support[1] = @y + (@m10 * lpx + @m11 * lpy)
         @_support
       end
 
       # 円 / 楕円コライダーをデバッグ描画します。
       def draw_debug(color: DEFAULT_DEBUG_COLOR, border_color: DEFAULT_DEBUG_BORDER_COLOR, border_width: 1.5, camera: true, z: 0.0)
-        update_cache if dirty?
-        rx = @is_true_circle ? @effective_radius : (radius_x * scale_x.abs)
-        ry = @is_true_circle ? @effective_radius : (radius_y * scale_y.abs)
+        update_cache if @dirty_geom
+        rx = @is_true_circle ? @effective_radius : (@radius_x * @scale_x.abs)
+        ry = @is_true_circle ? @effective_radius : (@radius_y * @scale_y.abs)
         Window.draw_circle(
-          @center_x, @center_y, rx, ry,
-          angle: angle,
+          @x, @y, rx, ry,
+          angle: @angle,
           color: color,
           border_color: border_color,
           border_width: border_width,
@@ -899,113 +570,43 @@ module Zenoo
     class Point < Shape
       # 点形状を生成する
       #
-      # - `x` (`Float`): 配置 X 座標
-      # - `y` (`Float`): 配置 Y 座標
+      # - `x` (`Float`): X 座標
+      # - `y` (`Float`): Y 座標
       # - `angle` (`Float`): 回転角度（度数法）
       # - `scale_x` (`Float`): X 方向倍率
       # - `scale_y` (`Float`): Y 方向倍率
-      # - `offset_x` (`Float`): ローカル X オフセット
-      # - `offset_y` (`Float`): ローカル Y オフセット
-      # - `anchor` (`Symbol`, `Array<Float>`): 単体配置時の基準点
-      # - `pivot` (`Symbol`, `Array<Float>`): 回転・拡大縮小の支点
-      # - `at` (`Symbol`, `Array<Float>`): 親 Sprite 上の配置先
-      # - `parent` (`Sprite`, `nil`): 親オブジェクト
-      def initialize(x = 0.0, y = 0.0, angle: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :top_left, pivot: :center, at: :center, parent: nil)
-        super(x, y, angle: angle, scale_x: scale_x, scale_y: scale_y, offset_x: offset_x, offset_y: offset_y, anchor: anchor, pivot: pivot, at: at, parent: parent)
-        @rotation_invariant = false
-        update_cache
+      def initialize(x = 0.0, y = 0.0, angle: 0.0, scale_x: 1.0, scale_y: 1.0)
+        super(x, y, angle: angle, scale_x: scale_x, scale_y: scale_y)
       end
 
       # @api private
       def shape_type; TYPE_POINT; end
 
       # @api private
-      def dirty_pos!; @dirty_pos = true; end
-      # @api private
-      def dirty_geom!; @dirty_angle = true; @dirty_pos = true; end
-      # @api private
-      def dirty_angle!
-        return if @rotation_invariant
-        dirty_geom!
-      end
-
-      # @api private
-      def dirty?; @dirty_pos || @dirty_angle; end
-
-      # @api private
-      def update_cache
-        cur_ang = angle
-        cur_sx = scale_x
-        cur_sy = scale_y
-
-        if @dirty_angle
-          @dirty_angle = false
-          if @parent
-            pw = @parent.width
-            ph = @parent.height
-            at_x = @at_pivot ? @parent.pivot_x : @at_x
-            at_y = @at_pivot ? @parent.pivot_y : @at_y
-            rel_cx = (at_x - @parent.pivot_x) * pw + @offset_x + @parent.animation_offset_x
-            rel_cy = (at_y - @parent.pivot_y) * ph + @offset_y + @parent.animation_offset_y
-          else
-            rel_cx = @offset_x
-            rel_cy = @offset_y
-          end
-          @rotation_invariant = (rel_cx.abs < 0.0001 && rel_cy.abs < 0.0001)
-
-          if @rotation_invariant
-            @cos = 1.0
-            @sin = 0.0
-          else
-            rad = cur_ang * (Math::PI / 180.0)
-            @cos = Math.cos(rad)
-            @sin = Math.sin(rad)
-          end
-          @dirty_pos = true
-        end
-
-        if @dirty_pos
-          @dirty_pos = false
-          @_dirty_world_verts = true
-          if @parent
-            cx, cy = compute_parent_center(@offset_x, @offset_y, @cos || 1.0, @sin || 0.0, cur_sx, cur_sy)
-            @center_x = cx
-            @center_y = cy
-          else
-            if @offset_x == 0.0 && @offset_y == 0.0
-              @center_x = @x
-              @center_y = @y
-            else
-              s_ox = @offset_x * cur_sx
-              s_oy = @offset_y * cur_sy
-              cos_v = @cos || 1.0
-              sin_v = @sin || 0.0
-              rot_x = s_ox * cos_v - s_oy * sin_v
-              rot_y = s_ox * sin_v + s_oy * cos_v
-              @center_x = @x + rot_x
-              @center_y = @y + rot_y
-            end
-          end
-        end
+      def __sync_from_pose(cx, cy, ang, sx, sy, _size_w = nil, _size_h = nil)
+        @x = cx
+        @y = cy
+        @angle = ang
+        @scale_x = sx
+        @scale_y = sy
       end
 
       # @api private
       def support(_dx, _dy)
-        @_support[0] = center_x
-        @_support[1] = center_y
+        @_support[0] = @x
+        @_support[1] = @y
         @_support
       end
 
       # 点コライダーをデバッグ描画します。
       def draw_debug(color: DEFAULT_DEBUG_COLOR, border_color: DEFAULT_DEBUG_BORDER_COLOR, border_width: 1.5, camera: true, z: 0.0)
-        update_cache if dirty?
         dot_col = border_color || color
         return unless dot_col
-        Window.draw_circle(@center_x, @center_y, 3.0, color: dot_col, camera: camera, z: z)
+        Window.draw_circle(@x, @y, 3.0, color: dot_col, camera: camera, z: z)
       end
     end
 
-    # 矩形 / OBB / 角丸矩形 (カプセルを包含)
+    # 矩形 / OBB / 角丸矩形 (カプセルを包含、左上基準)
     class Rect < Shape
       def radius; @radius; end                   # 角丸の半径（ピクセル）
       def half_w; @half_w; end                   # @api private スケール適用前の半幅 (`width * 0.5`)
@@ -1023,30 +624,24 @@ module Zenoo
       def m10; @m10; end                         # @api private 2D 回転・スケール変換行列の (1, 0) 成分
       def m11; @m11; end                         # @api private 2D 回転・スケール変換行列の (1, 1) 成分
 
-      # 矩形・OBB・角丸矩形形状を生成する
+      # 矩形・OBB・角丸矩形形状を生成する（左上基準）
       #
-      # - `x` (`Float`): 配置 X 座標
-      # - `y` (`Float`): 配置 Y 座標
-      # - `width` (`Float`): 幅（親があり `0` の場合は親の幅を使用）
-      # - `height` (`Float`): 高さ（親があり `0` の場合は親の高さを使用）
-      # - `angle` (`Float`): 回転角度（度数法）
+      # - `x` (`Float`): 回転前の左上 X 座標
+      # - `y` (`Float`): 回転前の左上 Y 座標
+      # - `width` (`Float`): 幅
+      # - `height` (`Float`): 高さ
+      # - `angle` (`Float`): 回転角度（度数法・中心回転）
       # - `radius` (`Float`): 角丸の半径（ピクセル）
       # - `scale_x` (`Float`): X 方向倍率
       # - `scale_y` (`Float`): Y 方向倍率
-      # - `offset_x` (`Float`): ローカル X オフセット
-      # - `offset_y` (`Float`): ローカル Y オフセット
-      # - `anchor` (`Symbol`, `Array<Float>`): 単体配置時の基準点
-      # - `pivot` (`Symbol`, `Array<Float>`): 回転・拡大縮小の支点
-      # - `at` (`Symbol`, `Array<Float>`): 親 Sprite 上の配置先
-      # - `parent` (`Sprite`, `nil`): 親オブジェクト
-      def initialize(x = 0.0, y = 0.0, width = 0.0, height = 0.0, angle: 0.0, radius: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :top_left, pivot: :center, at: :center, parent: nil)
-        super(x, y, angle: angle, scale_x: scale_x, scale_y: scale_y, offset_x: offset_x, offset_y: offset_y, anchor: anchor, pivot: pivot, at: at, parent: parent)
+      def initialize(x = 0.0, y = 0.0, width = 0.0, height = 0.0, angle: 0.0, radius: 0.0, scale_x: 1.0, scale_y: 1.0)
         @width = width.to_f
         @height = height.to_f
         @radius = radius.to_f
         @is_aabb = false
         @is_rounded = false
         @is_uniform = true
+        super(x, y, angle: angle, scale_x: scale_x, scale_y: scale_y)
         dirty_size!
         update_cache
       end
@@ -1054,16 +649,10 @@ module Zenoo
       # @api private
       def shape_type; TYPE_RECT; end
 
-      # 矩形の幅を返す（親があり `0` の場合は親の幅）
+      # 矩形の幅を返す
       #
       # - 戻り値: `Float`
-      def width
-        if @parent && (@width == 0.0 || @width.nil?)
-          @parent.width
-        else
-          @width
-        end
-      end
+      def width; @width; end
 
       # 矩形の幅を設定する
       #
@@ -1075,16 +664,10 @@ module Zenoo
         dirty_size!
       end
 
-      # 矩形の高さを返す（親があり `0` の場合は親の高さ）
+      # 矩形の高さを返す
       #
       # - 戻り値: `Float`
-      def height
-        if @parent && (@height == 0.0 || @height.nil?)
-          @parent.height
-        else
-          @height
-        end
-      end
+      def height; @height; end
 
       # 矩形の高さを設定する
       #
@@ -1106,6 +689,48 @@ module Zenoo
         dirty_size!
       end
 
+      # 中心 X 座標を返す（左上 `@x` + `@half_w`）
+      #
+      # - 戻り値: `Float`
+      def center_x
+        update_cache if dirty?
+        @center_x
+      end
+
+      # 中心 Y 座標を返す（左上 `@y` + `@half_h`）
+      #
+      # - 戻り値: `Float`
+      def center_y
+        update_cache if dirty?
+        @center_y
+      end
+
+      # 中心 X 座標を設定する
+      #
+      # - `v` (`Float`): 目標中心 X 座標
+      def center_x=(v)
+        update_cache if @dirty_size
+        self.x = v.to_f - @half_w
+      end
+
+      # 中心 Y 座標を設定する
+      #
+      # - `v` (`Float`): 目標中心 Y 座標
+      def center_y=(v)
+        update_cache if @dirty_size
+        self.y = v.to_f - @half_h
+      end
+
+      # 中心座標 `(cx, cy)` を直接設定する
+      #
+      # - `cx` (`Float`): 目標中心 X 座標
+      # - `cy` (`Float`): 目標中心 Y 座標
+      def set_center(cx, cy)
+        update_cache if @dirty_size
+        self.x = cx.to_f - @half_w
+        self.y = cy.to_f - @half_h
+      end
+
       # @api private
       def dirty_pos!; @dirty_pos = true; @_dirty_world_verts = true; end
       # @api private
@@ -1119,17 +744,40 @@ module Zenoo
       end
 
       # @api private
-      def update_cache
-        cur_w = width
-        cur_h = height
-        cur_sx = scale_x
-        cur_sy = scale_y
-        cur_ang = angle
+      def __sync_from_pose(cx, cy, ang, sx, sy, size_w = nil, size_h = nil)
+        new_w = size_w.nil? ? @width : size_w
+        new_h = size_h.nil? ? @height : size_h
+        if new_w != @width || new_h != @height
+          @width = new_w
+          @height = new_h
+          @dirty_size = true
+        end
+        if sx != @scale_x || sy != @scale_y
+          @scale_x = sx
+          @scale_y = sy
+          @dirty_scale = true
+        end
+        if ang != @angle
+          @angle = ang
+          @dirty_angle = true
+        end
+        nx = cx - new_w * 0.5
+        ny = cy - new_h * 0.5
+        if nx != @x || ny != @y
+          @x = nx
+          @y = ny
+          @dirty_pos = true
+          @_dirty_world_verts = true
+        end
+        update_cache if dirty?
+      end
 
+      # @api private
+      def update_cache
         if @dirty_size
           @dirty_size = false
-          @half_w = cur_w * 0.5
-          @half_h = cur_h * 0.5
+          @half_w = @width * 0.5
+          @half_h = @height * 0.5
 
           # 角丸半径のクランプ
           max_r = @half_w < @half_h ? @half_w : @half_h
@@ -1148,11 +796,11 @@ module Zenoo
         if @dirty_scale
           @dirty_scale = false
           # 等倍スケール判定
-          @is_uniform = ((cur_sx - 1.0).abs < 0.0001 && (cur_sy - 1.0).abs < 0.0001)
+          @is_uniform = ((@scale_x - 1.0).abs < 0.0001 && (@scale_y - 1.0).abs < 0.0001)
 
           # 外接円半径 (スケール後の半幅・半高さから厳密に計算)
-          scaled_hw = @half_w * cur_sx.abs
-          scaled_hh = @half_h * cur_sy.abs
+          scaled_hw = @half_w * @scale_x.abs
+          scaled_hh = @half_h * @scale_y.abs
           @bounding_radius = Math.sqrt(scaled_hw * scaled_hw + scaled_hh * scaled_hh)
           @dirty_angle = true
         end
@@ -1160,57 +808,34 @@ module Zenoo
         if @dirty_angle
           @dirty_angle = false
           # AABB 判定 (非回転かつ等倍)
-          norm_ang = (cur_ang % 360.0).abs
+          norm_ang = (@angle % 360.0).abs
           is_axis_aligned = (norm_ang < 0.0001 || (norm_ang - 360.0).abs < 0.0001)
           @is_aabb = (is_axis_aligned && @is_uniform)
 
           if is_axis_aligned
             @cos = 1.0
             @sin = 0.0
-            @m00 = cur_sx
+            @m00 = @scale_x
             @m01 = 0.0
             @m10 = 0.0
-            @m11 = cur_sy
+            @m11 = @scale_y
           else
-            rad = cur_ang * (Math::PI / 180.0)
+            rad = @angle * (Math::PI / 180.0)
             @cos = Math.cos(rad)
             @sin = Math.sin(rad)
-            @m00 = @cos * cur_sx
-            @m01 = -@sin * cur_sy
-            @m10 = @sin * cur_sx
-            @m11 = @cos * cur_sy
+            @m00 = @cos * @scale_x
+            @m01 = -@sin * @scale_y
+            @m10 = @sin * @scale_x
+            @m11 = @cos * @scale_y
           end
           @dirty_pos = true
         end
 
         if @dirty_pos
           @dirty_pos = false
+          @center_x = @x + @half_w
+          @center_y = @y + @half_h
           @_dirty_world_verts = true
-          if @parent
-            cx, cy = compute_parent_center(@offset_x, @offset_y, @cos, @sin, cur_sx, cur_sy)
-            @center_x = cx
-            @center_y = cy
-          else
-            tl_x = @x - @anchor_x * cur_w
-            tl_y = @y - @anchor_y * cur_h
-            wpv_x = tl_x + @pivot_x * cur_w
-            wpv_y = tl_y + @pivot_y * cur_h
-
-            rel_cx = (0.5 - @pivot_x) * cur_w + @offset_x
-            rel_cy = (0.5 - @pivot_y) * cur_h + @offset_y
-
-            if rel_cx.abs < 0.0001 && rel_cy.abs < 0.0001
-              @center_x = wpv_x
-              @center_y = wpv_y
-            else
-              s_rel_cx = rel_cx * cur_sx
-              s_rel_cy = rel_cy * cur_sy
-              rot_cx = s_rel_cx * @cos - s_rel_cy * @sin
-              rot_cy = s_rel_cx * @sin + s_rel_cy * @cos
-              @center_x = wpv_x + rot_cx
-              @center_y = wpv_y + rot_cy
-            end
-          end
         end
       end
 
@@ -1244,10 +869,8 @@ module Zenoo
         update_cache if dirty?
         return @_world_vertices if @_world_vertices && !@_dirty_world_verts
 
-        cur_sx = scale_x
-        cur_sy = scale_y
-        hw = @half_w * cur_sx
-        hh = @half_h * cur_sy
+        hw = @half_w * @scale_x
+        hh = @half_h * @scale_y
         dx1 = hw * @cos - hh * @sin
         dy1 = hw * @sin + hh * @cos
         dx2 = -hw * @cos - hh * @sin
@@ -1265,8 +888,8 @@ module Zenoo
       # 矩形 / OBB / 角丸矩形コライダーをデバッグ描画します。
       def draw_debug(color: DEFAULT_DEBUG_COLOR, border_color: DEFAULT_DEBUG_BORDER_COLOR, border_width: 1.5, camera: true, z: 0.0)
         update_cache if dirty?
-        sx = scale_x.abs
-        sy = scale_y.abs
+        sx = @scale_x.abs
+        sy = @scale_y.abs
         if @is_rounded && (sx - sy).abs > 0.0001
           cw = @half_w - @radius
           cw = 0.0 if cw < 0.0
@@ -1300,12 +923,12 @@ module Zenoo
           draw_debug_polygon(verts, color, border_color, border_width, camera, z)
           return
         end
-        w = width * sx
-        h = height * sy
+        w = @width * sx
+        h = @height * sy
         rad = @is_rounded ? (@radius * sx) : 0.0
         Window.draw_rect(
           @center_x - w * 0.5, @center_y - h * 0.5, w, h,
-          angle: angle,
+          angle: @angle,
           pivot: :center,
           radius: rad,
           color: color,
@@ -1317,29 +940,23 @@ module Zenoo
       end
     end
 
-    # 凸多角形 (Convex Polygon: 回転・不等スケーリング対応)
+    # 凸多角形 (Convex Polygon: 回転・不等スケーリング対応、入力頂点座標を維持)
     class Polygon < Shape
-      def vertices; @vertices; end               # ワールド変換済みの頂点座標配列 `[[wx, wy], ...]`
-      def local_vertices; @local_vertices; end   # @api private ローカル空間の頂点座標配列 `[[lx, ly], ...]`
+      def vertices; @vertices; end               # ローカル頂点座標配列 `[[x, y], ...]`
+      def local_vertices; @local_vertices; end   # @api private 重心基準ローカル頂点座標配列 `[[lx, ly], ...]`
       def bounding_radius; @bounding_radius; end # @api private 広域判定用の外接円半径（ピクセル）
 
       # 凸多角形形状を生成する
       #
-      # - `vertices` (`Array<Array<Float>>`): ローカル頂点座標の配列 `[[x0, y0], [x1, y1], ...]`（3点以上の凸多角形）
-      # - `x` (`Float`): 配置 X 座標
-      # - `y` (`Float`): 配置 Y 座標
+      # - `vertices` (`Array<Array<Float>>`): 頂点座標の配列 `[[x0, y0], [x1, y1], ...]`（3点以上の凸多角形）
+      # - `x` (`Float`): 配置原点 X 座標
+      # - `y` (`Float`): 配置原点 Y 座標
       # - `angle` (`Float`): 回転角度（度数法）
       # - `scale_x` (`Float`): X 方向倍率
       # - `scale_y` (`Float`): Y 方向倍率
-      # - `offset_x` (`Float`): ローカル X オフセット
-      # - `offset_y` (`Float`): ローカル Y オフセット
-      # - `anchor` (`Symbol`, `Array<Float>`): 単体配置時の基準点
-      # - `pivot` (`Symbol`, `Array<Float>`): 回転・拡大縮小の支点
-      # - `at` (`Symbol`, `Array<Float>`): 親 Sprite 上の配置先
-      # - `parent` (`Sprite`, `nil`): 親オブジェクト
-      def initialize(vertices, x: 0.0, y: 0.0, angle: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :center, pivot: :center, at: :center, parent: nil)
-        super(x, y, angle: angle, scale_x: scale_x, scale_y: scale_y, offset_x: offset_x, offset_y: offset_y, anchor: anchor, pivot: pivot, at: at, parent: parent)
+      def initialize(vertices, x: 0.0, y: 0.0, angle: 0.0, scale_x: 1.0, scale_y: 1.0)
         @vertices = vertices.map { |v| [v[0].to_f, v[1].to_f] }
+        super(x, y, angle: angle, scale_x: scale_x, scale_y: scale_y)
         dirty_verts!
         update_cache
       end
@@ -1351,6 +968,61 @@ module Zenoo
       #
       # - `v` (`Array<Array<Float>>`): 頂点配列 `[[x0, y0], ...]`
       def vertices=(v); @vertices = v.map { |pt| [pt[0].to_f, pt[1].to_f] }; dirty_verts!; end
+
+      # ワールド重心の X 座標を返す
+      #
+      # - 戻り値: `Float`
+      def center_x
+        update_cache if dirty?
+        @center_x
+      end
+
+      # ワールド重心の Y 座標を返す
+      #
+      # - 戻り値: `Float`
+      def center_y
+        update_cache if dirty?
+        @center_y
+      end
+
+      # ワールド重心の X 座標を設定する
+      #
+      # - `v` (`Float`): 目標重心 X 座標
+      def center_x=(v)
+        update_cache if dirty?
+        dx = v.to_f - @center_x
+        if dx != 0.0
+          @x += dx
+          dirty_pos!
+        end
+      end
+
+      # ワールド重心の Y 座標を設定する
+      #
+      # - `v` (`Float`): 目標重心 Y 座標
+      def center_y=(v)
+        update_cache if dirty?
+        dy = v.to_f - @center_y
+        if dy != 0.0
+          @y += dy
+          dirty_pos!
+        end
+      end
+
+      # ワールド重心座標 `(cx, cy)` を直接設定する
+      #
+      # - `cx` (`Float`): 目標重心 X 座標
+      # - `cy` (`Float`): 目標重心 Y 座標
+      def set_center(cx, cy)
+        update_cache if dirty?
+        dx = cx.to_f - @center_x
+        dy = cy.to_f - @center_y
+        if dx != 0.0 || dy != 0.0
+          @x += dx
+          @y += dy
+          dirty_pos!
+        end
+      end
 
       # @api private
       def dirty_pos!; @dirty_pos = true; @_dirty_world_verts = true; end
@@ -1365,11 +1037,27 @@ module Zenoo
       end
 
       # @api private
-      def update_cache
-        cur_ang = angle
-        cur_sx = scale_x
-        cur_sy = scale_y
+      def __sync_from_pose(cx, cy, ang, sx, sy, _size_w = nil, _size_h = nil)
+        if sx != @scale_x || sy != @scale_y
+          @scale_x = sx
+          @scale_y = sy
+          @dirty_scale = true
+        end
+        if ang != @angle
+          @angle = ang
+          @dirty_angle = true
+        end
+        if cx != @x || cy != @y
+          @x = cx
+          @y = cy
+          @dirty_pos = true
+          @_dirty_world_verts = true
+        end
+        update_cache if dirty?
+      end
 
+      # @api private
+      def update_cache
         if @dirty_verts
           @dirty_verts = false
           sum_x = 0.0
@@ -1378,10 +1066,6 @@ module Zenoo
           if count == 0
             @_local_cx = 0.0
             @_local_cy = 0.0
-            @_bbox_w = 0.0
-            @_bbox_h = 0.0
-            @_bbox_min_x = 0.0
-            @_bbox_min_y = 0.0
             @local_vertices = []
             @local_vx = []
             @local_vy = []
@@ -1395,25 +1079,12 @@ module Zenoo
             return
           end
 
-          min_x = @vertices[0][0]
-          max_x = @vertices[0][0]
-          min_y = @vertices[0][1]
-          max_y = @vertices[0][1]
-
           @vertices.each do |v|
             sum_x += v[0]
             sum_y += v[1]
-            min_x = v[0] if v[0] < min_x
-            max_x = v[0] if v[0] > max_x
-            min_y = v[1] if v[1] < min_y
-            max_y = v[1] if v[1] > max_y
           end
           @_local_cx = sum_x / count
           @_local_cy = sum_y / count
-          @_bbox_w = max_x - min_x
-          @_bbox_h = max_y - min_y
-          @_bbox_min_x = min_x
-          @_bbox_min_y = min_y
 
           @local_vertices = []
           @local_vx = []
@@ -1433,8 +1104,8 @@ module Zenoo
 
         if @dirty_scale
           @dirty_scale = false
-          sx = cur_sx.abs
-          sy = cur_sy.abs
+          sx = @scale_x.abs
+          sy = @scale_y.abs
           max_r_sq = 0.0
           i = 0
           len = @local_vx ? @local_vx.length : 0
@@ -1451,60 +1122,30 @@ module Zenoo
 
         if @dirty_angle
           @dirty_angle = false
-          rad = cur_ang * (Math::PI / 180.0)
+          rad = @angle * (Math::PI / 180.0)
           @cos = Math.cos(rad)
           @sin = Math.sin(rad)
 
-          @m00 = @cos * cur_sx
-          @m01 = -@sin * cur_sy
-          @m10 = @sin * cur_sx
-          @m11 = @cos * cur_sy
+          @m00 = @cos * @scale_x
+          @m01 = -@sin * @scale_y
+          @m10 = @sin * @scale_x
+          @m11 = @cos * @scale_y
           @dirty_pos = true
         end
 
         if @dirty_pos
           @dirty_pos = false
           @_dirty_world_verts = true
-          if @parent
-            cx, cy = compute_parent_center(@offset_x + (@_local_cx || 0.0), @offset_y + (@_local_cy || 0.0), @cos, @sin, cur_sx, cur_sy)
-            @center_x = cx
-            @center_y = cy
+          lcx = @_local_cx || 0.0
+          lcy = @_local_cy || 0.0
+          if lcx == 0.0 && lcy == 0.0
+            @center_x = @x
+            @center_y = @y
           else
-            if (@anchor_x - 0.5).abs < 0.0001 && (@anchor_y - 0.5).abs < 0.0001 &&
-               (@pivot_x - 0.5).abs < 0.0001 && (@pivot_y - 0.5).abs < 0.0001
-              # :center の場合は入力頂点座標をそのまま保持し、重心 (@_local_cx, @_local_cy) を基準に配置
-              lcx = @_local_cx || 0.0
-              lcy = @_local_cy || 0.0
-              if @offset_x == 0.0 && @offset_y == 0.0
-                @center_x = @x + lcx
-                @center_y = @y + lcy
-              else
-                s_rel_cx = @offset_x * cur_sx
-                s_rel_cy = @offset_y * cur_sy
-                rot_cx = s_rel_cx * @cos - s_rel_cy * @sin
-                rot_cy = s_rel_cx * @sin + s_rel_cy * @cos
-                @center_x = @x + lcx + rot_cx
-                @center_y = @y + lcy + rot_cy
-              end
-            else
-              bw = @_bbox_w || 0.0
-              bh = @_bbox_h || 0.0
-              tl_x = @x - @anchor_x * bw
-              tl_y = @y - @anchor_y * bh
-              wpv_x = tl_x + @pivot_x * bw
-              wpv_y = tl_y + @pivot_y * bh
-
-              # 重心のピボットからの相対座標
-              rel_cx = ((@_local_cx || 0.0) - (@_bbox_min_x || 0.0)) - @pivot_x * bw + @offset_x
-              rel_cy = ((@_local_cy || 0.0) - (@_bbox_min_y || 0.0)) - @pivot_y * bh + @offset_y
-
-              s_rel_cx = rel_cx * cur_sx
-              s_rel_cy = rel_cy * cur_sy
-              rot_cx = s_rel_cx * @cos - s_rel_cy * @sin
-              rot_cy = s_rel_cx * @sin + s_rel_cy * @cos
-              @center_x = wpv_x + rot_cx
-              @center_y = wpv_y + rot_cy
-            end
+            s_lcx = lcx * @scale_x
+            s_lcy = lcy * @scale_y
+            @center_x = @x + s_lcx * @cos - s_lcy * @sin
+            @center_y = @y + s_lcx * @sin + s_lcy * @cos
           end
         end
       end
@@ -1548,13 +1189,11 @@ module Zenoo
         return @_world_vertices if @_world_vertices && !@_dirty_world_verts
 
         @_world_vertices ||= []
-        cur_sx = scale_x
-        cur_sy = scale_y
         len = @local_vx ? @local_vx.length : 0
         i = 0
         while i < len
-          lx = @local_vx[i] * cur_sx
-          ly = @local_vy[i] * cur_sy
+          lx = @local_vx[i] * @scale_x
+          ly = @local_vy[i] * @scale_y
           wx = @center_x + lx * @cos - ly * @sin
           wy = @center_y + lx * @sin + ly * @cos
           if @_world_vertices[i]
@@ -2781,57 +2420,45 @@ module Zenoo
     end
 
     # ファクトリメソッド
-    # 円 / 楕円 (ry を省略した場合は真円)
+    # 円 / 楕円 (ry を省略した場合は真円、中心基準)
     #
-    # - `x` (`Float`): 配置 X 座標
-    # - `y` (`Float`): 配置 Y 座標
+    # - `x` (`Float`): 中心 X 座標
+    # - `y` (`Float`): 中心 Y 座標
     # - `rx` (`Float`): X 半径（真円の場合は共通半径）
     # - `ry` (`Float`): Y 半径（省略時は `rx`）
     # - `angle` (`Float`): 回転角度（度数法）
     # - `scale_x` (`Float`): X 方向倍率
     # - `scale_y` (`Float`): Y 方向倍率
-    # - `offset_x` (`Float`): ローカル X オフセット
-    # - `offset_y` (`Float`): ローカル Y オフセット
-    # - `anchor` (`Symbol`, `Array<Float>`): 配置基準アンカー
-    # - `pivot` (`Symbol`, `Array<Float>`): 回転・拡大縮小の支点
     # - 戻り値: `Zenoo::Collision::Circle`
-    def self.circle(x, y, rx, ry = rx, angle: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :center, pivot: :center, at: :center, parent: nil)
-      Circle.new(x, y, rx, ry, angle: angle, scale_x: scale_x, scale_y: scale_y, offset_x: offset_x, offset_y: offset_y, anchor: anchor, pivot: pivot, at: at, parent: parent)
+    def self.circle(x, y, rx, ry = rx, angle: 0.0, scale_x: 1.0, scale_y: 1.0)
+      Circle.new(x, y, rx, ry, angle: angle, scale_x: scale_x, scale_y: scale_y)
     end
 
-    # 矩形 / 角丸矩形
+    # 矩形 / 角丸矩形（左上基準）
     #
-    # - `x` (`Float`): 配置 X 座標
-    # - `y` (`Float`): 配置 Y 座標
+    # - `x` (`Float`): 回転前の左上 X 座標
+    # - `y` (`Float`): 回転前の左上 Y 座標
     # - `w` (`Float`): 幅
     # - `h` (`Float`): 高さ
-    # - `angle` (`Float`): 回転角度（度数法）
+    # - `angle` (`Float`): 回転角度（度数法・中心回転）
     # - `radius` (`Float`): 角丸半径（ピクセル）
     # - `scale_x` (`Float`): X 方向倍率
     # - `scale_y` (`Float`): Y 方向倍率
-    # - `offset_x` (`Float`): ローカル X オフセット
-    # - `offset_y` (`Float`): ローカル Y オフセット
-    # - `anchor` (`Symbol`, `Array<Float>`): 配置基準アンカー
-    # - `pivot` (`Symbol`, `Array<Float>`): 回転・拡大縮小の支点
     # - 戻り値: `Zenoo::Collision::Rect`
-    def self.rect(x, y, w, h, angle: 0.0, radius: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :top_left, pivot: :center, at: :center, parent: nil)
-      Rect.new(x, y, w, h, angle: angle, radius: radius, scale_x: scale_x, scale_y: scale_y, offset_x: offset_x, offset_y: offset_y, anchor: anchor, pivot: pivot, at: at, parent: parent)
+    def self.rect(x, y, w, h, angle: 0.0, radius: 0.0, scale_x: 1.0, scale_y: 1.0)
+      Rect.new(x, y, w, h, angle: angle, radius: radius, scale_x: scale_x, scale_y: scale_y)
     end
 
     # 点
     #
-    # - `x` (`Float`): 配置 X 座標
-    # - `y` (`Float`): 配置 Y 座標
+    # - `x` (`Float`): X 座標
+    # - `y` (`Float`): Y 座標
     # - `angle` (`Float`): 回転角度（度数法）
     # - `scale_x` (`Float`): X 方向倍率
     # - `scale_y` (`Float`): Y 方向倍率
-    # - `offset_x` (`Float`): ローカル X オフセット
-    # - `offset_y` (`Float`): ローカル Y オフセット
-    # - `anchor` (`Symbol`, `Array<Float>`): 配置基準アンカー
-    # - `pivot` (`Symbol`, `Array<Float>`): 回転・拡大縮小の支点
     # - 戻り値: `Zenoo::Collision::Point`
-    def self.point(x, y, angle: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :top_left, pivot: :center, at: :center, parent: nil)
-      Point.new(x, y, angle: angle, scale_x: scale_x, scale_y: scale_y, offset_x: offset_x, offset_y: offset_y, anchor: anchor, pivot: pivot, at: at, parent: parent)
+    def self.point(x, y, angle: 0.0, scale_x: 1.0, scale_y: 1.0)
+      Point.new(x, y, angle: angle, scale_x: scale_x, scale_y: scale_y)
     end
 
     # 太さを持つ直線 / 線分 (角丸なしの OBB: 端面は直角)
@@ -2849,7 +2476,8 @@ module Zenoo
       ang = Math.atan2(dy, dx) * (180.0 / Math::PI)
       cx = (x1.to_f + x2.to_f) * 0.5
       cy = (y1.to_f + y2.to_f) * 0.5
-      Rect.new(cx, cy, len, width.to_f, angle: ang, radius: 0.0, anchor: :center, pivot: :center)
+      w = width.to_f
+      Rect.new(cx - len * 0.5, cy - w * 0.5, len, w, angle: ang, radius: 0.0)
     end
 
     # セグメント (両端が半円のカプセル形状: 角丸矩形 Rect に統合)
@@ -2868,24 +2496,22 @@ module Zenoo
       cx = (x1.to_f + x2.to_f) * 0.5
       cy = (y1.to_f + y2.to_f) * 0.5
       rad = r.to_f
-      Rect.new(cx, cy, len + rad * 2.0, rad * 2.0, angle: ang, radius: rad, anchor: :center, pivot: :center)
+      bw = len + rad * 2.0
+      bh = rad * 2.0
+      Rect.new(cx - bw * 0.5, cy - bh * 0.5, bw, bh, angle: ang, radius: rad)
     end
 
     # 多角形
     #
-    # - `vertices` (`Array<Array<Float>>`): ローカル頂点配列 `[[x0, y0], ...]`（凸多角形）
-    # - `x` (`Float`): 配置 X 座標
-    # - `y` (`Float`): 配置 Y 座標
+    # - `vertices` (`Array<Array<Float>>`): 頂点配列 `[[x0, y0], ...]`（凸多角形）
+    # - `x` (`Float`): 配置原点 X 座標
+    # - `y` (`Float`): 配置原点 Y 座標
     # - `angle` (`Float`): 回転角度（度数法）
     # - `scale_x` (`Float`): X 方向倍率
     # - `scale_y` (`Float`): Y 方向倍率
-    # - `offset_x` (`Float`): ローカル X オフセット
-    # - `offset_y` (`Float`): ローカル Y オフセット
-    # - `anchor` (`Symbol`, `Array<Float>`): 配置基準アンカー
-    # - `pivot` (`Symbol`, `Array<Float>`): 回転・拡大縮小の支点
     # - 戻り値: `Zenoo::Collision::Polygon`
-    def self.polygon(vertices, x: 0.0, y: 0.0, angle: 0.0, scale_x: 1.0, scale_y: 1.0, offset_x: 0.0, offset_y: 0.0, anchor: :center, pivot: :center, at: :center, parent: nil)
-      Polygon.new(vertices, x: x, y: y, angle: angle, scale_x: scale_x, scale_y: scale_y, offset_x: offset_x, offset_y: offset_y, anchor: anchor, pivot: pivot, at: at, parent: parent)
+    def self.polygon(vertices, x: 0.0, y: 0.0, angle: 0.0, scale_x: 1.0, scale_y: 1.0)
+      Polygon.new(vertices, x: x, y: y, angle: angle, scale_x: scale_x, scale_y: scale_y)
     end
 
     # ====================================================

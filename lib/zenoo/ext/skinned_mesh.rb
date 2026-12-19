@@ -216,10 +216,11 @@ module Zenoo
     #
     # - 戻り値: `self`
     def bind!
-      img_w = @image ? @image.width.to_f : 0.0
-      img_h = @image ? @image.height.to_f : 0.0
-      @bind_tl_x = @x - @anchor_x * img_w
-      @bind_tl_y = @y - @anchor_y * img_h
+      img = image
+      img_w = img ? img.width.to_f : 0.0
+      img_h = img ? img.height.to_f : 0.0
+      @bind_tl_x = x - anchor_x * img_w
+      @bind_tl_y = y - anchor_y * img_h
       @bind_poses.clear
       @bones.first(MAX_BONES).each do |b|
         wx = b.world_pivot_x
@@ -265,10 +266,11 @@ module Zenoo
         return w_img
       end
 
-      img_w = @image ? @image.width.to_f : 1.0
-      img_h = @image ? @image.height.to_f : 1.0
-      tl_x = @x - @anchor_x * img_w
-      tl_y = @y - @anchor_y * img_h
+      img = image
+      img_w = img ? img.width.to_f : 1.0
+      img_h = img ? img.height.to_f : 1.0
+      tl_x = x - anchor_x * img_w
+      tl_y = y - anchor_y * img_h
 
       # 各ボーンの線分 [始点x, 始点y, 終点x, 終点y] を収集
       segments = @bones.first(bone_count).map do |b|
@@ -398,7 +400,7 @@ module Zenoo
 
     # @api private
     def __drawable?
-      !@image.nil? && !@mesh.nil?
+      !image.nil? && !@mesh.nil?
     end
 
     # スキニングメッシュを描画する
@@ -436,12 +438,13 @@ module Zenoo
 
       final_z = ov_z ? ov_z.to_f : eff_z
       final_blend_id = ov_blend ? Backend.normalize_blend_mode(ov_blend) : (eff_blend_id >= 0 ? eff_blend_id : BlendMode::ALPHA)
-      final_shader = ov_shader || @shader || self.class.shader
+      final_shader = ov_shader || shader || self.class.shader
 
-      img_w = @image.width.to_f
-      img_h = @image.height.to_f
-      cur_tl_x = @x - @anchor_x * img_w
-      cur_tl_y = @y - @anchor_y * img_h
+      img = image
+      img_w = img.width.to_f
+      img_h = img.height.to_f
+      cur_tl_x = x - anchor_x * img_w
+      cur_tl_y = y - anchor_y * img_h
       shift_x = cur_tl_x - @bind_tl_x
       shift_y = cur_tl_y - @bind_tl_y
 
@@ -476,7 +479,7 @@ module Zenoo
         u_tint: tint_vec
       }
 
-      @mesh.draw(z: final_z, blend: final_blend_id, shader: final_shader, image: @image, uniforms: uniforms, camera: false)
+      @mesh.draw(z: final_z, blend: final_blend_id, shader: final_shader, image: img, uniforms: uniforms, camera: false)
     end
 
     private
@@ -563,14 +566,15 @@ module Zenoo
 
     # 画像を div_x × div_y のインデックス付き格子メッシュ (Mesh.grid) として VRAM 上に構築
     def build_mesh
-      return unless @image
+      img = image
+      return unless img
 
       @mesh = Mesh.grid(
-        @image,
+        img,
         cols: @div_x,
         rows: @div_y,
         shader: self.class.shader,
-        blend: @blend || :alpha
+        blend: blend || :alpha
       )
     end
   end

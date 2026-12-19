@@ -20,7 +20,7 @@ module Zenoo
         @ui_inherit_camera = camera.nil?
         super(x, y, nil, width: width, height: height, anchor: anchor, pivot: pivot, z: z, camera: (camera ? true : false), **opts)
         @enabled       = enabled
-        @visible       = !!visible
+        self.visible   = !!visible
         @interactive   = !!interactive
         @clip_children = clip_children
         @flex          = flex ? flex.to_f : nil
@@ -31,21 +31,21 @@ module Zenoo
 
       def camera=(val)
         @ui_inherit_camera = val.nil?
-        @camera = val.nil? ? false : !!val
+        super(val.nil? ? false : !!val)
       end
 
       def world_camera?
         if @ui_inherit_camera
-          @parent ? @parent.world_camera? : false
+          (p = parent) ? p.world_camera? : false
         else
-          @camera
+          camera
         end
       end
 
       # 当たり判定の有効・無効を設定する
       def interactive=(v)
         @interactive = !!v
-        set_default_collider if @interactive && !@collider_shape
+        set_default_collider if @interactive && !__raw_collider
       end
 
       # @api private
@@ -54,10 +54,11 @@ module Zenoo
       # 自身のサイズやテーマに合わせてコライダー形状を同期する
       # @api private
       def sync_collider_shape
-        col = @collider_shape
+        col = __raw_collider
         return unless col && col.shape_type == Collision::TYPE_RECT
         if (rad = collider_radius)
           col.radius = rad
+          __dirty_collider!
         end
       end
 
@@ -74,7 +75,8 @@ module Zenoo
 
       # 適用されるテーマを取得する（親からの継承または UI グローバルテーマ）
       def theme
-        @theme || (@parent.is_a?(Widget) ? @parent.theme : UI.theme)
+        p = parent
+        @theme || (p.is_a?(Widget) ? p.theme : UI.theme)
       end
 
       # このウィジェット用の個別テーマを設定する
@@ -87,7 +89,7 @@ module Zenoo
       # @api private
       def dirty_world_geom!
         super
-        if (col = @collider_shape)
+        if (col = __raw_collider)
           col.dirty_size!
           sync_collider_shape
         end
@@ -139,14 +141,14 @@ module Zenoo
 
       # 明示 height 未指定時はテーマ基準の標準高さを返す
       def height
-        @height || theme.control_height
+        __raw_height || theme.control_height
       end
 
       # 画面上の描画矩形 (Pivot・Scale 反映)
       # @api private
-      def screen_left   = world_pivot_x - @pivot_x * width * world_scale_x
+      def screen_left   = world_pivot_x - pivot_x * width * world_scale_x
       # @api private
-      def screen_top    = world_pivot_y - @pivot_y * height * world_scale_y
+      def screen_top    = world_pivot_y - pivot_y * height * world_scale_y
       # @api private
       def screen_width  = width * world_scale_x
       # @api private
@@ -170,10 +172,11 @@ module Zenoo
       end
 
       def draw
-        return if @vanished || !@visible
+        return if vanished? || !visible
 
         ensure_layout
-        if @parent.nil?
+        p = parent
+        if p.nil?
           p_cr = 1.0
           p_cg = 1.0
           p_cb = 1.0
@@ -183,7 +186,7 @@ module Zenoo
           p_blend_id = -1
           p_shader = nil
           p_uniforms = nil
-        elsif Sprite.__inh_depth > 0 && Sprite.__inh_parent.equal?(@parent)
+        elsif Sprite.__inh_depth > 0 && Sprite.__inh_parent.equal?(p)
           p_cr = Sprite.__inh_cr
           p_cg = Sprite.__inh_cg
           p_cb = Sprite.__inh_cb
@@ -206,7 +209,7 @@ module Zenoo
           saved_shader = Sprite.__inh_shader
           saved_uniforms = Sprite.__inh_uniforms
 
-          @parent.__populate_inherited_from_ancestors
+          p.__populate_inherited_from_ancestors
           p_cr = Sprite.__inh_cr
           p_cg = Sprite.__inh_cg
           p_cb = Sprite.__inh_cb
@@ -220,19 +223,19 @@ module Zenoo
           Sprite.__set_inh(saved_depth, saved_parent, saved_cr, saved_cg, saved_cb, saved_ca, saved_z, saved_cam, saved_blend_id, saved_shader, saved_uniforms)
         end
 
-        __sync_color_cache(@color) unless @cached_color.equal?(@color)
-        __sync_alpha_cache(@alpha) unless @cached_alpha == @alpha
-        __sync_blend_cache(@blend) unless @cached_blend.equal?(@blend)
+        __ensure_visual_caches
 
-        eff_cr = p_cr * @cr
-        eff_cg = p_cg * @cg
-        eff_cb = p_cb * @cb
-        eff_ca = p_ca * (@ca * @alpha_f)
-        eff_z = p_z + @z
-        eff_cam = @ui_inherit_camera ? p_cam : @camera
-        eff_blend_id = (@blend_id >= 0) ? @blend_id : p_blend_id
-        eff_shader = @shader ? @shader : p_shader
-        eff_uniforms = @shader ? @uniforms : p_uniforms
+        eff_cr = p_cr * __cr
+        eff_cg = p_cg * __cg
+        eff_cb = p_cb * __cb
+        eff_ca = p_ca * (__ca * __alpha_f)
+        eff_z = p_z + z
+        eff_cam = @ui_inherit_camera ? p_cam : camera
+        self_bid = __blend_id
+        eff_blend_id = (self_bid >= 0) ? self_bid : p_blend_id
+        self_sh = shader
+        eff_shader = self_sh ? self_sh : p_shader
+        eff_uniforms = self_sh ? uniforms : p_uniforms
 
         prev_depth = Sprite.__inh_depth
         prev_parent = Sprite.__inh_parent
@@ -254,7 +257,7 @@ module Zenoo
           draw_self
         end
 
-        if @children
+        if __raw_children
           if @clip_children
             cx, cy, cw, ch = clip_bounds
             if cw > 0.0 && ch > 0.0
@@ -273,8 +276,9 @@ module Zenoo
 
       # @api private
       def __populate_inherited_from_ancestors
-        if @parent
-          @parent.__populate_inherited_from_ancestors
+        p = parent
+        if p
+          p.__populate_inherited_from_ancestors
           p_cr = Sprite.__inh_cr
           p_cg = Sprite.__inh_cg
           p_cb = Sprite.__inh_cb
@@ -296,19 +300,19 @@ module Zenoo
           p_uniforms = nil
         end
 
-        __sync_color_cache(@color) unless @cached_color.equal?(@color)
-        __sync_alpha_cache(@alpha) unless @cached_alpha == @alpha
-        __sync_blend_cache(@blend) unless @cached_blend.equal?(@blend)
+        __ensure_visual_caches
 
-        eff_cr = p_cr * @cr
-        eff_cg = p_cg * @cg
-        eff_cb = p_cb * @cb
-        eff_ca = p_ca * (@ca * @alpha_f)
-        eff_z = p_z + @z
-        eff_cam = @ui_inherit_camera ? p_cam : @camera
-        eff_blend_id = (@blend_id >= 0) ? @blend_id : p_blend_id
-        eff_shader = @shader ? @shader : p_shader
-        eff_uniforms = @shader ? @uniforms : p_uniforms
+        eff_cr = p_cr * __cr
+        eff_cg = p_cg * __cg
+        eff_cb = p_cb * __cb
+        eff_ca = p_ca * (__ca * __alpha_f)
+        eff_z = p_z + z
+        eff_cam = @ui_inherit_camera ? p_cam : camera
+        self_bid = __blend_id
+        eff_blend_id = (self_bid >= 0) ? self_bid : p_blend_id
+        self_sh = shader
+        eff_shader = self_sh ? self_sh : p_shader
+        eff_uniforms = self_sh ? uniforms : p_uniforms
 
         Sprite.__set_inh(Sprite.__inh_depth, self, eff_cr, eff_cg, eff_cb, eff_ca, eff_z, eff_cam, eff_blend_id, eff_shader, eff_uniforms)
       end
@@ -357,7 +361,7 @@ module Zenoo
 
       # @api private
       def ui_blend
-        bid = Sprite.__inh_depth > 0 ? Sprite.__inh_blend_id : @blend_id
+        bid = Sprite.__inh_depth > 0 ? Sprite.__inh_blend_id : __blend_id
         bid >= 0 ? bid : :alpha
       end
 
@@ -455,7 +459,7 @@ module Zenoo
 
       # @api private
       def draw_self
-        if @image
+        if image
           __draw_self_with(
             Sprite.__inh_cr, Sprite.__inh_cg, Sprite.__inh_cb, Sprite.__inh_ca,
             Sprite.__inh_z, Sprite.__inh_camera, Sprite.__inh_blend_id,
@@ -467,7 +471,7 @@ module Zenoo
       # 自身への当たり判定 (Sprite の Collider による統合判定)
       # @api private
       def hit_test_self?(px, py)
-        return false if @vanished || !@visible || !@enabled || !@interactive
+        return false if vanished? || !visible || !@enabled || !@interactive
         col = self.collider
         return false unless col
         if world_camera?
@@ -481,10 +485,10 @@ module Zenoo
       # Z順優先・同Z時は配列末尾（手前）優先で最前面のヒット対象を探索
       # @api private
       def find_hit(px, py)
-        return nil if @vanished || !@visible || !@enabled
+        return nil if vanished? || !visible || !@enabled
 
         ensure_layout
-        if (ch_list = @children)
+        if (ch_list = __raw_children)
           can_enter_children = true
           if @clip_children
             cx, cy, cw, ch = clip_bounds
@@ -560,7 +564,8 @@ module Zenoo
         super(v)
         if width != old_w
           sync_collider_shape
-          @parent.mark_layout_dirty! if @parent.is_a?(Widget)
+          p = parent
+          p.mark_layout_dirty! if p.is_a?(Widget)
         end
       end
 
@@ -569,16 +574,18 @@ module Zenoo
         super(v)
         if height != old_h
           sync_collider_shape
-          @parent.mark_layout_dirty! if @parent.is_a?(Widget)
+          p = parent
+          p.mark_layout_dirty! if p.is_a?(Widget)
         end
       end
 
       def visible=(v)
-        old_v = @visible
+        old_v = visible
         super(v)
-        if @visible != old_v
+        if visible != old_v
           mark_layout_dirty!
-          @parent.mark_layout_dirty! if @parent.is_a?(Widget)
+          p = parent
+          p.mark_layout_dirty! if p.is_a?(Widget)
         end
       end
 
@@ -595,11 +602,7 @@ module Zenoo
       # 指定の子を最前面（描画配列の末尾）へ移動する
       # @api private
       def bring_child_to_front!(child)
-        return false unless @children && @children.include?(child)
-        return true if @children.last.equal?(child)
-        @children.delete(child)
-        @children << child
-        true
+        __reorder_child_to_front(child)
       end
 
       # --- イベント受け口 (Module / サブクラス向けフック) ---

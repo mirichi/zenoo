@@ -100,7 +100,7 @@ class Wall
     @radius = radius.to_f
     @color = color
     @border_color = border_color
-    @shape = Collision.rect(@x, @y, @width, @height, angle: @angle, radius: @radius, anchor: :center)
+    @shape = Collision.rect(@x - @width * 0.5, @y - @height * 0.5, @width, @height, angle: @angle, radius: @radius)
   end
 
   def draw
@@ -288,7 +288,7 @@ class Ball
     @number = number
     @is_cue = (number == 0)
     @color = @is_cue ? [250, 250, 252, 255] : BALL_COLORS[(number - 1) % BALL_COLORS.length]
-    @shape = Collision.circle(@x, @y, @radius, anchor: :center)
+    @shape = Collision.circle(@x, @y, @radius)
     @highlight = false
 
     # 3D回転姿勢クオータニオン (qx, qy, qz, qw)

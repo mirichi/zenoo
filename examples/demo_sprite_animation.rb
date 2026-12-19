@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative '../lib/zenoo'
+require 'zenoo/ext/animator'
 require 'zenoo/ext/canvas'
 require 'zenoo/ext/tilemap'
 require 'zenoo/ext/virtual_pad'

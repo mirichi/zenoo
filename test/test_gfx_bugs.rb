@@ -2,6 +2,7 @@
 
 $LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
 require "zenoo"
+require "zenoo/ext/animator"
 require "zenoo/ext/canvas"
 require "zenoo/ext/sound_effect"
 require "zenoo/ext/tilemap"

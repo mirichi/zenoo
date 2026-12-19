@@ -42,11 +42,11 @@ module Zenoo
     #
     # - `deg` (`Float`): 目標ワールド角度（度数法）
     def world_angle=(deg)
-      if @parent
-        if @parent.world_scale_x * @parent.world_scale_y < 0.0
-          self.angle = @parent.world_angle - deg.to_f
+      if (p = parent)
+        if p.world_scale_x * p.world_scale_y < 0.0
+          self.angle = p.world_angle - deg.to_f
         else
-          self.angle = deg.to_f - @parent.world_angle
+          self.angle = deg.to_f - p.world_angle
         end
       else
         self.angle = deg.to_f
@@ -62,8 +62,8 @@ module Zenoo
       if @length > 0.0001
         len = @length * world_scale_x
         [wx + len * world_cos, wy + len * world_sin]
-      elsif @children && !@children.empty?
-        ch = @children[0]
+      elsif (ch_list = __raw_children) && !ch_list.empty?
+        ch = ch_list[0]
         [ch.world_pivot_x, ch.world_pivot_y]
       else
         [wx, wy]
@@ -77,8 +77,8 @@ module Zenoo
       wx = world_pivot_x
       if @length > 0.0001
         wx + (@length * world_scale_x) * world_cos
-      elsif @children && !@children.empty?
-        @children[0].world_pivot_x
+      elsif (ch_list = __raw_children) && !ch_list.empty?
+        ch_list[0].world_pivot_x
       else
         wx
       end
@@ -91,8 +91,8 @@ module Zenoo
       wy = world_pivot_y
       if @length > 0.0001
         wy + (@length * world_scale_x) * world_sin
-      elsif @children && !@children.empty?
-        @children[0].world_pivot_y
+      elsif (ch_list = __raw_children) && !ch_list.empty?
+        ch_list[0].world_pivot_y
       else
         wy
       end
@@ -512,15 +512,15 @@ module Zenoo
       wx = world_pivot_x
       wy = world_pivot_y
 
-      if @children && !@children.empty?
+      if (ch_list = __raw_children) && !ch_list.empty?
         if @length > 0.0001
           tx, ty = tip_world_pos
           Window.draw_line(wx, wy, tx, ty, color: color, width: width, cap: :round, camera: camera, z: z) if width > 0.0
           Window.draw_circle(tx, ty, joint_radius * 0.7, color: color, camera: camera, z: z + 0.01)
         end
         i = 0
-        while i < @children.length
-          ch = @children[i]
+        while i < ch_list.length
+          ch = ch_list[i]
           i += 1
           next unless ch.is_a?(Sprite)
           cwx = ch.world_pivot_x

@@ -155,7 +155,7 @@ class CoordsSimulator
     @pivot_idx = 0
     @at_idx = 0
     @shape_idx = 0
-    @mouse_circle = Collision.circle(0, 0, 32, anchor: :center)
+    @mouse_circle = Collision.circle(0, 0, 32)
     @is_hit = false
     @drag_target = nil
     @rotate_base_angle = 0.0
@@ -203,12 +203,12 @@ class CoordsSimulator
 
       @sl_offset_x = win.slider("Collider Offset X", 0.0, -80.0, 80.0, label_width: 120, format: "%.0f", unit: "px")
       @sl_offset_x.on_change do |v|
-        @sprite.collider.offset_x = v if @sprite && @sprite.collider
+        @sprite.collider_offset_x = v if @sprite
       end
 
       @sl_offset_y = win.slider("Collider Offset Y", 0.0, -80.0, 80.0, label_width: 120, format: "%.0f", unit: "px")
       @sl_offset_y.on_change do |v|
-        @sprite.collider.offset_y = v if @sprite && @sprite.collider
+        @sprite.collider_offset_y = v if @sprite
       end
 
       win.divider
@@ -341,13 +341,13 @@ class CoordsSimulator
   end
 
   def apply_at(val)
-    @sprite.collider.at = val if @sprite && @sprite.collider
+    @sprite.collider_at = val if @sprite
   end
 
   def apply_collider_by_index(idx)
     preset = SHAPE_PRESETS[idx]
-    cur_ox = (@sprite && @sprite.collider) ? @sprite.collider.offset_x : 0.0
-    cur_oy = (@sprite && @sprite.collider) ? @sprite.collider.offset_y : 0.0
+    cur_ox = @sprite ? @sprite.collider_offset_x : 0.0
+    cur_oy = @sprite ? @sprite.collider_offset_y : 0.0
     at_val = COLLIDER_AT_PRESETS[@at_idx][:val]
     case preset[:id]
     when :rect
@@ -375,9 +375,9 @@ class CoordsSimulator
     @shape_idx = 0
     apply_anchor(ANCHOR_PRESETS[@anchor_idx][:val])
     apply_pivot(PIVOT_PRESETS[@pivot_idx][:val])
-    if @sprite && @sprite.collider
-      @sprite.collider.offset_x = 0.0
-      @sprite.collider.offset_y = 0.0
+    if @sprite
+      @sprite.collider_offset_x = 0.0
+      @sprite.collider_offset_y = 0.0
     end
     apply_collider_by_index(@shape_idx)
     @sl_scale_x.value  = 1.0 if @sl_scale_x
@@ -419,34 +419,34 @@ class CoordsSimulator
 
     # [W][A][S][D] / 矢印キー: Offset 移動
     spd = 2.0
-    if @sprite && (col = @sprite.collider)
+    if @sprite && @sprite.collider
       changed = false
       if Input.key_pressed?(:d) || Input.key_pressed?(:right)
-        col.offset_x += spd
+        @sprite.collider_offset_x += spd
         changed = true
       end
       if Input.key_pressed?(:a) || Input.key_pressed?(:left)
-        col.offset_x -= spd
+        @sprite.collider_offset_x -= spd
         changed = true
       end
       if Input.key_pressed?(:s) || Input.key_pressed?(:down)
-        col.offset_y += spd
+        @sprite.collider_offset_y += spd
         changed = true
       end
       if Input.key_pressed?(:w) || Input.key_pressed?(:up)
-        col.offset_y -= spd
+        @sprite.collider_offset_y -= spd
         changed = true
       end
 
       if Input.key_push?(:space)
-        col.offset_x = 0.0
-        col.offset_y = 0.0
+        @sprite.collider_offset_x = 0.0
+        @sprite.collider_offset_y = 0.0
         changed = true
       end
 
       if changed
-        @sl_offset_x.value = col.offset_x if @sl_offset_x
-        @sl_offset_y.value = col.offset_y if @sl_offset_y
+        @sl_offset_x.value = @sprite.collider_offset_x if @sl_offset_x
+        @sl_offset_y.value = @sprite.collider_offset_y if @sl_offset_y
       end
     end
 
@@ -510,9 +510,8 @@ class CoordsSimulator
   def update_monitor_labels
     return unless @lbl_pos && @sprite
     sp = @sprite
-    col = sp.collider
-    off_x = col ? col.offset_x.round(1) : 0.0
-    off_y = col ? col.offset_y.round(1) : 0.0
+    off_x = sp.collider_offset_x.round(1)
+    off_y = sp.collider_offset_y.round(1)
 
     @lbl_pos.text    = "World Pos (x, y) : (#{sp.x.round(1)}, #{sp.y.round(1)})"
     @lbl_scale.text  = sprintf("Scale (X, Y)     : (%.2f, %.2f)", sp.scale_x, sp.scale_y)
@@ -589,8 +588,8 @@ class CoordsSimulator
       # 6. Collider At マーカー & Offset 矢印 (Sprite上At目標点 〜 Collider中心)
       cos_v = Math.cos(rad)
       sin_v = Math.sin(rad)
-      at_x = (col.respond_to?(:at) && col.at == :pivot) ? px : col.at_x
-      at_y = (col.respond_to?(:at) && col.at == :pivot) ? py : col.at_y
+      at_x = sp.collider_at_x
+      at_y = sp.collider_at_y
       sc_at_dx = (at_x - px) * w * sp.scale_x
       sc_at_dy = (at_y - py) * h * sp.scale_y
       wat_x = wpv_x + sc_at_dx * cos_v - sc_at_dy * sin_v
@@ -602,7 +601,7 @@ class CoordsSimulator
       Window.draw_text(wat_x + 8, wat_y + 6, "At: #{COLLIDER_AT_PRESETS[@at_idx][:name]}", size: 13, color: [255, 160, 210, 255])
 
       # Offset 矢印 (At目標点 〜 コライダー中心)
-      if col.offset_x.abs > 0.5 || col.offset_y.abs > 0.5
+      if sp.collider_offset_x.abs > 0.5 || sp.collider_offset_y.abs > 0.5
         Window.draw_line(wat_x, wat_y, col.center_x, col.center_y, color: [200, 100, 255, 230], width: 2.0)
         Window.draw_circle(col.center_x, col.center_y, 4, color: [220, 120, 255, 255])
       end

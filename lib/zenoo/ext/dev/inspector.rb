@@ -223,8 +223,8 @@ module Zenoo
 
           sel_prop_idx = nil
           obj.instance_variables.each do |ivar|
-            next if [:@x, :@y, :@angle, :@scale_x, :@scale_y, :@alpha].include?(ivar)
             name = ivar.to_s
+            next if name.start_with?("@__zen_")
             sel_prop_idx = props.length if name == @selected_var
             props << [name, obj.instance_variable_get(ivar)]
           end

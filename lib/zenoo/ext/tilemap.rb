@@ -1518,7 +1518,7 @@ module Zenoo
     # @api private
     def __prepare_wall_rect(tw, th)
       if @temp_wall_rect.nil?
-        @temp_wall_rect = Collision::Rect.new(0.0, 0.0, tw, th, anchor: :top_left)
+        @temp_wall_rect = Collision::Rect.new(0.0, 0.0, tw, th)
       elsif @temp_wall_rect.width != tw || @temp_wall_rect.height != th
         @temp_wall_rect.width = tw
         @temp_wall_rect.height = th
@@ -1562,7 +1562,7 @@ module Zenoo
 
       col_shape = sprite.collider
       return nil unless col_shape
-      return nil if !col_shape.is_a?(Collision::Shape) || col_shape.parent
+      return nil unless col_shape.is_a?(Collision::Shape)
 
       buf = __collect_solid_candidates(col_shape, altitude, step_tolerance)
       return nil if buf.empty?

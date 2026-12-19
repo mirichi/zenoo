@@ -159,12 +159,13 @@ module Zenoo
         s = v.to_s
         return if @text == s
         @text = s
-        @parent.mark_layout_dirty! if @width.nil? && @parent.is_a?(Widget)
+        p = parent
+        p.mark_layout_dirty! if __raw_width.nil? && p.is_a?(Widget)
       end
 
       def font_size = @size || theme.font_size
-      def width     = @width || ui_font.text_width(@text, font_size)
-      def height    = @height || (font_size + 4.0)
+      def width     = __raw_width || ui_font.text_width(@text, font_size)
+      def height    = __raw_height || (font_size + 4.0)
 
       # @api private
       def draw_self
@@ -216,12 +217,14 @@ module Zenoo
         ty = screen_top
         rw = screen_width
         rh = screen_height
+        px = pivot_x
+        py_r = pivot_y
         ui_draw_rect(lx, ty, rw, rh,
                      radius: th.radius, color: bg, border_width: 1.0, border_color: bd,
-                     angle: ang, pivot: [@pivot_x, @pivot_y])
+                     angle: ang, pivot: [px, py_r])
         cx = lx + rw * 0.5
         cy = ty + rh * 0.5 + py
-        if ang != 0.0 && (@pivot_x != 0.5 || @pivot_y != 0.5)
+        if ang != 0.0 && (px != 0.5 || py_r != 0.5)
           pv_x = world_pivot_x
           pv_y = world_pivot_y
           rad = ang * (Math::PI / 180.0)
@@ -380,7 +383,7 @@ module Zenoo
       # @api private
       def trigger_click!
         unless @checked
-          scope_root = (!@group.nil? && (st = stage)) ? st : @parent
+          scope_root = (!@group.nil? && (st = stage)) ? st : parent
           clear_group_siblings(scope_root) if scope_root
           @checked = true
           @on_change_proc&.call(@value.nil? ? true : @value)
@@ -532,14 +535,13 @@ module Zenoo
 
       # @api private
       def sync_collider_shape
-        col = @collider_shape
+        col = __raw_collider
         return unless col && col.shape_type == Collision::TYPE_RECT
         ox, oy, tw, th_b, rad = track_local_bounds
         col.width = tw
         col.height = th_b
-        col.offset_x = ox + tw * 0.5
-        col.offset_y = oy + th_b * 0.5
         col.radius = rad
+        __set_collider_offset(ox + tw * 0.5, oy + th_b * 0.5)
       end
 
       # @api private
@@ -673,7 +675,7 @@ module Zenoo
     # 2段スタック型スライダー
     class StackedSlider < SliderBase
       def height
-        @height || (theme.control_height + 6.0)
+        __raw_height || (theme.control_height + 6.0)
       end
 
       # @api private
@@ -760,14 +762,13 @@ module Zenoo
 
       # @api private
       def sync_collider_shape
-        col = @collider_shape
+        col = __raw_collider
         return unless col && col.shape_type == Collision::TYPE_RECT
         ox, oy, cw, ch, rad = ctrl_local_bounds
         col.width = cw
         col.height = ch
-        col.offset_x = ox + cw * 0.5
-        col.offset_y = oy + ch * 0.5
         col.radius = rad
+        __set_collider_offset(ox + cw * 0.5, oy + ch * 0.5)
       end
 
       # @api private
@@ -894,7 +895,7 @@ module Zenoo
         @hover_item_idx = nil
         @scroll_index   = 0
         @on_change_proc = block
-        @popup_collider = Collision::Rect.new(0.0, 0.0, 100.0, 20.0, anchor: :top_left, pivot: :center)
+        @popup_collider = Collision::Rect.new(0.0, 0.0, 100.0, 20.0)
         super(x, y, width: width, height: height, **opts)
       end
 
@@ -1231,14 +1232,13 @@ module Zenoo
 
       # @api private
       def sync_collider_shape
-        col = @collider_shape
+        col = __raw_collider
         return unless col && col.shape_type == Collision::TYPE_RECT
         ox, oy, bw, bh, rad = box_local_bounds
         col.width = bw
         col.height = bh
-        col.offset_x = ox + bw * 0.5
-        col.offset_y = oy + bh * 0.5
         col.radius = rad
+        __set_collider_offset(ox + bw * 0.5, oy + bh * 0.5)
       end
 
       # @api private
@@ -1830,14 +1830,13 @@ module Zenoo
 
       # @api private
       def sync_collider_shape
-        col = @collider_shape
+        col = __raw_collider
         return unless col && col.shape_type == Collision::TYPE_RECT
         ox, oy, tw, th_b, rad = table_local_bounds
         col.width = tw
         col.height = th_b
-        col.offset_x = ox + tw * 0.5
-        col.offset_y = oy + th_b * 0.5
         col.radius = rad
+        __set_collider_offset(ox + tw * 0.5, oy + th_b * 0.5)
       end
 
       # @api private

@@ -2,7 +2,8 @@
 
 module Zenoo
   # 2D スプライトを表す基本ゲームオブジェクトクラス。
-  # 画像・座標・回転・拡大縮小・親子階層・スプライトシートアニメーション・コライダー衝突判定を統合します。
+  # 画像・座標・回転・拡大縮小・親子階層・コライダー衝突判定を統合します。
+  # コマアニメーションが必要な場合は `require 'zenoo/ext/animator'` を読み込んでください。
   class Sprite
     @ext_update_hooks = []
     @ext_vanish_hooks = []
@@ -51,134 +52,6 @@ module Zenoo
       :cos, :sin
     )
 
-    # アニメーション管理コンポーネント (アニメーション使用時のみ遅延生成)
-    # @api private
-    class Animator
-      def current_name; @current_name; end # 現在再生中のアニメーション名（未再生時は `nil`）
-      def frame_index; @frame_index; end   # 現在のコマ番号（0始まり）
-      def finished; @finished; end         # 非ループ再生が完了したかどうか (`Boolean`)
-      def tick; @tick; end                 # 現在コマ内の経過フレーム数カウンタ
-
-      def initialize
-        @animations = {}
-        @current_name = nil
-        @current_data = nil
-        @frame_index = 0
-        @tick = 0
-        @finished = false
-      end
-
-      def add(name, images, wait: 4, loop: true, offset_x: 0.0, offset_y: 0.0)
-        imgs = images.is_a?(Array) ? images : [images]
-
-        final_ox = offset_x.is_a?(Array) ? offset_x.map(&:to_f) : (offset_x || 0.0).to_f
-        final_oy = offset_y.is_a?(Array) ? offset_y.map(&:to_f) : (offset_y || 0.0).to_f
-
-        @animations[name.to_sym] = {
-          images: imgs,
-          wait: wait,
-          loop: loop,
-          offset_x: final_ox,
-          offset_y: final_oy
-        }
-      end
-
-      def offset_x
-        return 0.0 unless @current_data
-        ox = @current_data[:offset_x]
-        if ox.is_a?(Array)
-          return 0.0 if ox.empty?
-          (ox[@frame_index] || ox[-1] || 0.0).to_f
-        else
-          ox.to_f
-        end
-      end
-
-      def offset_y
-        return 0.0 unless @current_data
-        oy = @current_data[:offset_y]
-        if oy.is_a?(Array)
-          return 0.0 if oy.empty?
-          (oy[@frame_index] || oy[-1] || 0.0).to_f
-        else
-          oy.to_f
-        end
-      end
-
-      def play(sprite, name, reset: false, keep_frame: false)
-        sym = name&.to_sym
-        data = sym ? @animations[sym] : nil
-        raise ArgumentError, "Unknown animation: #{name.inspect}" unless data
-
-        if !reset && @current_name == sym && !@finished && @current_data.equal?(data)
-          return
-        end
-
-        @current_name = sym
-        @current_data = data
-        @finished = false
-
-        images = data[:images]
-        new_len = images ? images.length : 0
-
-        if keep_frame && new_len > 0
-          @frame_index = @frame_index % new_len
-        else
-          @frame_index = 0
-          @tick = 0
-        end
-
-        if new_len > 0
-          sprite.image = images[@frame_index]
-        end
-      end
-
-      def stop
-        @current_name = nil
-        @current_data = nil
-        @frame_index = 0
-        @tick = 0
-        @finished = false
-      end
-
-      def update(sprite)
-        return unless @current_data
-
-        images = @current_data[:images]
-        return if !images || images.empty?
-        return if @finished
-
-        len = images.length
-        wait_spec = @current_data[:wait]
-        cur_wait = if wait_spec.is_a?(Array)
-          wait_spec[@frame_index] || wait_spec[-1] || 1
-        else
-          wait_spec || 4
-        end
-        cur_wait = 1 if cur_wait < 1
-
-        @tick += 1
-        if @tick >= cur_wait
-          @tick = 0
-          next_idx = @frame_index + 1
-
-          if next_idx >= len
-            if @current_data[:loop]
-              @frame_index = 0
-              sprite.image = images[0]
-            else
-              @frame_index = len - 1
-              @finished = true
-              sprite.image = images[@frame_index]
-            end
-          else
-            @frame_index = next_idx
-            sprite.image = images[next_idx]
-          end
-        end
-      end
-    end
-
     EMPTY_CHILDREN = [].freeze
 
     # 階層描画時のトップダウン継承コンテキスト（描画ツリー外では @inh_depth == 0）
@@ -220,27 +93,155 @@ module Zenoo
       @inh_uniforms = uniforms
     end
 
-    def x; @x; end                     # X 座標（親がある場合は親からの相対座標）
-    def y; @y; end                     # Y 座標（親がある場合は親からの相対座標）
-    def z; @z; end                     # 描画 Z オーダー（大きいほど手前に描画）
-    def angle; @angle; end             # 回転角度（度数法・時計回り）
-    def scale_x; @scale_x; end         # X 方向の拡大倍率
-    def scale_y; @scale_y; end         # Y 方向の拡大倍率
-    def pivot; @pivot; end             # 回転・拡大縮小の基準点（`:center` 等のシンボルまたは `[px, py]`）
-    def anchor_x; @anchor_x; end       # 座標 `(x, y)` に配置する自身上の正規化 X 基準 (`0.0..1.0`)
-    def anchor_y; @anchor_y; end       # 座標 `(x, y)` に配置する自身上の正規化 Y 基準 (`0.0..1.0`)
-    def alpha; @alpha; end             # 不透明度 (`0..255`)
-    def color; @color; end             # 乗算カラー（ティント色、未設定時は `nil`）
-    def visible; @visible; end         # 描画の有効・無効 (`Boolean`)
-    def image; @image; end             # 表示する画像 (`Image | nil`)
-    def parent; @parent; end           # 親スプライト (`Sprite | nil`)
-    def blend; @blend; end             # 描画ブレンドモード (`:alpha`, `:add`, `:multiply` 等。`nil` で親から継承、ルート時は `:alpha`)
-    def shader; @shader; end           # カスタムシェーダー (`Shader | nil`)
-    def shader=(v); @shader = v; end   # カスタムシェーダーを設定します
-    def uniforms; @uniforms; end       # シェーダーへ渡す uniform 変数ハッシュ (`Hash | nil`)
-    def uniforms=(v); @uniforms = v; end # シェーダーへ渡す uniform 変数ハッシュを設定します
-    def camera; @camera; end           # カメラ変換を適用するかどうか (`Boolean`)
-    def camera=(v); @camera = v; end   # カメラ変換を適用するかどうかを設定します
+    def x; @__zen_x; end                               # X 座標（親がある場合は親からの相対座標）
+    def y; @__zen_y; end                               # Y 座標（親がある場合は親からの相対座標）
+    def z; @__zen_z; end                               # 描画 Z オーダー（大きいほど手前に描画）
+    def angle; @__zen_angle; end                       # 回転角度（度数法・時計回り）
+    def scale_x; @__zen_scale_x; end                   # X 方向の拡大倍率
+    def scale_y; @__zen_scale_y; end                   # Y 方向の拡大倍率
+    def pivot; @__zen_pivot; end                       # 回転・拡大縮小の基準点（`:center` 等のシンボルまたは `[px, py]`）
+    def anchor_x; @__zen_anchor_x; end                 # 座標 `(x, y)` に配置する自身上の正規化 X 基準 (`0.0..1.0`)
+    def anchor_y; @__zen_anchor_y; end                 # 座標 `(x, y)` に配置する自身上の正規化 Y 基準 (`0.0..1.0`)
+    def alpha; @__zen_alpha; end                       # 不透明度 (`0..255`)
+    def color; @__zen_color; end                       # 乗算カラー（ティント色、未設定時は `nil`）
+    def visible; @__zen_visible; end                   # 描画の有効・無効 (`Boolean`)
+    def image; @__zen_image; end                       # 表示する画像 (`Image | nil`)
+    def parent; @__zen_parent; end                     # 親スプライト (`Sprite | nil`)
+    def blend; @__zen_blend; end                       # 描画ブレンドモード (`:alpha`, `:add`, `:multiply` 等。`nil` で親から継承、ルート時は `:alpha`)
+    def shader; @__zen_shader; end                     # カスタムシェーダー (`Shader | nil`)
+    def shader=(v); @__zen_shader = v; end             # カスタムシェーダーを設定します
+    def uniforms; @__zen_uniforms; end                 # シェーダーへ渡す uniform 変数ハッシュ (`Hash | nil`)
+    def uniforms=(v); @__zen_uniforms = v; end         # シェーダーへ渡す uniform 変数ハッシュを設定します
+    def camera; @__zen_camera; end                     # カメラ変換を適用するかどうか (`Boolean`)
+    def camera=(v); @__zen_camera = v; end             # カメラ変換を適用するかどうかを設定します
+    def draw_offset_x; @__zen_draw_offset_x; end       # 見た目専用の描画 X オフセット（`update` 先頭で `0.0` にリセット）
+    def draw_offset_x=(v); @__zen_draw_offset_x = v.to_f; end # 見た目専用の描画 X オフセットを設定します
+    def draw_offset_y; @__zen_draw_offset_y; end       # 見た目専用の描画 Y オフセット（`update` 先頭で `0.0` にリセット）
+    def draw_offset_y=(v); @__zen_draw_offset_y = v.to_f; end # 見た目専用の描画 Y オフセットを設定します
+
+    # @api private
+    def __raw_children; @__zen_children; end
+    # @api private
+    def __raw_width; @__zen_width; end
+    # @api private
+    def __raw_height; @__zen_height; end
+    # @api private
+    def __raw_collider; @__zen_col_shape; end
+    # @api private
+    def __dirty_collider!; @__zen_col_dirty = true; end
+    # @api private
+    def __set_collider_offset(ox, oy)
+      @__zen_col_ox = ox.to_f
+      @__zen_col_oy = oy.to_f
+      @__zen_col_dirty = true
+    end
+
+    # コライダー中心の親スプライト上配置基準点（`:center`, `:bottom_center`, `:top_left`, `:pivot`, または `[x, y]`）を返します。
+    #
+    # - 戻り値: `Symbol`, `Array<Float>`
+    def collider_at
+      return :pivot if @__zen_col_at_pivot
+      if (@__zen_col_at_x - 0.5).abs < 0.0001 && (@__zen_col_at_y - 0.5).abs < 0.0001
+        :center
+      elsif (@__zen_col_at_x - 0.5).abs < 0.0001 && (@__zen_col_at_y - 1.0).abs < 0.0001
+        :bottom_center
+      elsif (@__zen_col_at_x - 0.0).abs < 0.0001 && (@__zen_col_at_y - 0.0).abs < 0.0001
+        :top_left
+      else
+        [@__zen_col_at_x, @__zen_col_at_y]
+      end
+    end
+
+    # コライダー中心の親スプライト上配置基準点を設定します（`:pivot` 指定時は親ピボットに追従）。
+    #
+    # - `val` (`Symbol`, `Array<Numeric>`, `nil`): 配置基準点（`nil` は `:center`）
+    def collider_at=(val)
+      if val == :pivot
+        return if @__zen_col_at_pivot
+        @__zen_col_at_pivot = true
+        @__zen_col_dirty = true
+        return
+      end
+      ax, ay = Collision.parse_pivot(val || :center)
+      return if !@__zen_col_at_pivot && @__zen_col_at_x == ax && @__zen_col_at_y == ay
+      @__zen_col_at_pivot = false
+      @__zen_col_at_x = ax
+      @__zen_col_at_y = ay
+      @__zen_col_dirty = true
+    end
+
+    # コライダー配置基準点の実効正規化 X 座標を返します（`:pivot` 時は `pivot_x`）。
+    #
+    # - 戻り値: `Float`
+    def collider_at_x
+      @__zen_col_at_pivot ? (@__zen_pivot_x || 0.5) : @__zen_col_at_x
+    end
+
+    # コライダー配置基準点の実効正規化 Y 座標を返します（`:pivot` 時は `pivot_y`）。
+    #
+    # - 戻り値: `Float`
+    def collider_at_y
+      @__zen_col_at_pivot ? (@__zen_pivot_y || 0.5) : @__zen_col_at_y
+    end
+
+    # コライダー配置基準点からの X オフセット（px）を返します。
+    #
+    # - 戻り値: `Float`
+    def collider_offset_x; @__zen_col_ox; end
+
+    # コライダー配置基準点からの X オフセット（px）を設定します。
+    #
+    # - `v` (`Numeric`): X オフセット（ピクセル）
+    def collider_offset_x=(v)
+      vf = v.to_f
+      return if @__zen_col_ox == vf
+      @__zen_col_ox = vf
+      @__zen_col_dirty = true
+    end
+
+    # コライダー配置基準点からの Y オフセット（px）を返します。
+    #
+    # - 戻り値: `Float`
+    def collider_offset_y; @__zen_col_oy; end
+
+    # コライダー配置基準点からの Y オフセット（px）を設定します。
+    #
+    # - `v` (`Numeric`): Y オフセット（ピクセル）
+    def collider_offset_y=(v)
+      vf = v.to_f
+      return if @__zen_col_oy == vf
+      @__zen_col_oy = vf
+      @__zen_col_dirty = true
+    end
+    # @api private
+    def __cr; @__zen_cr; end
+    # @api private
+    def __cg; @__zen_cg; end
+    # @api private
+    def __cb; @__zen_cb; end
+    # @api private
+    def __ca; @__zen_ca; end
+    # @api private
+    def __alpha_f; @__zen_alpha_f; end
+    # @api private
+    def __blend_id; @__zen_blend_id; end
+
+    # @api private
+    def __ensure_visual_caches
+      __sync_color_cache(@__zen_color) unless @__zen_cached_color.equal?(@__zen_color)
+      __sync_alpha_cache(@__zen_alpha) unless @__zen_cached_alpha == @__zen_alpha
+      __sync_blend_cache(@__zen_blend) unless @__zen_cached_blend.equal?(@__zen_blend)
+    end
+
+    # @api private
+    def __reorder_child_to_front(child)
+      ch = @__zen_children
+      return false unless ch && ch.include?(child)
+      return true if ch.last.equal?(child)
+      ch.delete(child)
+      ch << child
+      true
+    end
 
     # 新しい `Sprite` インスタンスを初期化します。
     #
@@ -258,49 +259,56 @@ module Zenoo
     # - `camera:` (`Boolean`): カメラ変換を適用するか（デフォルト: `true`）
     # - `parent:` (`Sprite`, `nil`): 親スプライト（指定時は親の座標・回転・拡大率に追従する階層スプライトになります）
     def initialize(x = 0.0, y = 0.0, image = nil, width: nil, height: nil, anchor: :center, pivot: :center, z: 0.0, blend: nil, shader: nil, uniforms: nil, camera: true, parent: nil)
-      @x = x.to_f
-      @y = y.to_f
-      @z = z ? z.to_f : 0.0
-      @image = image
-      @width = width ? width.to_f : nil
-      @height = height ? height.to_f : nil
-      @angle = 0.0
-      @scale_x = 1.0
-      @scale_y = 1.0
-      @anchor_x = 0.5
-      @anchor_y = 0.5
-      @pivot_x = 0.5
-      @pivot_y = 0.5
+      @__zen_x = x.to_f
+      @__zen_y = y.to_f
+      @__zen_z = z ? z.to_f : 0.0
+      @__zen_image = image
+      @__zen_width = width ? width.to_f : nil
+      @__zen_height = height ? height.to_f : nil
+      @__zen_angle = 0.0
+      @__zen_scale_x = 1.0
+      @__zen_scale_y = 1.0
+      @__zen_anchor_x = 0.5
+      @__zen_anchor_y = 0.5
+      @__zen_pivot_x = 0.5
+      @__zen_pivot_y = 0.5
       self.anchor = anchor
       self.pivot = pivot
-      @alpha = 255
-      @alpha_f = 1.0
-      @cached_alpha = 255
-      @color = nil
-      @cached_color = nil
-      @cr = 1.0
-      @cg = 1.0
-      @cb = 1.0
-      @ca = 1.0
-      @blend = blend
-      @cached_blend = @blend
-      @blend_id = @blend.nil? ? -1 : Backend.normalize_blend_mode(@blend)
-      @shader = shader
-      @uniforms = uniforms
-      @camera = camera.nil? ? true : camera
-      @visible = true
-      @vanished = false
+      @__zen_alpha = 255
+      @__zen_alpha_f = 1.0
+      @__zen_cached_alpha = 255
+      @__zen_color = nil
+      @__zen_cached_color = nil
+      @__zen_cr = 1.0
+      @__zen_cg = 1.0
+      @__zen_cb = 1.0
+      @__zen_ca = 1.0
+      @__zen_blend = blend
+      @__zen_cached_blend = @__zen_blend
+      @__zen_blend_id = @__zen_blend.nil? ? -1 : Backend.normalize_blend_mode(@__zen_blend)
+      @__zen_shader = shader
+      @__zen_uniforms = uniforms
+      @__zen_camera = camera.nil? ? true : camera
+      @__zen_visible = true
+      @__zen_vanished = false
+      @__zen_draw_offset_x = 0.0
+      @__zen_draw_offset_y = 0.0
 
       # 親子階層 & ワールド変換キャッシュ (遅延化: 親子関係がある場合のみ生成)
-      @parent = nil
-      @children = nil
-      @world_transform = nil
+      @__zen_parent = nil
+      @__zen_children = nil
+      @__zen_world_transform = nil
 
-      # コライダー管理 (遅延化)
-      @collider_shape = nil
-
-      # アニメーション管理 (遅延化: アニメーション使用時のみ生成)
-      @animator = nil
+      # コライダー管理 (純粋幾何データ Shape を保持し、姿勢は Sprite 側で一元同期)
+      @__zen_col_shape = nil
+      @__zen_col_at_x = 0.5
+      @__zen_col_at_y = 0.5
+      @__zen_col_at_pivot = false
+      @__zen_col_ox = 0.0
+      @__zen_col_oy = 0.0
+      @__zen_col_auto_w = false
+      @__zen_col_auto_h = false
+      @__zen_col_dirty = true
 
       self.parent = parent if parent
     end
@@ -308,20 +316,20 @@ module Zenoo
     # ライフサイクル管理 (消滅)
     # スプライトに消滅フラグを立て、実行中の全 Tween を停止します（子スプライトにも再帰的に伝搬し、`Sprite.clean` で配列から一括除去されます）。
     def vanish!
-      return if @vanished
-      if (p = @parent)
+      return if @__zen_vanished
+      if (p = @__zen_parent)
         p.__remove_child_internal(self)
-        @parent = nil
+        @__zen_parent = nil
       end
       __vanish_recursive
     end
 
     # @api private
     def __vanish_recursive
-      return if @vanished
-      @vanished = true
+      return if @__zen_vanished
+      @__zen_vanished = true
       Sprite.__run_vanish_hooks(self)
-      if (ch = @children)
+      if (ch = @__zen_children)
         snapshot = ch.dup
         i = 0
         len = snapshot.length
@@ -336,19 +344,20 @@ module Zenoo
     #
     # - 戻り値: `Boolean`
     def vanished?
-      @vanished
+      @__zen_vanished
     end
 
-    # フレーム更新 (継承先でオーバーライド。super でアニメーション・拡張機能および子スプライトが自動更新されます)
+    # フレーム更新 (継承先でオーバーライド。super で描画オフセットがリセットされ、拡張機能および子スプライトが自動更新されます)
     def update
-      update_animation
+      @__zen_draw_offset_x = 0.0
+      @__zen_draw_offset_y = 0.0
       Sprite.__run_update_hooks(self)
-      update_children if @children
+      update_children if @__zen_children
     end
 
     # 紐づいている子スプライト群の `update` を順次呼び出します（通常 `Sprite#update` 内から自動実行されます）。
     def update_children
-      ch = @children
+      ch = @__zen_children
       return unless ch
       snapshot = ch.dup
       i = 0
@@ -360,133 +369,16 @@ module Zenoo
       end
     end
 
-    # ====================================================
-    # アニメーション制御 (Animator コンポーネントへ委譲)
-    # ====================================================
-
-    # アニメーションを登録
-    #
-    # - `name` (`Symbol`, `String`): アニメーション名
-    # - `images` (`Array<Image>`, `Image`): 画像配列
-    # - `wait:` (`Integer`, `Array<Integer>`): 1コマあたりの表示フレーム数（配列でコマごと指定可、足りない場合は最後の値を使用、デフォルト: 4）
-    # - `loop:` (`Boolean`): ループ再生するかどうか（デフォルト: `true`）
-    # - `offset_x:` (`Numeric`, `Array<Numeric>`): 描画位置オフセット X（コマごと配列指定可、デフォルト: 0.0）
-    # - `offset_y:` (`Numeric`, `Array<Numeric>`): 描画位置オフセット Y（コマごと配列指定可、デフォルト: 0.0）
-    # - 戻り値: `Sprite` (`self`)
-    def add_animation(name, images, wait: 4, loop: true, offset_x: 0.0, offset_y: 0.0)
-      animator.add(name, images, wait: wait, loop: loop, offset_x: offset_x, offset_y: offset_y)
-      self
-    end
-
-    # 現在のアニメーションの描画オフセット X
-    #
-    # - 戻り値: `Float`
-    def animation_offset_x
-      @animator ? @animator.offset_x : 0.0
-    end
-
-    # 現在のアニメーションの描画オフセット Y
-    #
-    # - 戻り値: `Float`
-    def animation_offset_y
-      @animator ? @animator.offset_y : 0.0
-    end
-
-    # アニメーションを再生
-    # 同一アニメーション再生中の場合は巻き戻さず継続します。
-    # 異なるアニメーションに切り替わった場合、または reset: true の場合は先頭から再生します。
-    #
-    # - `name` (`Symbol`, `String`): 再生するアニメーション名
-    # - `reset:` (`Boolean`): 同名アニメーションであっても強制的に先頭から巻き戻すか（デフォルト: `false`）
-    # - `keep_frame:` (`Boolean`): 切り替え時に現在のコマ番号と経過フレーム数を引き継ぐか（デフォルト: `false`）
-    # - 戻り値: `Sprite` (`self`)
-    def play(name, reset: false, keep_frame: false)
-      old_ox = animation_offset_x
-      old_oy = animation_offset_y
-      animator.play(self, name, reset: reset, keep_frame: keep_frame)
-      if @collider_shape && (old_ox != animation_offset_x || old_oy != animation_offset_y)
-        @collider_shape.dirty_geom!
-      end
-      self
-    end
-
-    # アニメーションを停止し、アニメーション状態を解除
-    #
-    # - 戻り値: `Sprite` (`self`)
-    def stop_animation
-      if @animator
-        old_ox = @animator.offset_x
-        old_oy = @animator.offset_y
-        @animator.stop
-        @collider_shape.dirty_geom! if @collider_shape && (old_ox != 0.0 || old_oy != 0.0)
-      end
-      self
-    end
-
-    # 現在再生中のアニメーション名 (再生されていない場合は nil)
-    #
-    # - 戻り値: `Symbol`, `nil`
-    def animation
-      @animator&.current_name
-    end
-
-    # アニメーションが再生中かどうか判定 (name を指定した場合はそのアニメーションか判定)
-    #
-    # - `name` (`Symbol`, `String`, `nil`): 確認したいアニメーション名（省略時は何らかのアニメーションが再生中かを判定）
-    # - 戻り値: `Boolean`
-    def playing?(name = nil)
-      return false unless @animator && !@animator.finished
-      if name
-        @animator.current_name == name.to_sym
-      else
-        !@animator.current_name.nil?
-      end
-    end
-
-    # loop: false のアニメーションが最後のコマまで再生完了したかどうか
-    #
-    # - 戻り値: `Boolean`
-    def animation_finished?
-      @animator ? @animator.finished : false
-    end
-
-    # 現在のコマ番号 (0 オリジン)
-    #
-    # - 戻り値: `Integer`
-    def animation_frame_index
-      @animator ? @animator.frame_index : 0
-    end
-
-    # 1フレーム分のアニメーション更新処理
-    # (update 内から自動で呼ばれますが、手動呼び出しも可能)
-    def update_animation
-      return unless @animator
-      old_ox = @animator.offset_x
-      old_oy = @animator.offset_y
-      @animator.update(self)
-      if @collider_shape && (old_ox != @animator.offset_x || old_oy != @animator.offset_y)
-        @collider_shape.dirty_geom!
-      end
-    end
-
-    private
-
-    def animator
-      @animator ||= Animator.new
-    end
-
-    public
-
     # X 座標を設定し、ワールド変換およびコライダー位置のキャッシュを無効化します。
     #
     # - `v` (`Numeric`): 新しい X 座標（親がある場合は親からの相対座標）
     def x=(v)
       vf = v.to_f
-      return if @x == vf
-      @x = vf
-      @world_transform.dirty = true if @world_transform
-      @collider_shape&.dirty_pos!
-      dirty_children_pos! if @children
+      return if @__zen_x == vf
+      @__zen_x = vf
+      @__zen_world_transform.dirty = true if @__zen_world_transform
+      @__zen_col_dirty = true
+      dirty_children_pos! if @__zen_children
     end
 
     # Y 座標を設定し、ワールド変換およびコライダー位置のキャッシュを無効化します。
@@ -494,18 +386,18 @@ module Zenoo
     # - `v` (`Numeric`): 新しい Y 座標（親がある場合は親からの相対座標）
     def y=(v)
       vf = v.to_f
-      return if @y == vf
-      @y = vf
-      @world_transform.dirty = true if @world_transform
-      @collider_shape&.dirty_pos!
-      dirty_children_pos! if @children
+      return if @__zen_y == vf
+      @__zen_y = vf
+      @__zen_world_transform.dirty = true if @__zen_world_transform
+      @__zen_col_dirty = true
+      dirty_children_pos! if @__zen_children
     end
 
     # 描画 Z オーダーを設定します（大きい値ほど手前に描画されます）。
     #
     # - `v` (`Numeric`): 深度値 Z
     def z=(v)
-      @z = v.to_f
+      @__zen_z = v.to_f
     end
 
     # 回転角度（度数法・時計回り）を設定します。
@@ -513,11 +405,11 @@ module Zenoo
     # - `v` (`Numeric`): 回転角度（度）
     def angle=(v)
       vf = v.to_f
-      return if @angle == vf
-      @angle = vf
-      @world_transform.dirty = true if @world_transform
-      @collider_shape&.dirty_angle!
-      dirty_children_geom! if @children
+      return if @__zen_angle == vf
+      @__zen_angle = vf
+      @__zen_world_transform.dirty = true if @__zen_world_transform
+      @__zen_col_dirty = true
+      dirty_children_geom! if @__zen_children
     end
 
     # 横方向の拡大倍率を設定します。
@@ -525,11 +417,11 @@ module Zenoo
     # - `v` (`Numeric`): X スケール倍率（`1.0` が等倍、負値で左右反転）
     def scale_x=(v)
       vf = v.to_f
-      return if @scale_x == vf
-      @scale_x = vf
-      @world_transform.dirty = true if @world_transform
-      @collider_shape&.dirty_geom!
-      dirty_children_geom! if @children
+      return if @__zen_scale_x == vf
+      @__zen_scale_x = vf
+      @__zen_world_transform.dirty = true if @__zen_world_transform
+      @__zen_col_dirty = true
+      dirty_children_geom! if @__zen_children
     end
 
     # 縦方向の拡大倍率を設定します。
@@ -537,18 +429,18 @@ module Zenoo
     # - `v` (`Numeric`): Y スケール倍率（`1.0` が等倍、負値で上下反転）
     def scale_y=(v)
       vf = v.to_f
-      return if @scale_y == vf
-      @scale_y = vf
-      @world_transform.dirty = true if @world_transform
-      @collider_shape&.dirty_geom!
-      dirty_children_geom! if @children
+      return if @__zen_scale_y == vf
+      @__zen_scale_y = vf
+      @__zen_world_transform.dirty = true if @__zen_world_transform
+      @__zen_col_dirty = true
+      dirty_children_geom! if @__zen_children
     end
 
     # 現在の横方向拡大倍率 (`scale_x`) を返します。
     #
     # - 戻り値: `Float`
     def scale
-      @scale_x
+      @__zen_scale_x
     end
 
     # 横・縦両方の拡大倍率を一括設定します。
@@ -556,12 +448,12 @@ module Zenoo
     # - `v` (`Numeric`): 拡大倍率（`scale_x = scale_y = v`）
     def scale=(v)
       s = v.to_f
-      return if @scale_x == s && @scale_y == s
-      @scale_x = s
-      @scale_y = s
-      @world_transform.dirty = true if @world_transform
-      @collider_shape&.dirty_geom!
-      dirty_children_geom! if @children
+      return if @__zen_scale_x == s && @__zen_scale_y == s
+      @__zen_scale_x = s
+      @__zen_scale_y = s
+      @__zen_world_transform.dirty = true if @__zen_world_transform
+      @__zen_col_dirty = true
+      dirty_children_geom! if @__zen_children
     end
 
     # 回転・拡大縮小の中心点（ピボット）を設定します。
@@ -570,34 +462,34 @@ module Zenoo
     def pivot=(v)
       pv = Collision.parse_pivot(v)
       stored = v.is_a?(Array) ? v.dup : (v || :center)
-      return if @pivot == stored && @pivot_x == pv[0] && @pivot_y == pv[1]
-      @pivot = stored
-      @pivot_x = pv[0]
-      @pivot_y = pv[1]
-      @world_transform.dirty = true if @world_transform
-      @collider_shape&.dirty_geom!
-      dirty_children_pos! if @children
+      return if @__zen_pivot == stored && @__zen_pivot_x == pv[0] && @__zen_pivot_y == pv[1]
+      @__zen_pivot = stored
+      @__zen_pivot_x = pv[0]
+      @__zen_pivot_y = pv[1]
+      @__zen_world_transform.dirty = true if @__zen_world_transform
+      @__zen_col_dirty = true
+      dirty_children_pos! if @__zen_children
     end
 
     # ピボットの正規化 X 座標（`0.0` = 左端 〜 `1.0` = 右端）を返します。
     #
     # - 戻り値: `Float`
     def pivot_x
-      @pivot_x || 0.5
+      @__zen_pivot_x || 0.5
     end
 
     # ピボットの正規化 Y 座標（`0.0` = 上端 〜 `1.0` = 下端）を返します。
     #
     # - 戻り値: `Float`
     def pivot_y
-      @pivot_y || 0.5
+      @__zen_pivot_y || 0.5
     end
 
     # 現在設定されているアンカー（座標 `(x, y)` に配置する自身上の基準点）を返します。
     #
     # - 戻り値: `Symbol`, `Array<Float>`
     def anchor
-      @anchor
+      @__zen_anchor
     end
 
     # 座標 `(x, y)` に配置する自身上の基準点（アンカー）を設定します。
@@ -607,20 +499,20 @@ module Zenoo
       v = :center if v.nil?
       ax, ay = Collision.parse_anchor(v)
       stored = v.is_a?(Array) ? v.dup : v
-      return if @anchor == stored && @anchor_x == ax && @anchor_y == ay
-      @anchor = stored
-      @anchor_x = ax
-      @anchor_y = ay
-      @world_transform.dirty = true if @world_transform
-      @collider_shape&.dirty_pos!
-      dirty_children_pos! if @children
+      return if @__zen_anchor == stored && @__zen_anchor_x == ax && @__zen_anchor_y == ay
+      @__zen_anchor = stored
+      @__zen_anchor_x = ax
+      @__zen_anchor_y = ay
+      @__zen_world_transform.dirty = true if @__zen_world_transform
+      @__zen_col_dirty = true
+      dirty_children_pos! if @__zen_children
     end
 
     # 不透明度（`0 〜 255`）を設定します。
     #
     # - `v` (`Numeric`): 不透明度（`0` = 完全透明 〜 `255` = 完全不透明）
     def alpha=(v)
-      @alpha = v
+      @__zen_alpha = v
       __sync_alpha_cache(v)
     end
 
@@ -628,7 +520,7 @@ module Zenoo
     #
     # - `v` (`Color`, `Symbol`, `Array<Integer>`, `nil`): 色指定（`nil` で無着色）
     def color=(v)
-      @color = v
+      @__zen_color = v
       __sync_color_cache(v)
     end
 
@@ -636,67 +528,67 @@ module Zenoo
     #
     # - `v` (`Symbol`, `Integer`, `nil`): ブレンドモード (`:alpha`, `:add`, `:multiply`, `:none`, `:premultiplied` 等。`nil` で親から継承)
     def blend=(v)
-      @blend = v
+      @__zen_blend = v
       __sync_blend_cache(v)
     end
 
     def __sync_alpha_cache(v)
-      @cached_alpha = v
+      @__zen_cached_alpha = v
       if v.nil? || v == 255
-        @alpha_f = 1.0
+        @__zen_alpha_f = 1.0
       else
         af = v.to_f / 255.0
         af = 0.0 if af < 0.0
         af = 1.0 if af > 1.0
-        @alpha_f = af
+        @__zen_alpha_f = af
       end
     end
 
     def __sync_color_cache(v)
-      @cached_color = v
+      @__zen_cached_color = v
       if v.nil? || v == :white
-        @cr = 1.0
-        @cg = 1.0
-        @cb = 1.0
-        @ca = 1.0
+        @__zen_cr = 1.0
+        @__zen_cg = 1.0
+        @__zen_cb = 1.0
+        @__zen_ca = 1.0
       else
         cf = Backend.normalize_color(v)
-        @cr = cf[0].to_f
-        @cg = cf[1].to_f
-        @cb = cf[2].to_f
-        @ca = cf[3].to_f
+        @__zen_cr = cf[0].to_f
+        @__zen_cg = cf[1].to_f
+        @__zen_cb = cf[2].to_f
+        @__zen_ca = cf[3].to_f
       end
     end
 
     def __sync_blend_cache(v)
-      @cached_blend = v
-      @blend_id = v.nil? ? -1 : Backend.normalize_blend_mode(v)
+      @__zen_cached_blend = v
+      @__zen_blend_id = v.nil? ? -1 : Backend.normalize_blend_mode(v)
     end
 
     # 表示・非表示を設定します。
     #
     # - `v` (`Boolean`): `true` で描画、`false` で非表示
-    def visible=(v); @visible = !!v; end
+    def visible=(v); @__zen_visible = !!v; end
 
     # 表示する画像を変更し、サイズ変化があればコライダーと子スプライトのキャッシュを自動更新します。
     #
     # - `v` (`Image`, `nil`): 新しい画像オブジェクト
     def image=(v)
-      return if @image.equal?(v)
-      old_img = @image
-      @image = v
+      return if @__zen_image.equal?(v)
+      old_img = @__zen_image
+      @__zen_image = v
 
       # 明示的に width / height が両方設定されている場合、または画像サイズが変わっていないならコライダーや子座標は影響を受けない
-      return if @width && @height
-      old_w = @width || (old_img ? old_img.width : 0)
-      old_h = @height || (old_img ? old_img.height : 0)
-      new_w = @width || (v ? v.width : 0)
-      new_h = @height || (v ? v.height : 0)
+      return if @__zen_width && @__zen_height
+      old_w = @__zen_width || (old_img ? old_img.width : 0)
+      old_h = @__zen_height || (old_img ? old_img.height : 0)
+      new_w = @__zen_width || (v ? v.width : 0)
+      new_h = @__zen_height || (v ? v.height : 0)
       return if old_w == new_w && old_h == new_h
 
-      @world_transform.dirty = true if @world_transform
-      @collider_shape&.dirty_size!
-      dirty_children_pos! if @children
+      @__zen_world_transform.dirty = true if @__zen_world_transform
+      @__zen_col_dirty = true
+      dirty_children_pos! if @__zen_children
     end
 
     # ====================================================
@@ -706,7 +598,7 @@ module Zenoo
     #
     # - `new_parent` (`Sprite`, `nil`): 新しい親スプライト（`nil` でルートに分離）
     def parent=(new_parent)
-      return if @parent.equal?(new_parent)
+      return if @__zen_parent.equal?(new_parent)
       return if new_parent.equal?(self)
 
       # 循環参照の防止
@@ -718,8 +610,8 @@ module Zenoo
         end
       end
 
-      @parent&.__remove_child_internal(self)
-      @parent = new_parent
+      @__zen_parent&.__remove_child_internal(self)
+      @__zen_parent = new_parent
       new_parent&.__add_child_internal(self)
       dirty_world_geom!
     end
@@ -728,7 +620,7 @@ module Zenoo
     #
     # - 戻り値: `Array<Sprite>`
     def children
-      @children || EMPTY_CHILDREN
+      @__zen_children || EMPTY_CHILDREN
     end
 
     # 子スプライトを追加します（`child.parent = self` と同等）。
@@ -750,38 +642,38 @@ module Zenoo
     end
 
     def __add_child_internal(child)
-      ch = (@children ||= [])
+      ch = (@__zen_children ||= [])
       ch << child unless ch.include?(child)
     end
 
     def __remove_child_internal(child)
-      return unless (ch = @children)
+      return unless (ch = @__zen_children)
       ch.delete(child)
-      @children = nil if ch.empty?
+      @__zen_children = nil if ch.empty?
     end
 
     # @api private
     def world_dirty?
-      @world_transform ? @world_transform.dirty : true
+      @__zen_world_transform ? @__zen_world_transform.dirty : true
     end
 
     # @api private
     def dirty_world_pos!
-      @world_transform.dirty = true if @world_transform
-      @collider_shape&.dirty_pos!
-      dirty_children_pos! if @children
+      @__zen_world_transform.dirty = true if @__zen_world_transform
+      @__zen_col_dirty = true
+      dirty_children_pos! if @__zen_children
     end
 
     # @api private
     def dirty_world_geom!
-      @world_transform.dirty = true if @world_transform
-      @collider_shape&.dirty_geom!
-      dirty_children_geom! if @children
+      @__zen_world_transform.dirty = true if @__zen_world_transform
+      @__zen_col_dirty = true
+      dirty_children_geom! if @__zen_children
     end
 
     # @api private
     def dirty_children_pos!
-      return unless (ch = @children)
+      return unless (ch = @__zen_children)
       i = 0
       len = ch.length
       while i < len
@@ -792,7 +684,7 @@ module Zenoo
 
     # @api private
     def dirty_children_geom!
-      return unless (ch = @children)
+      return unless (ch = @__zen_children)
       i = 0
       len = ch.length
       while i < len
@@ -803,7 +695,7 @@ module Zenoo
 
     # @api private
     def world_transform
-      @world_transform ||= WorldTransform.new(true, @x, @y, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0)
+      @__zen_world_transform ||= WorldTransform.new(true, @__zen_x, @__zen_y, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0)
     end
 
     # @api private
@@ -812,7 +704,7 @@ module Zenoo
       wt.dirty = false
       w = width
       h = height
-      if (p = @parent)
+      if (p = @__zen_parent)
         p.update_world_transform if p.world_dirty?
         p_wt = p.world_transform
         p_wpv_x = p_wt.pivot_x
@@ -824,16 +716,16 @@ module Zenoo
 
         pw = p.width
         ph = p.height
-        lx = (p.anchor_x - p.pivot_x) * pw + @x
-        ly = (p.anchor_y - p.pivot_y) * ph + @y
+        lx = (p.anchor_x - p.pivot_x) * pw + @__zen_x
+        ly = (p.anchor_y - p.pivot_y) * ph + @__zen_y
 
         slx = lx * p_sx
         sly = ly * p_sy
         wt.x = p_wpv_x + slx * p_cos - sly * p_sin
         wt.y = p_wpv_y + slx * p_sin + sly * p_cos
 
-        pv_off_x = (@pivot_x - @anchor_x) * w
-        pv_off_y = (@pivot_y - @anchor_y) * h
+        pv_off_x = (@__zen_pivot_x - @__zen_anchor_x) * w
+        pv_off_y = (@__zen_pivot_y - @__zen_anchor_y) * h
         if pv_off_x.abs < 0.0001 && pv_off_y.abs < 0.0001
           wt.pivot_x = wt.x
           wt.pivot_y = wt.y
@@ -844,15 +736,15 @@ module Zenoo
           wt.pivot_y = p_wpv_y + spv_x * p_sin + spv_y * p_cos
         end
 
-        wt.scale_x = p_sx * @scale_x
-        wt.scale_y = p_sy * @scale_y
-        wt.angle = (p_sx * p_sy < 0.0) ? (p_wt.angle - @angle) : (p_wt.angle + @angle)
+        wt.scale_x = p_sx * @__zen_scale_x
+        wt.scale_y = p_sy * @__zen_scale_y
+        wt.angle = (p_sx * p_sy < 0.0) ? (p_wt.angle - @__zen_angle) : (p_wt.angle + @__zen_angle)
       else
-        wt.pivot_x = @x + (@pivot_x - @anchor_x) * w
-        wt.pivot_y = @y + (@pivot_y - @anchor_y) * h
-        wt.scale_x = @scale_x
-        wt.scale_y = @scale_y
-        wt.angle = @angle
+        wt.pivot_x = @__zen_x + (@__zen_pivot_x - @__zen_anchor_x) * w
+        wt.pivot_y = @__zen_y + (@__zen_pivot_y - @__zen_anchor_y) * h
+        wt.scale_x = @__zen_scale_x
+        wt.scale_y = @__zen_scale_y
+        wt.angle = @__zen_angle
       end
 
       if wt.angle == 0.0
@@ -864,15 +756,15 @@ module Zenoo
         wt.sin = Math.sin(rad)
       end
 
-      unless @parent
-        lx = (@anchor_x - @pivot_x) * w
-        ly = (@anchor_y - @pivot_y) * h
-        if (lx.abs < 0.0001 && ly.abs < 0.0001) || (wt.angle == 0.0 && @scale_x == 1.0 && @scale_y == 1.0)
-          wt.x = @x
-          wt.y = @y
+      unless @__zen_parent
+        lx = (@__zen_anchor_x - @__zen_pivot_x) * w
+        ly = (@__zen_anchor_y - @__zen_pivot_y) * h
+        if (lx.abs < 0.0001 && ly.abs < 0.0001) || (wt.angle == 0.0 && @__zen_scale_x == 1.0 && @__zen_scale_y == 1.0)
+          wt.x = @__zen_x
+          wt.y = @__zen_y
         else
-          slx = lx * @scale_x
-          sly = ly * @scale_y
+          slx = lx * @__zen_scale_x
+          sly = ly * @__zen_scale_y
           wt.x = wt.pivot_x + slx * wt.cos - sly * wt.sin
           wt.y = wt.pivot_y + slx * wt.sin + sly * wt.cos
         end
@@ -883,11 +775,11 @@ module Zenoo
     #
     # - 戻り値: `Float`
     def world_x
-      if @parent || ((@anchor_x != @pivot_x || @anchor_y != @pivot_y) && (@angle != 0.0 || @scale_x != 1.0 || @scale_y != 1.0))
+      if @__zen_parent || ((@__zen_anchor_x != @__zen_pivot_x || @__zen_anchor_y != @__zen_pivot_y) && (@__zen_angle != 0.0 || @__zen_scale_x != 1.0 || @__zen_scale_y != 1.0))
         update_world_transform if world_dirty?
-        @world_transform.x
+        @__zen_world_transform.x
       else
-        @x
+        @__zen_x
       end
     end
 
@@ -895,11 +787,11 @@ module Zenoo
     #
     # - 戻り値: `Float`
     def world_y
-      if @parent || ((@anchor_x != @pivot_x || @anchor_y != @pivot_y) && (@angle != 0.0 || @scale_x != 1.0 || @scale_y != 1.0))
+      if @__zen_parent || ((@__zen_anchor_x != @__zen_pivot_x || @__zen_anchor_y != @__zen_pivot_y) && (@__zen_angle != 0.0 || @__zen_scale_x != 1.0 || @__zen_scale_y != 1.0))
         update_world_transform if world_dirty?
-        @world_transform.y
+        @__zen_world_transform.y
       else
-        @y
+        @__zen_y
       end
     end
 
@@ -907,11 +799,11 @@ module Zenoo
     #
     # - 戻り値: `Float`
     def world_pivot_x
-      if @parent
+      if @__zen_parent
         update_world_transform if world_dirty?
-        @world_transform.pivot_x
+        @__zen_world_transform.pivot_x
       else
-        @x + (@pivot_x - @anchor_x) * width
+        @__zen_x + (@__zen_pivot_x - @__zen_anchor_x) * width
       end
     end
 
@@ -919,11 +811,11 @@ module Zenoo
     #
     # - 戻り値: `Float`
     def world_pivot_y
-      if @parent
+      if @__zen_parent
         update_world_transform if world_dirty?
-        @world_transform.pivot_y
+        @__zen_world_transform.pivot_y
       else
-        @y + (@pivot_y - @anchor_y) * height
+        @__zen_y + (@__zen_pivot_y - @__zen_anchor_y) * height
       end
     end
 
@@ -931,11 +823,11 @@ module Zenoo
     #
     # - 戻り値: `Float`
     def world_angle
-      if @parent
+      if @__zen_parent
         update_world_transform if world_dirty?
-        @world_transform.angle
+        @__zen_world_transform.angle
       else
-        @angle
+        @__zen_angle
       end
     end
 
@@ -943,11 +835,11 @@ module Zenoo
     #
     # - 戻り値: `Float`
     def world_scale_x
-      if @parent
+      if @__zen_parent
         update_world_transform if world_dirty?
-        @world_transform.scale_x
+        @__zen_world_transform.scale_x
       else
-        @scale_x
+        @__zen_scale_x
       end
     end
 
@@ -955,11 +847,11 @@ module Zenoo
     #
     # - 戻り値: `Float`
     def world_scale_y
-      if @parent
+      if @__zen_parent
         update_world_transform if world_dirty?
-        @world_transform.scale_y
+        @__zen_world_transform.scale_y
       else
-        @scale_y
+        @__zen_scale_y
       end
     end
 
@@ -967,41 +859,41 @@ module Zenoo
     #
     # - 戻り値: `Float`
     def world_z
-      @parent ? (@parent.world_z + @z) : @z
+      @__zen_parent ? (@__zen_parent.world_z + @__zen_z) : @__zen_z
     end
 
     # 親の不透明度を乗算したワールド空間での実効不透明度 (`0.0..255.0`) を返します。
     #
     # - 戻り値: `Float`
     def world_alpha
-      __sync_alpha_cache(@alpha) unless @cached_alpha == @alpha
-      @parent ? (@parent.world_alpha * @alpha_f) : (@alpha_f * 255.0)
+      __sync_alpha_cache(@__zen_alpha) unless @__zen_cached_alpha == @__zen_alpha
+      @__zen_parent ? (@__zen_parent.world_alpha * @__zen_alpha_f) : (@__zen_alpha_f * 255.0)
     end
 
     # 親を含めた階層全体として描画対象（非消滅かつ表示有効）かどうかを返します。
     #
     # - 戻り値: `Boolean`
     def world_visible?
-      return false if @vanished || !@visible
-      @parent ? @parent.world_visible? : true
+      return false if @__zen_vanished || !@__zen_visible
+      @__zen_parent ? @__zen_parent.world_visible? : true
     end
 
     # 親の指定を継承したワールド空間でのカメラ適用有無を返します。
     #
     # - 戻り値: `Boolean`
     def world_camera?
-      @parent ? (@parent.world_camera? && @camera) : @camera
+      @__zen_parent ? (@__zen_parent.world_camera? && @__zen_camera) : @__zen_camera
     end
 
     # ワールド回転角の余弦値 (`cos`) を返します。
     #
     # - 戻り値: `Float`
     def world_cos
-      if @parent || @children
+      if @__zen_parent || @__zen_children
         update_world_transform if world_dirty?
-        @world_transform ? @world_transform.cos : 1.0
+        @__zen_world_transform ? @__zen_world_transform.cos : 1.0
       else
-        @angle == 0.0 ? 1.0 : Math.cos(@angle * (Math::PI / 180.0))
+        @__zen_angle == 0.0 ? 1.0 : Math.cos(@__zen_angle * (Math::PI / 180.0))
       end
     end
 
@@ -1009,11 +901,11 @@ module Zenoo
     #
     # - 戻り値: `Float`
     def world_sin
-      if @parent || @children
+      if @__zen_parent || @__zen_children
         update_world_transform if world_dirty?
-        @world_transform ? @world_transform.sin : 0.0
+        @__zen_world_transform ? @__zen_world_transform.sin : 0.0
       else
-        @angle == 0.0 ? 0.0 : Math.sin(@angle * (Math::PI / 180.0))
+        @__zen_angle == 0.0 ? 0.0 : Math.sin(@__zen_angle * (Math::PI / 180.0))
       end
     end
 
@@ -1021,7 +913,7 @@ module Zenoo
     #
     # - 戻り値: `Float`
     def width
-      @width || (@image ? @image.width.to_f : 0.0)
+      @__zen_width || (@__zen_image ? @__zen_image.width.to_f : 0.0)
     end
 
     # スプライトの描画幅を明示設定します（`nil` で `image.width` に戻す）。
@@ -1029,21 +921,21 @@ module Zenoo
     # - `v` (`Numeric`, `nil`): 幅（ピクセル単位）
     def width=(v)
       vf = v ? v.to_f : nil
-      return if @width == vf
+      return if @__zen_width == vf
       old_w = width
-      @width = vf
+      @__zen_width = vf
       return if old_w == width
 
-      @world_transform.dirty = true if @world_transform
-      @collider_shape&.dirty_size!
-      dirty_children_pos! if @children
+      @__zen_world_transform.dirty = true if @__zen_world_transform
+      @__zen_col_dirty = true
+      dirty_children_pos! if @__zen_children
     end
 
     # スプライトの論理高さ（ピクセル単位。明示指定または `image.height`）を返します。
     #
     # - 戻り値: `Float`
     def height
-      @height || (@image ? @image.height.to_f : 0.0)
+      @__zen_height || (@__zen_image ? @__zen_image.height.to_f : 0.0)
     end
 
     # スプライトの描画高さを明示設定します（`nil` で `image.height` に戻す）。
@@ -1051,14 +943,14 @@ module Zenoo
     # - `v` (`Numeric`, `nil`): 高さ（ピクセル単位）
     def height=(v)
       vf = v ? v.to_f : nil
-      return if @height == vf
+      return if @__zen_height == vf
       old_h = height
-      @height = vf
+      @__zen_height = vf
       return if old_h == height
 
-      @world_transform.dirty = true if @world_transform
-      @collider_shape&.dirty_size!
-      dirty_children_pos! if @children
+      @__zen_world_transform.dirty = true if @__zen_world_transform
+      @__zen_col_dirty = true
+      dirty_children_pos! if @__zen_children
     end
 
     # コライダーの設定
@@ -1087,29 +979,49 @@ module Zenoo
                      offset_x: nil, offset_y: nil,
                      at: :center,
                      vertices: nil)
-      ox = offset_x ? offset_x.to_f : 0.0
-      oy = offset_y ? offset_y.to_f : 0.0
-      at_v = at || :center
+      @__zen_col_ox = offset_x ? offset_x.to_f : 0.0
+      @__zen_col_oy = offset_y ? offset_y.to_f : 0.0
+      if at == :pivot
+        @__zen_col_at_pivot = true
+        @__zen_col_at_x = 0.5
+        @__zen_col_at_y = 0.5
+      else
+        ax, ay = Collision.parse_pivot(at || :center)
+        @__zen_col_at_pivot = false
+        @__zen_col_at_x = ax
+        @__zen_col_at_y = ay
+      end
 
       case type
       when :circle
         rx = (radius_x || radius || (width ? width.to_f * 0.5 : 0.0)).to_f
         ry = (radius_y || radius || (height ? height.to_f * 0.5 : rx)).to_f
-        @collider_shape = Collision::Circle.new(0.0, 0.0, rx, ry, offset_x: ox, offset_y: oy, at: at_v, parent: self)
+        @__zen_col_auto_w = (rx == 0.0)
+        @__zen_col_auto_h = (ry == 0.0)
+        @__zen_col_shape = Collision::Circle.new(0.0, 0.0, rx, ry)
       when :rect
         w = width ? width.to_f : 0.0
         h = height ? height.to_f : 0.0
         r = (radius || 0.0).to_f
-        @collider_shape = Collision::Rect.new(0.0, 0.0, w, h, radius: r, offset_x: ox, offset_y: oy, at: at_v, parent: self)
+        @__zen_col_auto_w = (w == 0.0)
+        @__zen_col_auto_h = (h == 0.0)
+        @__zen_col_shape = Collision::Rect.new(0.0, 0.0, w, h, radius: r)
       when :point
-        @collider_shape = Collision::Point.new(offset_x: ox, offset_y: oy, at: at_v, parent: self)
+        @__zen_col_auto_w = false
+        @__zen_col_auto_h = false
+        @__zen_col_shape = Collision::Point.new(0.0, 0.0)
       when :polygon
-        @collider_shape = Collision::Polygon.new(vertices || [], offset_x: ox, offset_y: oy, at: at_v, parent: self)
+        @__zen_col_auto_w = false
+        @__zen_col_auto_h = false
+        @__zen_col_shape = Collision::Polygon.new(vertices || [])
       when :default
-        @collider_shape = Collision::Rect.new(offset_x: ox, offset_y: oy, at: at_v, parent: self)
+        @__zen_col_auto_w = true
+        @__zen_col_auto_h = true
+        @__zen_col_shape = Collision::Rect.new(0.0, 0.0, 0.0, 0.0)
       else
         raise ArgumentError, "Unknown collider type: #{type.inspect}"
       end
+      @__zen_col_dirty = true
       self
     end
 
@@ -1117,22 +1029,70 @@ module Zenoo
     #
     # - `shape` (`Collision::Shape`, `nil`): 設定するコライダー図形（`nil` で解除）
     def collider=(shape)
-      return if @collider_shape.equal?(shape)
-      @collider_shape.parent = nil if @collider_shape && @collider_shape.parent.equal?(self)
-      @collider_shape = shape
-      if shape
-        shape.parent = self
-        shape.dirty_geom!
-      end
+      return if @__zen_col_shape.equal?(shape)
+      @__zen_col_shape = shape
+      @__zen_col_at_pivot = false
+      @__zen_col_at_x = 0.5
+      @__zen_col_at_y = 0.5
+      @__zen_col_ox = 0.0
+      @__zen_col_oy = 0.0
+      @__zen_col_auto_w = false
+      @__zen_col_auto_h = false
+      @__zen_col_dirty = true
     end
 
     # 変形（位置・回転・拡大・ピボット）と同期した Collision::Shape を取得 (未設定時は nil)
     #
     # - 戻り値: `Collision::Shape`, `nil`
     def collider
-      return nil unless @collider_shape
-      @collider_shape.update_cache if @collider_shape.dirty?
-      @collider_shape
+      return nil unless @__zen_col_shape
+      __sync_collider if @__zen_col_dirty || @__zen_col_shape.dirty?
+      @__zen_col_shape
+    end
+
+    # @api private
+    def __sync_collider
+      shape = @__zen_col_shape
+      @__zen_col_dirty = false
+      pw = width
+      ph = height
+      wpv_x = world_pivot_x
+      wpv_y = world_pivot_y
+      wsx = world_scale_x
+      wsy = world_scale_y
+      wang = world_angle
+
+      at_x = @__zen_col_at_pivot ? @__zen_pivot_x : @__zen_col_at_x
+      at_y = @__zen_col_at_pivot ? @__zen_pivot_y : @__zen_col_at_y
+      rel_x = (at_x - @__zen_pivot_x) * pw + @__zen_col_ox
+      rel_y = (at_y - @__zen_pivot_y) * ph + @__zen_col_oy
+
+      if rel_x.abs < 0.0001 && rel_y.abs < 0.0001
+        cx = wpv_x
+        cy = wpv_y
+      else
+        wcos = world_cos
+        wsin = world_sin
+        srx = rel_x * wsx
+        sry = rel_y * wsy
+        cx = wpv_x + srx * wcos - sry * wsin
+        cy = wpv_y + srx * wsin + sry * wcos
+      end
+
+      sw = nil
+      sh = nil
+      if @__zen_col_auto_w || @__zen_col_auto_h
+        if shape.shape_type == Collision::TYPE_CIRCLE
+          min_half = (pw < ph ? pw : ph) * 0.5
+          sw = @__zen_col_auto_h ? min_half : pw * 0.5 if @__zen_col_auto_w
+          sh = @__zen_col_auto_w ? min_half : ph * 0.5 if @__zen_col_auto_h
+        else
+          sw = pw if @__zen_col_auto_w
+          sh = ph if @__zen_col_auto_h
+        end
+      end
+
+      shape.__sync_from_pose(cx, cy, wang, wsx, wsy, sw, sh)
     end
 
     # 設定されているコライダー形状をデバッグ可視化描画します（`recursive: true` で子スプライトも再帰描画）。
@@ -1149,7 +1109,7 @@ module Zenoo
                       camera: nil,
                       z: nil,
                       recursive: true)
-      return if @vanished
+      return if @__zen_vanished
       if (col = self.collider)
         eff_cam = camera.nil? ? world_camera? : camera
         eff_z = z.nil? ? world_z : z
@@ -1161,7 +1121,7 @@ module Zenoo
           z: eff_z
         )
       end
-      if recursive && (ch = @children)
+      if recursive && (ch = @__zen_children)
         i = 0
         len = ch.length
         while i < len
@@ -1184,7 +1144,7 @@ module Zenoo
     # - `other` (`Sprite`, `Collision::Shape`, `Tilemap`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
     # - 戻り値: `Boolean`
     def collide?(other)
-      return false if @vanished || other.nil? || other.vanished?
+      return false if @__zen_vanished || other.nil? || other.vanished?
 
       # 1. 自分自身のコライダー判定
       if self.collider && collide_self?(other)
@@ -1192,7 +1152,7 @@ module Zenoo
       end
 
       # 2. 子スプライトのコライダー判定 (いずれかが当たれば true)
-      if (ch = @children)
+      if (ch = @__zen_children)
         i = 0
         len = ch.length
         while i < len
@@ -1221,10 +1181,10 @@ module Zenoo
     # 相手のシェイプ1個と自分自身または子孫コライダーのいずれかが衝突しているか (高速走査用)
     # @api private
     def collide_any_shape?(shape)
-      return false if @vanished
+      return false if @__zen_vanished
       return true if (col = self.collider) && Collision.check(col, shape)
 
-      if (ch = @children)
+      if (ch = @__zen_children)
         i = 0
         len = ch.length
         while i < len
@@ -1241,7 +1201,7 @@ module Zenoo
     # - `other` (`Sprite`, `Collision::Shape`, `Tilemap`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
     # - 戻り値: `Array<Sprite>` 衝突中の部位スプライト配列
     def hit_parts(other)
-      return [] if @vanished || other.nil? || other.vanished?
+      return [] if @__zen_vanished || other.nil? || other.vanished?
       result = []
       collect_hit_parts(other, result)
       result
@@ -1251,12 +1211,12 @@ module Zenoo
     # @api private
     def collect_hit_parts(other, result)
       # 1. 自分自身が衝突しているか
-      if self.collider && !@vanished && collide_self?(other)
+      if self.collider && !@__zen_vanished && collide_self?(other)
         result << self
       end
 
       # 2. 子スプライトの収集
-      if (ch = @children)
+      if (ch = @__zen_children)
         i = 0
         len = ch.length
         while i < len
@@ -1281,7 +1241,7 @@ module Zenoo
     # - `other` (`Sprite`, `Collision::Shape`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
     # - 戻り値: `Collision::Hit`, `nil` 衝突している場合は押し出しベクトル情報、非衝突時は `nil`
     def penetration(other)
-      return nil if @vanished || other.nil? || other.vanished?
+      return nil if @__zen_vanished || other.nil? || other.vanished?
 
       best = nil
 
@@ -1300,11 +1260,11 @@ module Zenoo
             end
           end
         end
-        return best if @children.nil?
+        return best if @__zen_children.nil?
       end
 
       # 2. 子スプライトのめり込み（最深を探索）
-      if (ch = @children)
+      if (ch = @__zen_children)
         i = 0
         len = ch.length
         while i < len
@@ -1327,7 +1287,7 @@ module Zenoo
     # - `other` (`Sprite`, `Collision::Shape`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
     # - 戻り値: `Array<Collision::Hit>` 衝突中の全部位 Hit 配列（`part_a` / `part_b` 付き）
     def penetrations(other)
-      return [] if @vanished || other.nil? || other.vanished?
+      return [] if @__zen_vanished || other.nil? || other.vanished?
       result = []
       collect_penetrations(other, result)
       result
@@ -1335,7 +1295,7 @@ module Zenoo
 
     # @api private
     def collect_penetrations(other, result)
-      return if @vanished
+      return if @__zen_vanished
       if (col_a = self.collider)
         if other.is_a?(Sprite)
           other.collect_penetrations_against_shape(col_a, self, result)
@@ -1352,7 +1312,7 @@ module Zenoo
         end
       end
 
-      if (ch = @children)
+      if (ch = @__zen_children)
         i = 0
         len = ch.length
         while i < len
@@ -1366,7 +1326,7 @@ module Zenoo
     # 相手のシェイプ1個と自分自身または子孫コライダーとの最深めり込みを取得 (高速走査用)
     # @api private
     def penetration_against_shape(shape, owner_a = nil)
-      return nil if @vanished
+      return nil if @__zen_vanished
       best = nil
       if (col_b = self.collider)
         hit = Collision.penetration(shape, col_b)
@@ -1375,10 +1335,10 @@ module Zenoo
           hit.part_b = self
           best = hit
         end
-        return best if @children.nil?
+        return best if @__zen_children.nil?
       end
 
-      if (ch = @children)
+      if (ch = @__zen_children)
         i = 0
         len = ch.length
         while i < len
@@ -1397,7 +1357,7 @@ module Zenoo
 
     # @api private
     def collect_penetrations_against_shape(shape, owner_a, result)
-      return if @vanished
+      return if @__zen_vanished
       if (col_b = self.collider)
         hit = Collision.penetration(shape, col_b)
         if hit
@@ -1407,7 +1367,7 @@ module Zenoo
         end
       end
 
-      if (ch = @children)
+      if (ch = @__zen_children)
         i = 0
         len = ch.length
         while i < len
@@ -1437,7 +1397,7 @@ module Zenoo
     # - `target_root:` (`Boolean`): 子パーツ衝突時にルート親全体を移動させるか（デフォルト: `true`）
     # - 戻り値: `Collision::Hit`, `Array<Collision::Hit>`, `nil`
     def push_out_of(other, target_root: true)
-      return nil if @vanished || other.nil?
+      return nil if @__zen_vanished || other.nil?
       if other.is_a?(Array)
         resolved_hits = []
         other.each do |item|
@@ -1448,11 +1408,11 @@ module Zenoo
       else
         hit = penetration(other)
         if hit
-          if target_root && @parent
+          if target_root && @__zen_parent
             r = root
             r.x += hit.push_x
             r.y += hit.push_y
-          elsif (p = @parent)
+          elsif (p = @__zen_parent)
             ox = hit.push_x
             oy = hit.push_y
             p_cos = p.world_cos
@@ -1476,19 +1436,19 @@ module Zenoo
 
     # @api private
     def __drawable?
-      !@image.nil?
+      !@__zen_image.nil?
     end
 
     # 描画 (Window.draw へ委譲。子スプライトが存在する場合は親の視覚属性を伝搬しつつ再帰的に描画)
     def draw
-      return if @vanished || !@visible
+      return if @__zen_vanished || !@__zen_visible
 
-      if @parent.nil? && @children.nil?
+      if @__zen_parent.nil? && @__zen_children.nil?
         draw_self if __drawable?
         return
       end
 
-      if @parent.nil?
+      if @__zen_parent.nil?
         p_cr = 1.0
         p_cg = 1.0
         p_cb = 1.0
@@ -1498,7 +1458,7 @@ module Zenoo
         p_blend_id = -1
         p_shader = nil
         p_uniforms = nil
-      elsif Sprite.__inh_depth > 0 && Sprite.__inh_parent.equal?(@parent)
+      elsif Sprite.__inh_depth > 0 && Sprite.__inh_parent.equal?(@__zen_parent)
         p_cr = Sprite.__inh_cr
         p_cg = Sprite.__inh_cg
         p_cb = Sprite.__inh_cb
@@ -1523,7 +1483,7 @@ module Zenoo
         saved_shader = Sprite.__inh_shader
         saved_uniforms = Sprite.__inh_uniforms
 
-        @parent.__populate_inherited_from_ancestors
+        @__zen_parent.__populate_inherited_from_ancestors
         p_cr = Sprite.__inh_cr
         p_cg = Sprite.__inh_cg
         p_cb = Sprite.__inh_cb
@@ -1537,23 +1497,21 @@ module Zenoo
         Sprite.__set_inh(saved_depth, saved_parent, saved_cr, saved_cg, saved_cb, saved_ca, saved_z, saved_cam, saved_blend_id, saved_shader, saved_uniforms)
       end
 
-      __sync_color_cache(@color) unless @cached_color.equal?(@color)
-      __sync_alpha_cache(@alpha) unless @cached_alpha == @alpha
-      __sync_blend_cache(@blend) unless @cached_blend.equal?(@blend)
+      __ensure_visual_caches
 
-      eff_cr = p_cr * @cr
-      eff_cg = p_cg * @cg
-      eff_cb = p_cb * @cb
-      eff_ca = p_ca * (@ca * @alpha_f)
-      eff_z = p_z + @z
-      eff_cam = p_cam && @camera
-      eff_blend_id = (@blend_id >= 0) ? @blend_id : p_blend_id
-      eff_shader = @shader ? @shader : p_shader
-      eff_uniforms = @shader ? @uniforms : p_uniforms
+      eff_cr = p_cr * @__zen_cr
+      eff_cg = p_cg * @__zen_cg
+      eff_cb = p_cb * @__zen_cb
+      eff_ca = p_ca * (@__zen_ca * @__zen_alpha_f)
+      eff_z = p_z + @__zen_z
+      eff_cam = p_cam && @__zen_camera
+      eff_blend_id = (@__zen_blend_id >= 0) ? @__zen_blend_id : p_blend_id
+      eff_shader = @__zen_shader ? @__zen_shader : p_shader
+      eff_uniforms = @__zen_shader ? @__zen_uniforms : p_uniforms
 
       __draw_self_with(eff_cr, eff_cg, eff_cb, eff_ca, eff_z, eff_cam, eff_blend_id, eff_shader, eff_uniforms) if __drawable?
 
-      if @children
+      if @__zen_children
         prev_depth = Sprite.__inh_depth
         prev_parent = Sprite.__inh_parent
         prev_cr = Sprite.__inh_cr
@@ -1574,8 +1532,8 @@ module Zenoo
 
     # @api private
     def __populate_inherited_from_ancestors
-      if @parent
-        @parent.__populate_inherited_from_ancestors
+      if @__zen_parent
+        @__zen_parent.__populate_inherited_from_ancestors
         p_cr = Sprite.__inh_cr
         p_cg = Sprite.__inh_cg
         p_cb = Sprite.__inh_cb
@@ -1597,26 +1555,24 @@ module Zenoo
         p_uniforms = nil
       end
 
-      __sync_color_cache(@color) unless @cached_color.equal?(@color)
-      __sync_alpha_cache(@alpha) unless @cached_alpha == @alpha
-      __sync_blend_cache(@blend) unless @cached_blend.equal?(@blend)
+      __ensure_visual_caches
 
-      eff_cr = p_cr * @cr
-      eff_cg = p_cg * @cg
-      eff_cb = p_cb * @cb
-      eff_ca = p_ca * (@ca * @alpha_f)
-      eff_z = p_z + @z
-      eff_cam = p_cam && @camera
-      eff_blend_id = (@blend_id >= 0) ? @blend_id : p_blend_id
-      eff_shader = @shader ? @shader : p_shader
-      eff_uniforms = @shader ? @uniforms : p_uniforms
+      eff_cr = p_cr * @__zen_cr
+      eff_cg = p_cg * @__zen_cg
+      eff_cb = p_cb * @__zen_cb
+      eff_ca = p_ca * (@__zen_ca * @__zen_alpha_f)
+      eff_z = p_z + @__zen_z
+      eff_cam = p_cam && @__zen_camera
+      eff_blend_id = (@__zen_blend_id >= 0) ? @__zen_blend_id : p_blend_id
+      eff_shader = @__zen_shader ? @__zen_shader : p_shader
+      eff_uniforms = @__zen_shader ? @__zen_uniforms : p_uniforms
 
       Sprite.__set_inh(Sprite.__inh_depth, self, eff_cr, eff_cg, eff_cb, eff_ca, eff_z, eff_cam, eff_blend_id, eff_shader, eff_uniforms)
     end
 
     # @api private
     def draw_children
-      ch = @children
+      ch = @__zen_children
       return unless ch
       snapshot = ch.dup
       i = 0
@@ -1630,57 +1586,53 @@ module Zenoo
 
     # @api private
     def draw_self
-      __sync_color_cache(@color) unless @cached_color.equal?(@color)
-      __sync_alpha_cache(@alpha) unless @cached_alpha == @alpha
-      __sync_blend_cache(@blend) unless @cached_blend.equal?(@blend)
-      __draw_self_with(@cr, @cg, @cb, @ca * @alpha_f, @z, @camera, @blend_id, @shader, @uniforms)
+      __ensure_visual_caches
+      __draw_self_with(@__zen_cr, @__zen_cg, @__zen_cb, @__zen_ca * @__zen_alpha_f, @__zen_z, @__zen_camera, @__zen_blend_id, @__zen_shader, @__zen_uniforms)
     end
 
     # @api private
     def __draw_self_with(eff_cr, eff_cg, eff_cb, eff_ca, eff_z, eff_cam, eff_blend_id, eff_shader, eff_uniforms)
-      if @parent
+      if @__zen_parent
         dx = world_pivot_x
         dy = world_pivot_y
         wsx = world_scale_x
         wsy = world_scale_y
         w_ang = world_angle
-        anc_x = @pivot_x
-        anc_y = @pivot_y
+        anc_x = @__zen_pivot_x
+        anc_y = @__zen_pivot_y
       else
-        dx = @x
-        dy = @y
-        wsx = @scale_x
-        wsy = @scale_y
-        w_ang = @angle
-        anc_x = @anchor_x
-        anc_y = @anchor_y
+        dx = @__zen_x
+        dy = @__zen_y
+        wsx = @__zen_scale_x
+        wsy = @__zen_scale_y
+        w_ang = @__zen_angle
+        anc_x = @__zen_anchor_x
+        anc_y = @__zen_anchor_y
       end
 
-      anim_ox = animation_offset_x
-      anim_oy = animation_offset_y
-      draw_w = (@width || @image.width).to_f
-      draw_h = (@height || @image.height).to_f
+      draw_w = (@__zen_width || @__zen_image.width).to_f
+      draw_h = (@__zen_height || @__zen_image.height).to_f
 
-      if @image.is_a?(Mesh)
+      if @__zen_image.is_a?(Mesh)
         mesh_blend = (eff_blend_id >= 0) ? eff_blend_id : nil
         Window.__draw_mesh_fast(
-          dx, dy, @image, draw_w, draw_h,
-          anc_x, anc_y, @pivot_x, @pivot_y,
+          dx, dy, @__zen_image, draw_w, draw_h,
+          anc_x, anc_y, @__zen_pivot_x, @__zen_pivot_y,
           wsx, wsy, w_ang,
           eff_cr, eff_cg, eff_cb, eff_ca,
           mesh_blend, eff_shader, eff_uniforms,
-          eff_cam, eff_z, anim_ox, anim_oy
+          eff_cam, eff_z, @__zen_draw_offset_x, @__zen_draw_offset_y
         )
       else
         final_blend_id = (eff_blend_id >= 0) ? eff_blend_id : Zenoo::BlendMode::ALPHA
         Window.__draw_sprite_fast(
           dx, dy, draw_w, draw_h,
-          anc_x, anc_y, @pivot_x, @pivot_y,
+          anc_x, anc_y, @__zen_pivot_x, @__zen_pivot_y,
           wsx, wsy, w_ang,
           eff_cr, eff_cg, eff_cb, eff_ca,
-          final_blend_id, @image, eff_shader || Window.default_sprite_shader, eff_uniforms,
+          final_blend_id, @__zen_image, eff_shader || Window.default_sprite_shader, eff_uniforms,
           eff_cam, eff_z, false, nil,
-          anim_ox, anim_oy
+          @__zen_draw_offset_x, @__zen_draw_offset_y
         )
       end
     end

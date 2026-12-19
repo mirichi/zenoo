@@ -8,6 +8,7 @@ CORE_EXT_ISOLATION = {
   core_present: %i[Window Sprite Collision].select { |c| Object.const_defined?(c) }
 }.freeze
 
+require "zenoo/ext/animator"
 require "zenoo/ext/canvas"
 require "zenoo/ext/sound_effect"
 require "zenoo/ext/tween"
@@ -215,7 +216,7 @@ module ZenooBugTest
     r = Runner.new("Collision Bugs")
 
     # 1. Rect#width=/height=/radius= mark dirty_size! & world_vertices invalidated
-    rc = Collision::Rect.new(100, 100, 20, 20, radius: 0, anchor: :center)
+    rc = Collision::Rect.new(90, 90, 20, 20, radius: 0)
     r1 = rc.bounding_radius
     old_min_x, old_max_x = rc.world_vertices.map { |v| v[0] }.minmax
     old_w_span = old_max_x - old_min_x
@@ -229,7 +230,7 @@ module ZenooBugTest
     rc.update_cache
     r.assert(rc.is_rounded, "Rect#radius= updates is_rounded")
     old_vx = rc.world_vertices[0][0]
-    rc.x = 300
+    rc.x = 290
     new_vx = rc.world_vertices[0][0]
     r.assert_in_delta(old_vx + 200.0, new_vx, 0.001, "Rect#world_vertices invalidates after x= move")
 
@@ -260,13 +261,13 @@ module ZenooBugTest
     hit_pcc = Collision.penetration(pt_center, cir)
     r.assert(!hit_pcc.nil? && hit_pcc.depth == 10.0, "Concentric Point vs Circle penetration returns depth=radius")
 
-    rot_rect = Collision::Rect.new(100, 100, 40, 20, radius: 4, anchor: :center)
+    rot_rect = Collision::Rect.new(80, 90, 40, 20, radius: 4)
     hit_pr = Collision.penetration(Collision::Point.new(115, 100), rot_rect)
     r.assert(!hit_pr.nil? && hit_pr.push_x > 0.0, "Point vs Rect penetration works cleanly")
 
     # 4. Rounded Rect SAT corner consistency (check false => penetration nil)
-    ra = Collision::Rect.new(0, 0, 40, 40, radius: 18, anchor: :center)
-    rb = Collision::Rect.new(33, 33, 40, 40, radius: 18, anchor: :center)
+    ra = Collision::Rect.new(-20, -20, 40, 40, radius: 18)
+    rb = Collision::Rect.new(13, 13, 40, 40, radius: 18)
     # Distance between core corner (2, 2) and (31, 31) = sqrt(29^2 + 29^2) ~= 41.0 > 18 + 18 = 36
     r.assert_equal(false, Collision.check(ra, rb), "Rounded corners separated diagonally do not collide in check")
     r.assert_equal(nil, Collision.penetration(ra, rb), "Rounded corners separated diagonally also return nil in penetration")
@@ -310,7 +311,7 @@ module ZenooBugTest
     r.assert_equal(1, pair_counts[key_cd], "SpatialWorkspace catches boundary-crossing pair with r > cs * 0.5")
 
     # Large rounded Rect placed far right of a small circle (center distance 140, radius=4, half_w=150)
-    wide_rect = Collision::Rect.new(100, 100, 300, 20, radius: 4, anchor: :center)
+    wide_rect = Collision::Rect.new(-50, 90, 300, 20, radius: 4)
     small_pt_c = Collision::Circle.new(240, 100, 5)
     found_wide = false
     Collision.each_pair_spatial([wide_rect, small_pt_c], cell_size: 64.0) do |p1, p2|
@@ -319,8 +320,8 @@ module ZenooBugTest
     r.assert(found_wide, "SpatialWorkspace uses bounding_radius (not corner radius) for Collision::Rect")
 
     # 7. Rounded Rect SAT core-corner axes expose m00..m11 without NoMethodError
-    rounded_obs = Collision::Rect.new(100, 100, 120, 24, angle: 15.0, radius: 4.0, anchor: :center)
-    box_item    = Collision::Rect.new(110, 88, 28, 28, angle: 30.0, anchor: :center)
+    rounded_obs = Collision::Rect.new(40, 88, 120, 24, angle: 15.0, radius: 4.0)
+    box_item    = Collision::Rect.new(96, 74, 28, 28, angle: 30.0)
     coin_item   = Collision::Circle.new(120, 84, 16)
     hit_box = Collision.penetration(box_item, rounded_obs)
     hit_coin = Collision.penetration(coin_item, rounded_obs)
@@ -330,9 +331,12 @@ module ZenooBugTest
     # 8. Polymorphic Shape#collider/collide?/penetration, Tilemap#vanished?, and custom target protocol
     poly_c = Collision::Circle.new(100, 100, 15)
     poly_c.x = 120
-    r.assert(poly_c.dirty?, "Shape becomes dirty after x= update")
+    r.assert(!poly_c.dirty? && (poly_c.center_x - 120.0).abs < 0.001, "Circle#x= updates center immediately without dirty flag")
     r.assert(poly_c.collider.equal?(poly_c), "Shape#collider returns self")
-    r.assert(!poly_c.dirty? && (poly_c.center_x - 120.0).abs < 0.001, "Shape#collider updates dirty cache")
+    poly_r = Collision::Rect.new(10, 20, 30, 40)
+    poly_r.x = 50
+    r.assert(poly_r.dirty?, "Rect becomes dirty after x= update")
+    r.assert(!poly_r.collider.dirty? && (poly_r.center_x - 65.0).abs < 0.001, "Rect#collider updates dirty cache")
 
     other_c = Collision::Circle.new(135, 100, 10)
     r.assert_equal(true, poly_c.collide?(other_c), "Shape#collide?(Shape) detects collision")
@@ -399,7 +403,7 @@ module ZenooBugTest
     r = Runner.new("Physics Bugs")
 
     # 1. resolve_static side wall hit does NOT mis-trigger is_overhang -> bottom/top clamp corner
-    wall = Collision::Rect.new(200, 100, 20, 200, anchor: :center) # x: 190..210, y: 0..200
+    wall = Collision::Rect.new(190, 0, 20, 200) # x: 190..210, y: 0..200
     box = PhysicsSprite.new(182, 100)
     box.set_collider(:rect, width: 20, height: 20)
     box.vx = 5.0
@@ -409,7 +413,7 @@ module ZenooBugTest
     r.assert(!res_wall.nil? && res_wall.omega.abs < 0.1, "Horizontal hit against vertical wall should not spin box from overhang misfire (omega=#{res_wall&.omega})")
 
     # 2. resolve_static Polygon on floor does NOT snap angle by % 90.0
-    floor = Collision::Rect.new(100, 200, 400, 20, anchor: :center)
+    floor = Collision::Rect.new(-100, 190, 400, 20)
     tri = PhysicsSprite.new(100, 185)
     tri.set_collider(:polygon, vertices: [[-20, 10], [20, 10], [0, -20]])
     tri.angle = 8.0
@@ -1014,7 +1018,7 @@ module ZenooBugTest
     hit_pe = Collision.penetration(Collision::Point.new(100, 108), ellipse_sh)
     r.assert(!hit_pe.nil? && hit_pe.depth > 0.0, "Collision.penetration Point vs Ellipse returns non-nil Hit")
 
-    scaled_rect = Collision::Rect.new(100, 100, 20, 20, scale_x: 2.0, scale_y: 1.0, anchor: :center)
+    scaled_rect = Collision::Rect.new(90, 90, 20, 20, scale_x: 2.0, scale_y: 1.0)
     hit_psr = Collision.penetration(Collision::Point.new(112, 100), scaled_rect)
     r.assert(!hit_psr.nil? && hit_psr.depth > 0.0, "Collision.penetration Point vs scaled Rect returns non-nil Hit")
 
@@ -1133,7 +1137,7 @@ module ZenooBugTest
     r.assert_in_delta(100.0, anim_sp.collider.center_x, 0.001, "Animator stop_animation keeps collider center_x")
 
     # 18. Physics torque arm uses collider COM (non-center anchor) & capsule skips 90-deg snap
-    floor_rect = Collision::Rect.new(110, 200, 400, 20, anchor: :center)
+    floor_rect = Collision::Rect.new(-90, 190, 400, 20)
     tl_box = PhysicsSprite.new(100, 175, nil, width: 20, height: 20, anchor: :top_left)
     tl_box.set_collider(:rect, width: 20, height: 20)
     tl_box.vy = 2.0
@@ -1926,7 +1930,7 @@ module ZenooBugTest
 
             # Uniform Rounded Rect (Window.draw_rect) & Non-uniform Rounded Rect (Window.draw_path)
             draw_calls.clear
-            r_round = Collision::Rect.new(100, 100, 40, 20, radius: 6, anchor: :center, angle: 30, scale_x: 2.0, scale_y: 2.0)
+            r_round = Collision::Rect.new(80, 90, 40, 20, radius: 6, angle: 30, scale_x: 2.0, scale_y: 2.0)
             r_round.draw_debug
             r.assert_equal(:rect, draw_calls[0][0], "Uniform Rect#draw_debug calls Window.draw_rect")
             r.assert_in_delta(80.0, draw_calls[0][1][2], 0.01, "Uniform Rect#draw_debug applies scale_x to width")
@@ -1935,7 +1939,7 @@ module ZenooBugTest
             r.assert_equal(:center, draw_calls[0][2][:pivot], "Uniform Rect#draw_debug rotates around :center")
 
             draw_calls.clear
-            r_skew_round = Collision::Rect.new(100, 100, 40, 20, radius: 6, anchor: :center, angle: 30, scale_x: 2.0, scale_y: 1.5)
+            r_skew_round = Collision::Rect.new(80, 90, 40, 20, radius: 6, angle: 30, scale_x: 2.0, scale_y: 1.5)
             r_skew_round.draw_debug(camera: false, z: 4.0)
             r.assert(draw_calls.any? { |c| c[0] == :triangle }, "Non-uniform rounded Rect#draw_debug draws fill triangles")
             r.assert(draw_calls.any? { |c| c[0] == :line }, "Non-uniform rounded Rect#draw_debug draws border lines")
@@ -2343,16 +2347,16 @@ module ZenooBugTest
   def self.test_collision_improvements
     r = Runner.new("Collision Improvements")
 
-    # 1. Factory parent: and at: support
+    # 1. Sprite#set_collider at: support across shapes (pure geometric Shape)
     sp_host = Sprite.new(100, 200, nil, width: 40, height: 40)
-    sh_c = Collision.circle(0, 0, 10, at: :bottom_center, parent: sp_host)
-    sh_r = Collision.rect(0, 0, 10, 10, at: :top_left, parent: sp_host)
-    sh_pt = Collision.point(0, 0, at: :top_right, parent: sp_host)
-    sh_pg = Collision.polygon([[-5, -5], [5, -5], [0, 5]], at: :center_left, parent: sp_host)
-    r.assert_in_delta(220.0, sh_c.center_y, 0.001, "Collision.circle supports at:/parent:")
-    r.assert_in_delta(80.0, sh_r.center_x, 0.001, "Collision.rect supports at:/parent:")
-    r.assert_in_delta(120.0, sh_pt.center_x, 0.001, "Collision.point supports at:/parent:")
-    r.assert_in_delta(80.0, sh_pg.center_x, 0.001, "Collision.polygon supports at:/parent:")
+    sh_c = Sprite.new(100, 200, nil, width: 40, height: 40).set_collider(:circle, radius: 10, at: :bottom_center).collider
+    sh_r = Sprite.new(100, 200, nil, width: 40, height: 40).set_collider(:rect, width: 10, height: 10, at: :top_left).collider
+    sh_pt = Sprite.new(100, 200, nil, width: 40, height: 40).set_collider(:point, at: :top_right).collider
+    sh_pg = Sprite.new(100, 200, nil, width: 40, height: 40).set_collider(:polygon, vertices: [[-5, -5], [5, -5], [0, 5]], at: :center_left).collider
+    r.assert_in_delta(220.0, sh_c.center_y, 0.001, "Sprite#set_collider(:circle, at:) positions center_y")
+    r.assert_in_delta(80.0, sh_r.center_x, 0.001, "Sprite#set_collider(:rect, at:) positions center_x")
+    r.assert_in_delta(120.0, sh_pt.center_x, 0.001, "Sprite#set_collider(:point, at:) positions center_x")
+    r.assert_in_delta(80.0, sh_pg.center_x, 0.001, "Sprite#set_collider(:polygon, at:) positions center_x")
 
     # 2. Polygon preserves input vertex coordinates (no forced origin shift)
     world_tri = Collision.polygon([[100, 100], [200, 100], [150, 200]])
@@ -2361,20 +2365,98 @@ module ZenooBugTest
 
     sp_poly_host = Sprite.new(100, 100, nil, width: 20, height: 20)
     sp_poly_host.set_collider(:polygon, vertices: [[20, -10], [60, 0], [20, 10]])
-    r.assert_in_delta(133.333, sp_poly_host.collider.center_x, 0.01, "Parented Polygon keeps offset vertices at x=+20..+60")
+    r.assert_in_delta(133.333, sp_poly_host.collider.center_x, 0.01, "Sprite Polygon keeps offset vertices at x=+20..+60")
 
-    # 3. Shape#center_x= / center_y= / set_center work with parent (including rotation & scale)
-    sp_p = Sprite.new(100, 100)
-    sp_p.angle = 90
-    sp_p.scale = 2.0
-    sh_child = Collision.circle(0, 0, 10, parent: sp_p)
-    sh_child.center_x = 140.0
-    sh_child.center_y = 120.0
-    r.assert_in_delta(140.0, sh_child.center_x, 0.01, "Parented Shape#center_x= updates offset_x/y accurately")
-    r.assert_in_delta(120.0, sh_child.center_y, 0.01, "Parented Shape#center_y= updates offset_x/y accurately")
-    sh_child.set_center(80.0, 90.0)
-    r.assert_in_delta(80.0, sh_child.center_x, 0.01, "Parented Shape#set_center updates center_x")
-    r.assert_in_delta(90.0, sh_child.center_y, 0.01, "Parented Shape#set_center updates center_y")
+    # 3. Standalone Shape#center_x= / center_y= / set_center
+    sh_solo = Collision.circle(100, 100, 10)
+    sh_solo.center_x = 140.0
+    sh_solo.center_y = 120.0
+    r.assert_in_delta(140.0, sh_solo.center_x, 0.01, "Shape#center_x= updates center_x accurately")
+    r.assert_in_delta(120.0, sh_solo.center_y, 0.01, "Shape#center_y= updates center_y accurately")
+    sh_solo.set_center(80.0, 90.0)
+    r.assert_in_delta(80.0, sh_solo.center_x, 0.01, "Shape#set_center updates center_x")
+    r.assert_in_delta(90.0, sh_solo.center_y, 0.01, "Shape#set_center updates center_y")
+
+    # 3b. Sprite draw_offset_x/y resets at update start and composes with Animator
+    do_sp = Sprite.new(50, 60)
+    do_sp.draw_offset_x = 12.0
+    do_sp.draw_offset_y = -4.0
+    do_sp.update
+    r.assert_in_delta(0.0, do_sp.draw_offset_x, 0.001, "Sprite#update clears draw_offset_x to 0.0")
+    r.assert_in_delta(0.0, do_sp.draw_offset_y, 0.001, "Sprite#update clears draw_offset_y to 0.0")
+    do_sp.add_animation(:bob, [nil, nil], wait: 1, offset_x: [5.0, 9.0], offset_y: [2.0, -3.0])
+    do_sp.play(:bob)
+    r.assert_in_delta(5.0, do_sp.draw_offset_x, 0.001, "Animator#play applies initial offset_x to draw_offset_x")
+    do_sp.update
+    r.assert_in_delta(9.0, do_sp.draw_offset_x, 0.001, "Animator hook applies frame offset_x after update reset")
+    r.assert_in_delta(-3.0, do_sp.draw_offset_y, 0.001, "Animator hook applies frame offset_y after update reset")
+    do_sp.draw_offset_x += 3.0
+    r.assert_in_delta(12.0, do_sp.draw_offset_x, 0.001, "User draw_offset_x += composes with Animator offset")
+    do_sp.stop_animation
+    r.assert_in_delta(3.0, do_sp.draw_offset_x, 0.001, "Animator#stop_animation removes only its applied offset")
+
+    # 3c. Sprite subclass user ivars do not collide with @__zen_* internals
+    sub_cls = Class.new(Sprite) do
+      def set_user_ivars
+        @x = "user_x"
+        @y = "user_y"
+        @color = :user_color
+        @width = 999
+        @parent = :user_parent
+        @children = :user_children
+        @collider_shape = :user_col
+      end
+      def user_snapshot
+        [@x, @y, @color, @width, @parent, @children, @collider_shape]
+      end
+    end
+    sub_sp = sub_cls.new(10, 20, nil, width: 32, height: 24)
+    sub_sp.color = :red
+    sub_sp.set_collider(:rect)
+    sub_sp.set_user_ivars
+    r.assert_equal(10.0, sub_sp.x, "Subclass @x does not corrupt Sprite#x")
+    r.assert_equal(20.0, sub_sp.y, "Subclass @y does not corrupt Sprite#y")
+    r.assert_equal(:red, sub_sp.color, "Subclass @color does not corrupt Sprite#color")
+    r.assert_equal(32.0, sub_sp.width, "Subclass @width does not corrupt Sprite#width")
+    r.assert_equal(nil, sub_sp.parent, "Subclass @parent does not corrupt Sprite#parent")
+    r.assert_equal([], sub_sp.children, "Subclass @children does not corrupt Sprite#children")
+    r.assert_equal(Collision::TYPE_RECT, sub_sp.collider.shape_type, "Subclass @collider_shape does not corrupt Sprite#collider")
+    r.assert_equal(["user_x", "user_y", :user_color, 999, :user_parent, :user_children, :user_col], sub_sp.user_snapshot, "Subclass user ivars remain intact")
+
+    # 3d. Sprite#collider tracks move, rotate, scale, auto-size, and collider= assignment
+    trk = Sprite.new(100, 100, nil, width: 40, height: 20)
+    trk.set_collider(:default)
+    r.assert_in_delta(40.0, trk.collider.width, 0.001, "Default collider tracks initial width")
+    trk.width = 60
+    r.assert_in_delta(60.0, trk.collider.width, 0.001, "Default collider tracks resized width")
+    trk.x = 150
+    trk.angle = 90
+    trk.scale = 2.0
+    r.assert_in_delta(150.0, trk.collider.center_x, 0.001, "Collider tracks x")
+    r.assert_in_delta(90.0, trk.collider.angle, 0.001, "Collider tracks angle")
+    r.assert_in_delta(2.0, trk.collider.scale_x, 0.001, "Collider tracks scale_x")
+    assigned = Collision.circle(0, 0, 12)
+    trk.collider = assigned
+    r.assert_in_delta(150.0, trk.collider.center_x, 0.001, "Assigned shape syncs to Sprite pose")
+    r.assert_in_delta(24.0, trk.collider.effective_radius, 0.001, "Assigned circle reflects Sprite scale")
+
+    # 3e. Sprite#collider_at= and collider_offset_x/y= update collider center
+    off_sp = Sprite.new(100, 200, nil, width: 40, height: 60)
+    off_sp.set_collider(:rect, width: 20, height: 20)
+    off_sp.collider_at = :bottom_center
+    r.assert_equal(:bottom_center, off_sp.collider_at, "collider_at returns :bottom_center")
+    r.assert_in_delta(0.5, off_sp.collider_at_x, 0.001, "collider_at_x returns 0.5")
+    r.assert_in_delta(1.0, off_sp.collider_at_y, 0.001, "collider_at_y returns 1.0")
+    r.assert_in_delta(230.0, off_sp.collider.center_y, 0.001, "collider_at= shifts collider center_y")
+    off_sp.collider_offset_x = 12.0
+    off_sp.collider_offset_y = -8.0
+    r.assert_in_delta(112.0, off_sp.collider.center_x, 0.001, "collider_offset_x= shifts collider center_x")
+    r.assert_in_delta(222.0, off_sp.collider.center_y, 0.001, "collider_offset_y= shifts collider center_y")
+    off_sp.pivot = :top_left
+    off_sp.collider_at = :pivot
+    r.assert_equal(:pivot, off_sp.collider_at, "collider_at returns :pivot")
+    r.assert_in_delta(0.0, off_sp.collider_at_x, 0.001, "collider_at_x follows pivot_x when :pivot")
+    r.assert_in_delta(0.0, off_sp.collider_at_y, 0.001, "collider_at_y follows pivot_y when :pivot")
 
     # 4. Hit#part_a / part_b, deepest Sprite#penetration, and Sprite#penetrations
     boss = Sprite.new(100, 100)

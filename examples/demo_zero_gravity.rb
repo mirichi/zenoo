@@ -180,7 +180,7 @@ class PhysicsBody < PhysicsSprite
 
     case @type
     when :circle
-      rad = @angle * (Math::PI / 180.0)
+      rad = self.angle * (Math::PI / 180.0)
       len = @shape.effective_radius * 0.7
       mx = @shape.center_x + Math.cos(rad) * len
       my = @shape.center_y + Math.sin(rad) * len
@@ -254,10 +254,10 @@ class ZeroGravityDemo
   def create_walls
     # 画面外周のクッション壁 (上下左右)
     @walls = [
-      Collision.rect(640, -10, 1360, 40, anchor: :center),
-      Collision.rect(640, 730, 1360, 40, anchor: :center),
-      Collision.rect(-10, 360, 40, 800, anchor: :center),
-      Collision.rect(1290, 360, 40, 800, anchor: :center)
+      Collision.rect(640 - 680, -10 - 20, 1360, 40),
+      Collision.rect(640 - 680, 730 - 20, 1360, 40),
+      Collision.rect(-10 - 20, 360 - 400, 40, 800),
+      Collision.rect(1290 - 20, 360 - 400, 40, 800)
     ]
   end
 
@@ -267,21 +267,21 @@ class ZeroGravityDemo
 
     # --- 1. 単体図形 (プリミティブ＆ポリゴン) ---
     # 回転矩形 (OBB) - 左上
-    @items << PhysicsBody.new("Box A", Collision.rect(180, 160, 95, 60, angle: 25, anchor: :center), :rect, mass: 1.2, vx: 1.2, vy: 0.6, omega: 1.0)
+    @items << PhysicsBody.new("Box A", Collision.rect(180 - 47.5, 160 - 30.0, 95, 60, angle: 25), :rect, mass: 1.2, vx: 1.2, vy: 0.6, omega: 1.0)
     # 三角形 - 中央やや左
-    @items << PhysicsBody.new("Triangle", Collision.polygon([[0.0, -45.0], [40.0, 35.0], [-40.0, 35.0]], x: 460, y: 340, angle: 30, anchor: :center), :polygon, mass: 0.9, vx: -0.8, vy: 0.7, omega: -1.5)
+    @items << PhysicsBody.new("Triangle", Collision.polygon([[0.0, -45.0], [40.0, 35.0], [-40.0, 35.0]], x: 460, y: 340, angle: 30), :polygon, mass: 0.9, vx: -0.8, vy: 0.7, omega: -1.5)
     # 楕円 - 右下
-    @items << PhysicsBody.new("Ellipse", Collision.circle(1100, 520, 70, 38, angle: -20, anchor: :center), :ellipse, mass: 1.1, vx: -1.2, vy: 0.5, omega: 1.2)
+    @items << PhysicsBody.new("Ellipse", Collision.circle(1100, 520, 70, 38, angle: -20), :ellipse, mass: 1.1, vx: -1.2, vy: 0.5, omega: 1.2)
     # カプセル - 左下
-    @items << PhysicsBody.new("Capsule", Collision.rect(200, 560, 120, 55, radius: 22, angle: 35, anchor: :center), :rounded_rect, mass: 1.3, vx: 0.8, vy: -1.0, omega: -0.8)
+    @items << PhysicsBody.new("Capsule", Collision.rect(200 - 60.0, 560 - 27.5, 120, 55, radius: 22, angle: 35), :rounded_rect, mass: 1.3, vx: 0.8, vy: -1.0, omega: -0.8)
     # 凸五角形 - 右上
-    @items << PhysicsBody.new("Pentagon", Collision.polygon([[0.0, -42.0], [40.0, -12.0], [25.0, 35.0], [-25.0, 35.0], [-40.0, -12.0]], x: 1080, y: 160, angle: 10, anchor: :center), :polygon, mass: 1.4, vx: -0.5, vy: -0.6, omega: 0.8)
+    @items << PhysicsBody.new("Pentagon", Collision.polygon([[0.0, -42.0], [40.0, -12.0], [25.0, 35.0], [-25.0, 35.0], [-40.0, -12.0]], x: 1080, y: 160, angle: 10), :polygon, mass: 1.4, vx: -0.5, vy: -0.6, omega: 0.8)
 
     # --- 2. 拘束オブジェクト群 (Constraints) ---
 
     # ① 固定ピン留めスピナー (Pinned Spinner) - 画面上部中央
     # 空間の固定点 [640, 150] を軸として自由に回転するバー
-    spinner = PhysicsBody.new("Spinner", Collision.rect(640, 150, 230, 24, angle: 0, anchor: :center), :rect, mass: 2.0, vx: 0.0, vy: 0.0, omega: 2.2)
+    spinner = PhysicsBody.new("Spinner", Collision.rect(640 - 115.0, 150 - 12.0, 230, 24, angle: 0), :rect, mass: 2.0, vx: 0.0, vy: 0.0, omega: 2.2)
     spinner.color = [240, 190, 50, 230] # メタリックゴールド
     @items << spinner
     @constraints << {
@@ -295,9 +295,9 @@ class ZeroGravityDemo
 
     # ② 完全固定溶接 (Welded Cross) - 画面中央
     # 2本の直交するバー (Rect) が中心で完全溶接された均整クロス剛体
-    cross_h = PhysicsBody.new("Cross Horizontal", Collision.rect(640, 360, 130, 24, angle: -20, anchor: :center), :rect, mass: 1.2, vx: 1.0, vy: -0.5, omega: 1.2)
+    cross_h = PhysicsBody.new("Cross Horizontal", Collision.rect(640 - 65.0, 360 - 12.0, 130, 24, angle: -20), :rect, mass: 1.2, vx: 1.0, vy: -0.5, omega: 1.2)
     cross_h.color = [60, 150, 240, 230] # ブルー
-    cross_v = PhysicsBody.new("Cross Vertical", Collision.rect(640, 360, 24, 130, angle: -20, anchor: :center), :rect, mass: 1.2, vx: 1.0, vy: -0.5, omega: 1.2)
+    cross_v = PhysicsBody.new("Cross Vertical", Collision.rect(640 - 12.0, 360 - 65.0, 24, 130, angle: -20), :rect, mass: 1.2, vx: 1.0, vy: -0.5, omega: 1.2)
     cross_v.color = [235, 70, 95, 230] # ルビーレッド
     @items << cross_h
     @items << cross_v
@@ -313,9 +313,9 @@ class ZeroGravityDemo
 
     # ③ ピン結合ヌンチャク (Pinned Double Bar) - 画面右側
     # 2つのバーが関節で接続され、自由に折れ曲がりながら運動
-    bar_a = PhysicsBody.new("Bar A", Collision.rect(860, 360, 95, 20, angle: 15, anchor: :center), :rect, mass: 1.0, vx: -0.8, vy: 1.2, omega: 2.0)
+    bar_a = PhysicsBody.new("Bar A", Collision.rect(860 - 47.5, 360 - 10.0, 95, 20, angle: 15), :rect, mass: 1.0, vx: -0.8, vy: 1.2, omega: 2.0)
     bar_a.color = [45, 205, 155, 230] # エメラルド
-    bar_b = PhysicsBody.new("Bar B", Collision.rect(948, 385, 95, 20, angle: 60, anchor: :center), :rect, mass: 1.0, vx: -0.8, vy: 1.2, omega: -1.5)
+    bar_b = PhysicsBody.new("Bar B", Collision.rect(948 - 47.5, 385 - 10.0, 95, 20, angle: 60), :rect, mass: 1.0, vx: -0.8, vy: 1.2, omega: -1.5)
     bar_b.color = [140, 225, 65, 230] # ライム
     @items << bar_a
     @items << bar_b
@@ -330,9 +330,9 @@ class ZeroGravityDemo
 
     # ④ ロープ拘束ボーラ (Distance Rope Balls) - 画面下部
     # 2つの球が最大長ロープで繋がれ公転
-    bola_a = PhysicsBody.new("Bola A", Collision.circle(580, 560, 24, anchor: :center), :circle, mass: 1.1, vx: 0.0, vy: 2.4, omega: 1.0)
+    bola_a = PhysicsBody.new("Bola A", Collision.circle(580, 560, 24), :circle, mass: 1.1, vx: 0.0, vy: 2.4, omega: 1.0)
     bola_a.color = [245, 130, 45, 230] # オレンジ
-    bola_b = PhysicsBody.new("Bola B", Collision.circle(700, 560, 24, anchor: :center), :circle, mass: 1.1, vx: 0.0, vy: -2.4, omega: -1.0)
+    bola_b = PhysicsBody.new("Bola B", Collision.circle(700, 560, 24), :circle, mass: 1.1, vx: 0.0, vy: -2.4, omega: -1.0)
     bola_b.color = [50, 195, 235, 230] # スカイブルー
     @items << bola_a
     @items << bola_b
@@ -378,13 +378,17 @@ class ZeroGravityDemo
 
     shape = case type
             when :circle
-              Collision.circle(x, y, rand(30..50), anchor: :center)
+              Collision.circle(x, y, rand(30..50))
             when :ellipse
-              Collision.circle(x, y, rand(45..75), rand(25..40), angle: rand(0..360), anchor: :center)
+              Collision.circle(x, y, rand(45..75), rand(25..40), angle: rand(0..360))
             when :rect
-              Collision.rect(x, y, rand(50..100), rand(50..90), angle: rand(0..360), anchor: :center)
+              rw = rand(50..100)
+              rh = rand(50..90)
+              Collision.rect(x - rw * 0.5, y - rh * 0.5, rw, rh, angle: rand(0..360))
             when :rounded_rect
-              Collision.rect(x, y, rand(70..120), rand(50..70), radius: rand(15..25), angle: rand(0..360), anchor: :center)
+              rw = rand(70..120)
+              rh = rand(50..70)
+              Collision.rect(x - rw * 0.5, y - rh * 0.5, rw, rh, radius: rand(15..25), angle: rand(0..360))
             when :polygon
               sides = rand(3..6)
               r = rand(35..55)
@@ -392,7 +396,7 @@ class ZeroGravityDemo
                 a = (si.to_f / sides) * Math::PI * 2.0
                 [Math.cos(a) * r, Math.sin(a) * r]
               end
-              Collision.polygon(pts, x: x, y: y, angle: rand(0..360), anchor: :center)
+              Collision.polygon(pts, x: x, y: y, angle: rand(0..360))
             end
 
     @items << PhysicsBody.new(name, shape, type, mass: rand(0.8..1.5), vx: vx, vy: vy, omega: omega)

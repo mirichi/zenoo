@@ -651,7 +651,7 @@ module Zenoo
         lifetime_var:       @lifetime_var.round(3),
         speed:              @speed.round(2),
         speed_var:          @speed_var.round(2),
-        angle:              @angle.round(2),
+        angle:              angle.round(2),
         spread:             @spread.round(2),
         gravity_x:          @gravity_x.round(4),
         gravity_y:          @gravity_y.round(4),
@@ -677,7 +677,7 @@ module Zenoo
         fade_out:           @fade_out.round(3),
         shape:              @shape,
         ring_thickness:     @ring_thickness.round(3),
-        blend:              @blend
+        blend:              blend
       }
     end
 
@@ -776,7 +776,7 @@ module Zenoo
     # - `frames` (`Numeric`): 進めるフレーム数（デフォルト: `1.0`）
     # - 戻り値: `self`
     def update(frames = 1.0)
-      return self if @vanished
+      return self if vanished?
 
       dt = frames.to_f
       @time += dt
@@ -882,9 +882,10 @@ module Zenoo
       premul_flag = (b_mode == BlendMode::PREMULTIPLIED || b_mode == BlendMode::MULTIPLY) ? 1.0 : 0.0
       loc_flag = @local_space ? 1.0 : 0.0
 
-      has_tex = @image ? 1.0 : 0.0
-      if @image
-        u0, v0, uw, vh = @image.uv
+      img = image
+      has_tex = img ? 1.0 : 0.0
+      if img
+        u0, v0, uw, vh = img.uv
       else
         u0 = 0.0; v0 = 0.0; uw = 1.0; vh = 1.0
       end
@@ -914,9 +915,9 @@ module Zenoo
 
       @instance_buffer.draw(
         z: draw_z,
-        image: @image,
+        image: img,
         blend: b_mode,
-        shader: @shader,
+        shader: shader,
         uniforms: uniforms
       )
     end
@@ -934,7 +935,7 @@ module Zenoo
         count: @max_particles,
         layout: [4, 4, 4, 4],
         shader: ParticleEmitter.default_shader,
-        blend: @blend,
+        blend: blend,
         retain_data: false
       )
     end
@@ -1233,14 +1234,15 @@ module Zenoo
     # - `frames` (`Numeric`): 進めるフレーム数（デフォルト: `1.0`）
     # - 戻り値: `self`
     def update(frames = 1.0)
-      return self if @vanished
+      return self if vanished?
 
       if frames == 1.0
         super()
       else
-        update_animation
-        update_tweens
-        if (ch = @children)
+        self.draw_offset_x = 0.0
+        self.draw_offset_y = 0.0
+        Sprite.__run_update_hooks(self)
+        if (ch = __raw_children)
           snapshot = ch.dup
           i = 0
           len = snapshot.length
@@ -1273,8 +1275,8 @@ module Zenoo
         return self
       end
 
-      return self if @vanished || !@visible
-      return self if @parent && !world_visible?
+      return self if vanished? || !visible
+      return self if parent && !world_visible?
 
       dz = z ? z.to_f : world_z
       cam = camera.nil? ? world_camera? : camera

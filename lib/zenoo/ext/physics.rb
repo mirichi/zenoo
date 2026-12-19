@@ -563,7 +563,7 @@ module Zenoo
               res = resolve_static(hit, body, static_ref, restitution: restitution, friction: friction, bounce_threshold: bounce_threshold)
               if res
                 res.apply_to(body)
-                col_shape.update_cache
+                col_shape = body.collider
                 total_px += res.push_x
                 total_py += res.push_y
                 total_d_angle += res.d_angle
@@ -585,7 +585,7 @@ module Zenoo
           res = resolve_static(fallback_hit, body, nil, restitution: restitution, friction: friction, bounce_threshold: bounce_threshold)
           if res
             res.apply_to(body)
-            col_shape.update_cache
+            col_shape = body.collider
             total_px += res.push_x
             total_py += res.push_y
             total_d_angle += res.d_angle

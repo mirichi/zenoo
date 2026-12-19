@@ -14,7 +14,7 @@ module Zenoo
 
     @theme            = Theme.new(:compact)
     @frame            = 0
-    @point_collider   = Collision::Point.new(anchor: :center, pivot: :center)
+    @point_collider   = Collision::Point.new
     @mouse_captured     = false
     @prev_captured      = false
     @updated_this_frame = false
