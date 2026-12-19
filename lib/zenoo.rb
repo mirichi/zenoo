@@ -37,17 +37,18 @@ require_relative 'zenoo/sound'
 require_relative 'zenoo/collision'
 require_relative 'zenoo/sprite'
 require_relative 'zenoo/camera'
+require_relative 'zenoo/vertex_buffer'
 require_relative 'zenoo/mesh'
 
 # トップレベルへの便利エイリアス (DXRubyスタイル・コア分のみ)
-# ※ 拡張クラス (Canvas, SoundEffect, Easing, Tween, Tweenable, Tilemap, UI, Bone, SkinnedMesh, ParticleEmitter, ParticleSystem, VirtualPad, Scene, GameScene, Profiler, Physics, PhysicsSprite, Synth) は
+# ※ 拡張クラス (Canvas, SoundEffect, Easing, Tween, Tweenable, Tilemap, UI, Bone, SkinnedMesh, ParticleEmitter, ParticleSystem, InstanceBuffer, VirtualPad, Scene, GameScene, Profiler, Physics, PhysicsSprite, Synth) は
 #   各 `zenoo/ext/<module>` を require した際にトップレベルへ定義されます。
 Window         = Zenoo::Window
 Browser        = Zenoo::Browser
 Input          = Zenoo::Input
 Image          = Zenoo::Image
+VertexBuffer   = Zenoo::VertexBuffer
 Mesh           = Zenoo::Mesh
-InstanceBuffer = Zenoo::InstanceBuffer
 Shader         = Zenoo::Shader
 Color          = Zenoo::Color
 Font           = Zenoo::Font

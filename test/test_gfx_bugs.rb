@@ -10,6 +10,7 @@ require "zenoo/ext/ui"
 require "zenoo/ext/bone"
 require "zenoo/ext/skinned_mesh"
 require "zenoo/ext/particle"
+require "zenoo/ext/instance_buffer"
 require "zenoo/ext/scene"
 
 include Zenoo
@@ -102,13 +103,13 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     rp_out = ring_clamped.get_point(0, 1)
     check.call((rp_in[0] - rp_out[0]).abs < 0.01 && (rp_in[1] - rp_out[1]).abs < 0.01, "Mesh.ring inner_radius clamps >1.0 to ratio 1.0 (no px auto-detect)")
 
-    # 3. Mesh#update & InstanceBuffer#update with offset: 0 preserve buffer byte capacity
+    # 3. VertexBuffer#update & InstanceBuffer#update with offset: 0 preserve buffer byte capacity
     raw_buf = ([0.0] * (8 * 4)).pack("f*")
-    raw_mesh = Mesh.new(data: raw_buf, count: 4, pipeline: :sprite, width: 32, height: 32)
+    raw_mesh = VertexBuffer.new(data: raw_buf, count: 4, pipeline: :sprite, width: 32, height: 32)
     one_vert = ([1.0] * 8).pack("f*")
     raw_mesh.update(one_vert, offset: 0)
-    check.call(raw_mesh.instance_variable_get(:@data).bytesize == raw_buf.bytesize, "Mesh#update(offset: 0) preserves buffer size")
-    check.call(raw_mesh.count == 4, "Mesh#update(offset: 0) preserves total vertex count")
+    check.call(raw_mesh.instance_variable_get(:@data).bytesize == raw_buf.bytesize, "VertexBuffer#update(offset: 0) preserves buffer size")
+    check.call(raw_mesh.count == 4, "VertexBuffer#update(offset: 0) preserves total vertex count")
 
     inst_buf = InstanceBuffer.new(
       data: ([0.0] * (8 * 5)).pack("f*"),
@@ -483,9 +484,9 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     sk_parent.vanish!
     check.call(sk_skin.vanished?, "SkinnedMesh#vanished? becomes true when parent vanishes")
 
-    # 23. Mesh#count= 0, InstanceBuffer.new(count: 0) -> update, Mesh#dup
+    # 23. VertexBuffer#count= 0, InstanceBuffer.new(count: 0) -> update, Mesh#dup & VertexBuffer composition
     raw_mesh.count = 0
-    check.call(raw_mesh.count == 0 && raw_mesh.native_mesh.vertex_count == 0, "Mesh#count= 0 updates native vertex_count to 0 without binary data")
+    check.call(raw_mesh.count == 0 && raw_mesh.native_mesh.vertex_count == 0, "VertexBuffer#count= 0 updates native vertex_count to 0 without binary data")
     ib_zero = InstanceBuffer.new(data: nil, count: 0, layout: Backend::Layout::POS2_UV2_COLOR4)
     ib_zero.update(([1.0] * 8).pack("f*"), count: 1)
     check.call(!ib_zero.native_buffer.nil? && ib_zero.count == 1, "InstanceBuffer.new(count: 0) creates native_buffer on update")
@@ -493,6 +494,21 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     dup_grid.set_offset(0, 50.0, 50.0)
     check.call((grid.get_point(0, 0)[0] - 0.0).abs < 0.01 && (dup_grid.get_point(0, 0)[0] - 50.0).abs < 0.01,
                "Mesh#dup creates independent vertex and native buffers")
+    # Composition checks: Mesh wraps VertexBuffer without exposing raw VBO mutators
+    check.call(grid.vertex_buffer.is_a?(VertexBuffer), "Mesh composes a VertexBuffer internally")
+    check.call(!grid.respond_to?(:update) && !grid.respond_to?(:pipeline=), "Mesh does not expose raw VertexBuffer update/pipeline=")
+    m_ctor = Mesh.new(t_img, cols: 2, rows: 2)
+    check.call(m_ctor.cols == 2 && m_ctor.rows == 2 && m_ctor.vertex_count == 9 && m_ctor.vertex_buffer.is_a?(VertexBuffer),
+               "Mesh.new(image, cols:, rows:) matches Mesh.grid")
+    dup_dirty = dup_grid.dup
+    dup_dirty.sync_to_gpu_if_dirty!
+    check.call((dup_dirty.get_point(0, 0)[0] - 50.0).abs < 0.01 && dup_dirty.vertex_buffer.native_mesh != dup_grid.vertex_buffer.native_mesh,
+               "Mesh#dup on dirty Mesh copies latest deformed vertices to independent VertexBuffer")
+    vb_spr = Sprite.new(0, 0, raw_mesh)
+    vb_spr.draw
+    ib_with_vb = InstanceBuffer.new(data: ([1.0] * 8).pack("f*"), count: 1, layout: Backend::Layout::POS2_UV2_COLOR4, mesh: raw_mesh, shader: Window.default_sprite_shader)
+    ib_with_vb.draw
+    check.call(true, "VertexBuffer works directly with Sprite and InstanceBuffer")
 
     # 25. Window.draw_path and Canvas#fill/stroke accept z: and blend:
     Window.draw_path(z: 5.0, blend: :add) do |c|
@@ -1272,11 +1288,11 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
   elsif frame == 2
     Window.camera = persistent_cam
 
-    # 20. Non-SPRITE Mesh transform & Canvas multi-stop gradient
+    # 20. Non-SPRITE VertexBuffer transform & Canvas multi-stop gradient
     prim_verts = [0.0, 0.0, 1.0, 1.0, 1.0, 1.0,
                   20.0, 0.0, 1.0, 1.0, 1.0, 1.0,
                   0.0, 20.0, 1.0, 1.0, 1.0, 1.0]
-    prim_mesh = Mesh.new(data: prim_verts.pack("f*"), count: 3, pipeline: :triangles, width: 20, height: 20)
+    prim_mesh = VertexBuffer.new(data: prim_verts.pack("f*"), count: 3, pipeline: :triangles, width: 20, height: 20)
     Window.draw(100, 100, prim_mesh, angle: 45, scale: 1.5, color: :cyan, alpha: 200)
 
     Window.draw_path do |cv|

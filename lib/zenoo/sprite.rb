@@ -1614,13 +1614,24 @@ module Zenoo
       draw_h = (@__zen_height || @__zen_image.height).to_f
 
       if @__zen_image.is_a?(Mesh)
+        @__zen_image.sync_to_gpu_if_dirty!
         mesh_blend = (eff_blend_id >= 0) ? eff_blend_id : nil
-        Window.__draw_mesh_fast(
-          dx, dy, @__zen_image, draw_w, draw_h,
+        Window.__draw_vertex_buffer_fast(
+          dx, dy, @__zen_image.vertex_buffer, draw_w, draw_h,
           anc_x, anc_y, @__zen_pivot_x, @__zen_pivot_y,
           wsx, wsy, w_ang,
           eff_cr, eff_cg, eff_cb, eff_ca,
           mesh_blend, eff_shader, eff_uniforms,
+          eff_cam, eff_z, @__zen_draw_offset_x, @__zen_draw_offset_y
+        )
+      elsif @__zen_image.is_a?(VertexBuffer)
+        vbuf_blend = (eff_blend_id >= 0) ? eff_blend_id : nil
+        Window.__draw_vertex_buffer_fast(
+          dx, dy, @__zen_image, draw_w, draw_h,
+          anc_x, anc_y, @__zen_pivot_x, @__zen_pivot_y,
+          wsx, wsy, w_ang,
+          eff_cr, eff_cg, eff_cb, eff_ca,
+          vbuf_blend, eff_shader, eff_uniforms,
           eff_cam, eff_z, @__zen_draw_offset_x, @__zen_draw_offset_y
         )
       else

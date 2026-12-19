@@ -699,8 +699,8 @@ module Zenoo
             existing.update(bin, count: v_count)
             existing.update_indices(idx_bin, count: i_count)
           else
-            # 初回生成時は新しい Mesh を作成 (IBO 付き)
-            @row_meshes[target_row] = Mesh.new(
+            # 初回生成時は新しい VertexBuffer を作成 (IBO 付き)
+            @row_meshes[target_row] = VertexBuffer.new(
               data: bin,
               count: v_count,
               indices: idx_bin,

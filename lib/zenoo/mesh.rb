@@ -2,7 +2,9 @@
 
 module Zenoo
   # ====================================================================
-  # 2D メッシュ & 頂点バッファ管理クラス (Zenoo::Mesh)
+  # 2D メッシュ & 頂点変形クラス (Zenoo::Mesh)
+  # - 内部に Zenoo::VertexBuffer を保持し、Ruby 頂点配列での高レベル変形・
+  #   Dirty 自動同期を提供する合成クラス
   # - Sprite や Window.draw に Image の代わりとして渡せる描画リソース
   # - 標準頂点フォーマット: [x, y, u, v, r, g, b, a] (8 floats / 頂点) + インデックスバッファ (IBO)
   # - image が nil の場合はエンジンの 1x1 白テクスチャが自動バインドされ、頂点カラーメッシュとして描画されます。
@@ -76,29 +78,31 @@ module Zenoo
       end
     end
 
-    def image; @image; end                 # 貼り付けるテクスチャ画像 (`Image | nil`)
-    def image=(v); @image = v; end         # テクスチャ画像を設定します
-    def shader; @shader; end               # カスタムシェーダー (`Shader | nil`)
-    def shader=(v); @shader = v; end       # カスタムシェーダーを設定します
-    def uniforms; @uniforms; end           # シェーダーユニフォーム変数ハッシュ (`Hash | nil`)
-    def uniforms=(v); @uniforms = v; end   # シェーダーユニフォーム変数ハッシュを設定します
-    def blend; @blend; end                 # 描画ブレンドモード (`:alpha`, `:add` 等)
-    def blend=(v); @blend = v; end         # 描画ブレンドモードを設定します
-    def width; @width; end                 # メッシュ幅（ピクセル）
-    def width=(v); @width = v; end         # メッシュ幅を設定します
-    def height; @height; end               # メッシュ高さ（ピクセル）
-    def height=(v); @height = v; end       # メッシュ高さを設定します
-    def cols; @cols; end                   # 格子メッシュの横分割数
-    def rows; @rows; end                   # 格子メッシュの縦分割数
-    def vertex_count; @vertex_count; end   # 頂点バッファ内の総頂点数
-    def index_count; @index_count; end     # インデックス配列の要素数
-    def pipeline; @pipeline; end           # @api private 使用する描画パイプライン (`Backend::Pipeline`)
-    def native_mesh; @native_mesh; end     # @api private ネイティブ GPU メッシュハンドル (`Native::Mesh`)
-    def vertices; @vertices; end           # 現在の頂点配列（各要素 8 floats）
-    def base_vertices; @base_vertices; end # 初期状態の基準頂点配列（`reset!` 用）
-    def indices; @indices; end             # インデックス配列 (`Array<Integer>`)
-    def data; @data; end                   # GPU 転送用のパック済みバイナリ文字列 (`String`)
-    def count; @count; end                 # 描画対象の有効頂点数
+    def vertex_buffer; @buffer; end          # @api private 内部の頂点バッファ (`VertexBuffer`)
+    def image; @buffer.image; end            # 貼り付けるテクスチャ画像 (`Image | nil`)
+    def image=(v); @buffer.image = v; end    # テクスチャ画像を設定します
+    def shader; @buffer.shader; end          # カスタムシェーダー (`Shader | nil`)
+    def shader=(v); @buffer.shader = v; end  # カスタムシェーダーを設定します
+    def uniforms; @buffer.uniforms; end      # シェーダーユニフォーム変数ハッシュ (`Hash | nil`)
+    def uniforms=(v); @buffer.uniforms = v; end # シェーダーユニフォーム変数ハッシュを設定します
+    def blend; @buffer.blend; end            # 描画ブレンドモード (`:alpha`, `:add` 等)
+    def blend=(v); @buffer.blend = v; end    # 描画ブレンドモードを設定します
+    def width; @buffer.width; end            # メッシュ幅（ピクセル）
+    def width=(v); @buffer.width = v; end    # メッシュ幅を設定します
+    def height; @buffer.height; end          # メッシュ高さ（ピクセル）
+    def height=(v); @buffer.height = v; end  # メッシュ高さを設定します
+    def cols; @cols; end                     # 格子メッシュの横分割数
+    def rows; @rows; end                     # 格子メッシュの縦分割数
+    def vertex_count; @vertex_count; end     # 頂点バッファ内の総頂点数
+    def index_count; @index_count; end       # インデックス配列の要素数
+    def pipeline; @buffer.pipeline; end      # @api private 使用する描画パイプライン (`Backend::Pipeline`)
+    def native_mesh; @buffer.native_mesh; end # @api private ネイティブ GPU メッシュハンドル (`Native::Mesh`)
+    def vertices; @vertices; end             # 現在の頂点配列（各要素 8 floats）
+    def base_vertices; @base_vertices; end   # 初期状態の基準頂点配列（`reset!` 用）
+    def indices; @indices; end               # インデックス配列 (`Array<Integer>`)
+    def data; @buffer.data; end              # GPU 転送用のパック済みバイナリ文字列 (`String`)
+    def count; @buffer.count; end            # 描画対象の有効頂点数
+    def dynamic?; @buffer.dynamic?; end      # 動的バッファに昇格しているかを返します
 
     # ------------------------------------------------------------------
     # 1. 自動分割ファクトリメソッド
@@ -122,6 +126,17 @@ module Zenoo
     # - `blend:` (`Symbol`): ブレンドモード（`:alpha`, `:add` 等）
     # - 戻り値: `Zenoo::Mesh`
     def self.grid(image_or_width, height_arg = nil, cols: 8, rows: 8, width: nil, height: nil, image: nil, color: :white, shader: nil, uniforms: nil, blend: :alpha)
+      img, w, h, nx, ny, verts, idxs = __build_grid_data(
+        image_or_width, height_arg, cols, rows, width, height, image, color
+      )
+      allocate.__send__(
+        :init_managed,
+        img, w, h, nx, ny, verts, idxs,
+        shader: shader, uniforms: uniforms, blend: blend
+      )
+    end
+
+    def self.__build_grid_data(image_or_width, height_arg, cols, rows, width, height, image, color)
       if image_or_width.is_a?(Image)
         img = image_or_width
         w = (width || img.width).to_f
@@ -182,12 +197,9 @@ module Zenoo
         end
       end
 
-      allocate.__send__(
-        :init_managed,
-        img, w, h, nx, ny, verts, idxs,
-        shader: shader, uniforms: uniforms, blend: blend
-      )
+      [img, w, h, nx, ny, verts, idxs]
     end
+    private_class_method :__build_grid_data
 
     # 4頂点クアッドメッシュを生成 (4隅の自由変形・疑似パース用)
     #
@@ -426,17 +438,6 @@ module Zenoo
       )
     end
 
-    # Canvas のベクター描画 (fill / stroke / 図形 / グラデーション) をそのまま頂点メッシュ化
-    # 例:
-    #   mesh = Zenoo::Mesh.canvas(100, 100) do |c|
-    #     c.fill_circle(50, 50, 40, :yellow)
-    #     c.stroke_circle(50, 50, 40, :white, 4)
-    #   end
-    #   sprite = Zenoo::Sprite.new(200, 200, mesh)
-    #
-    # - `width_or_image` (`Numeric`, `Image`, `nil`): 幅または基準 `Image`
-    # - `height_arg` (`Numeric`, `nil`): 高さ
-    # - `width:` (`Numeric`, `nil`): メッシュ幅の明示指定
     # 8-float 頂点配列 [x, y, u, v, r, g, b, a, ...] とインデックス配列から管理メッシュを直接構築
     #
     # - `vertices` (`Array<Numeric>`): `[x, y, u, v, r, g, b, a, ...]` のフラット配列（色成分 `r, g, b, a` は `0〜255`）
@@ -508,80 +509,38 @@ module Zenoo
     private_class_method :__build_from_f4_verts
 
     # ------------------------------------------------------------------
-    # 2. コンストラクタ (汎用・低レベル互換)
+    # 2. コンストラクタ (格子メッシュ生成)
     # ------------------------------------------------------------------
-    # - Mesh.new(image, cols: 8, rows: 8) のように Image を第1引数に渡した場合は Mesh.grid として動作
-    # - Mesh.new(data: ..., count: ..., pipeline: ...) の場合は生バイナリ VBO メッシュとして動作
+    # Mesh.grid と同様に格子分割された管理メッシュを生成します。
+    # 生バイナリ VBO を直接扱う場合は Zenoo::VertexBuffer.new を使用してください。
     #
-    # - `image_or_nil` (`Image`, `nil`): 第1引数に `Image` を渡した場合は格子メッシュとして生成
-    # - `cols:` (`Integer`): 格子メッシュ時の横分割数
-    # - `rows:` (`Integer`): 格子メッシュ時の縦分割数
-    # - `data:` (`String`, `nil`): 低レベル頂点バイナリ列
-    # - `indices:` (`String`, `Array<Integer>`, `nil`): インデックスバイナリまたは配列
-    # - `count:` (`Integer`): 頂点数
-    # - `pipeline:` (`Symbol`, `Backend::Pipeline`): 描画パイプライン（`:triangles`, `:lines`, `:points`, `:sprite` 等）
+    # - `image_or_width` (`Image`, `Numeric`, `nil`): 貼り付ける `Image` またはメッシュ幅
+    # - `height_arg` (`Numeric`, `nil`): 画像なしメッシュの高さ
+    # - `cols:` (`Integer`): 横分割数
+    # - `rows:` (`Integer`): 縦分割数
+    # - `width:` (`Numeric`, `nil`): 幅の上書き
+    # - `height:` (`Numeric`, `nil`): 高さの上書き
     # - `image:` (`Image`, `nil`): テクスチャ画像
+    # - `color:` (`Color`, `Symbol`, `Array<Integer>`): 初期頂点カラー
     # - `shader:` (`Shader`, `nil`): カスタムシェーダー
     # - `uniforms:` (`Hash`, `nil`): シェーダーユニフォーム
     # - `blend:` (`Symbol`): ブレンドモード
-    # - `width:` (`Numeric`, `nil`): 幅
-    # - `height:` (`Numeric`, `nil`): 高さ
-    def initialize(image_or_nil = nil,
+    def initialize(image_or_width = nil,
+                   height_arg = nil,
                    cols: 8,
                    rows: 8,
-                   data: nil,
-                   indices: nil,
-                   count: 0,
-                   pipeline: :triangles,
+                   width: nil,
+                   height: nil,
                    image: nil,
+                   color: :white,
                    shader: nil,
                    uniforms: nil,
-                   blend: :alpha,
-                   width: nil,
-                   height: nil)
-      if image_or_nil.is_a?(Image) || (data.nil? && image.is_a?(Image))
-        target_img = image_or_nil.is_a?(Image) ? image_or_nil : image
-        g = self.class.grid(target_img, cols: cols, rows: rows, width: width, height: height, shader: shader, uniforms: uniforms, blend: blend)
-        init_from_other(g)
-        return
-      end
-
-      @image = image
-      @shader = shader
-      @uniforms = uniforms
-      @blend = blend || :alpha
-      @pipeline = resolve_pipeline(pipeline)
-      @data = data
-      @count = count.to_i
-      @vertex_count = @count
-      @width = (width || (@image ? @image.width : 0)).to_f
-      @height = (height || (@image ? @image.height : 0)).to_f
-      @cols = nil
-      @rows = nil
-      @vertices = nil
-      @base_vertices = nil
-      if indices.is_a?(String)
-        @indices = nil
-        @indices_bin = indices
-        @index_count = indices.bytesize / 4
-      elsif indices
-        @indices = indices.map(&:to_i)
-        @indices_bin = nil
-        @index_count = @indices.length
-      else
-        @indices = nil
-        @indices_bin = nil
-        @index_count = 0
-      end
-      @managed = false
-      @dirty = false
-      @cursor = VertexCursor.new
-
-      if @data && @count > 0
-        rebuild_raw_native_mesh
-      else
-        @native_mesh = nil
-      end
+                   blend: :alpha)
+      img, w, h, nx, ny, verts, idxs = self.class.__send__(
+        :__build_grid_data,
+        image_or_width, height_arg, cols, rows, width, height, image, color
+      )
+      init_managed(img, w, h, nx, ny, verts, idxs, shader: shader, uniforms: uniforms, blend: blend)
     end
 
     # ------------------------------------------------------------------
@@ -593,7 +552,7 @@ module Zenoo
     # - ブロック引数 (`v`): 各頂点に対応する `VertexCursor`（`v.x`, `v.y`, `v.r`, `v.g`, `v.b`, `v.alpha`（`0〜255`）等を書き換え可能）
     # - 戻り値: `self`
     def deform
-      return self unless @managed && @vertices && block_given?
+      return self unless block_given?
 
       v = @cursor
       verts = @vertices
@@ -663,8 +622,6 @@ module Zenoo
     # - `alpha:` (`Integer`, `Float`, `nil`): 頂点不透明度の上書き（`0〜255`）
     # - 戻り値: `self`
     def set_offset(col_or_index, arg2, arg3 = nil, arg4 = nil, du: 0.0, dv: 0.0, color: nil, alpha: nil)
-      return self unless @managed && @vertices
-
       if arg4.nil?
         idx = col_or_index.to_i
         dx = arg2.to_f
@@ -708,7 +665,6 @@ module Zenoo
     # - `alpha:` (`Integer`, `Float`, `nil`): 不透明度（`0〜255`）
     # - 戻り値: `self`
     def set_point(col, row, x, y, u: nil, v: nil, color: nil, alpha: nil)
-      return self unless @managed && @vertices
       c = col.to_i
       r = row.to_i
       idx = @cols ? (r * (@cols + 1) + c) : c
@@ -721,7 +677,6 @@ module Zenoo
     # - `row` (`Integer`, `nil`): 行番号
     # - 戻り値: `Array<Float>` | `nil`（`[x, y, u, v, r, g, b, alpha]`）
     def get_point(col, row = nil)
-      return nil unless @managed && @vertices
       if row.nil?
         get_vertex(col.to_i)
       else
@@ -743,7 +698,6 @@ module Zenoo
     # - `color:` (`Color`, `Symbol`, `Array<Integer>`, `nil`): 頂点カラー
     # - 戻り値: `self`
     def set_vertex(index, x, y, u = nil, v = nil, alpha = nil, color: nil)
-      return self unless @managed && @vertices
       idx = index.to_i
       return self if idx < 0 || idx >= @vertex_count
 
@@ -769,7 +723,6 @@ module Zenoo
     # - `index` (`Integer`): 頂点通し番号
     # - 戻り値: `Array<Float>` | `nil`（`[x, y, u, v, r, g, b, alpha]`）
     def get_vertex(index)
-      return nil unless @managed && @vertices
       idx = index.to_i
       return nil if idx < 0 || idx >= @vertex_count
       vi = idx * VERTEX_STRIDE
@@ -795,8 +748,6 @@ module Zenoo
     # - `colors:` (`Array`, `nil`): 4隅の色配列 `[c0, c1, c2, c3]`
     # - 戻り値: `self`
     def set_corners(*args, alphas: nil, colors: nil)
-      return self unless @managed && @vertices
-
       if args.length == 4 && args[0].is_a?(Array)
         x0f = args[0][0].to_f; y0f = args[0][1].to_f
         x1f = args[1][0].to_f; y1f = args[1][1].to_f
@@ -864,7 +815,7 @@ module Zenoo
     # - `end_alpha:` (`Float`, `Integer`): 末端の不透明度（`0〜255`）
     # - 戻り値: `self`
     def set_ribbon(points, width: 24.0, fade: false, taper: false, start_alpha: 255.0, end_alpha: 0.0)
-      return self unless @managed && @vertices && @cols && @rows
+      return self unless @cols && @rows
       return self if points.nil? || points.length < 2
 
       nx = @cols
@@ -930,7 +881,6 @@ module Zenoo
     #
     # - 戻り値: `self`
     def reset!
-      return self unless @managed && @vertices && @base_vertices
       i = 0
       len = @vertices.length
       while i < len
@@ -941,125 +891,37 @@ module Zenoo
       self
     end
 
-    # 低レベル互換: パック済みバイナリによる部分/全体更新
-    #
-    # - `binary_data` (`String`): `pack("f*")` 等で生成した頂点バイナリ列
-    # - `offset:` (`Integer`): 書き込み先バイトオフセット
-    # - `count:` (`Integer`, `nil`): 更新後の有効頂点数
-    # - 戻り値: `self`
-    def update(binary_data, offset: 0, count: nil)
-      return self unless binary_data
-      if count
-        @count = count.to_i
-        @vertex_count = @count
-      end
-      if @data && offset >= 0 && offset + binary_data.bytesize <= @data.bytesize
-        @data[offset, binary_data.bytesize] = binary_data
-      elsif offset == 0
-        @data = binary_data
-      end
-      if @native_mesh
-        @native_mesh.update_vertices(binary_data, offset, @count)
-      elsif @data && @count > 0
-        rebuild_raw_native_mesh
-      end
-      self
-    end
-
-    # 低レベル互換: パック済みバイナリまたは配列によるインデックスバッファ更新
-    #
-    # - `indices_data` (`String`, `Array<Integer>`): パック済みインデックス列または整数配列
-    # - `count:` (`Integer`, `nil`): インデックス数
-    # - 戻り値: `self`
-    def update_indices(indices_data, count: nil)
-      return self unless indices_data
-      if indices_data.is_a?(String)
-        bin = indices_data
-        cnt = count ? count.to_i : (bin.bytesize / 4)
-        @indices_bin = bin
-        @indices = nil
-      elsif indices_data.is_a?(Array)
-        cnt = count ? count.to_i : indices_data.length
-        bin = indices_data.pack("I*")
-        @indices = indices_data
-        @indices_bin = nil
-      else
-        return self
-      end
-      @index_count = cnt
-      if @native_mesh
-        @native_mesh.update_indices(bin, cnt)
-      end
-      self
-    end
-
     # 変形により Dirty になっている場合のみ VRAM の VBO を更新
     # @api private
     def sync_to_gpu_if_dirty!
-      return unless @dirty && @managed && @vertices && @native_mesh
-      @data = @vertices.pack("f*")
-      @native_mesh.update_vertices(@data, 0, @vertex_count)
+      return unless @dirty
+      @buffer.update(@vertices.pack("f*"), offset: 0, count: @vertex_count)
       @dirty = false
-    end
-
-    def dynamic?
-      @native_mesh ? @native_mesh.dynamic? : false
-    end
-
-    def data=(new_data)
-      @data = new_data
-      if @native_mesh && @data && @count > 0
-        @native_mesh.update_vertices(@data, 0, @count)
-      elsif @data && @count > 0
-        rebuild_raw_native_mesh
-      end
-    end
-
-    def count=(new_count)
-      @count = [new_count.to_i, 0].max
-      @vertex_count = @count
-      if @native_mesh
-        @native_mesh.update_vertices("", 0, @count)
-      elsif @data && @count > 0
-        rebuild_raw_native_mesh
-      end
     end
 
     # @api private
     def initialize_copy(other)
-      @vertices = other.vertices ? other.vertices.dup : nil
-      @base_vertices = other.base_vertices ? other.base_vertices.dup : nil
+      @vertices = other.vertices.dup
+      @base_vertices = other.base_vertices.dup
       @indices = other.indices ? other.indices.dup : nil
-      @indices_bin = @indices_bin ? @indices_bin.dup : nil
-      @data = @data ? @data.dup : nil
-      @uniforms = @uniforms ? @uniforms.dup : nil
       @cursor = VertexCursor.new
-      if other.native_mesh
-        if @managed && @vertices
-          @data = @vertices.pack("f*")
-          idx_bin = (@indices && !@indices.empty?) ? @indices.pack("I*") : ""
-          @native_mesh = Native::Mesh.new(
-            Backend::Topology::TRIANGLES,
-            Backend::Layout::POS2_UV2_COLOR4,
-            @data,
-            @data.bytesize,
-            @vertex_count,
-            idx_bin,
-            @index_count
-          )
-          @dirty = false
-        elsif @data && @count > 0
-          rebuild_raw_native_mesh
-        else
-          @native_mesh = nil
-        end
+      if @dirty
+        @buffer = VertexBuffer.new(
+          data: @vertices.pack("f*"),
+          indices: @indices,
+          count: @vertex_count,
+          pipeline: :sprite,
+          image: other.image,
+          shader: other.shader,
+          uniforms: other.uniforms ? other.uniforms.dup : nil,
+          blend: other.blend,
+          width: other.width,
+          height: other.height
+        )
+        @dirty = false
+      else
+        @buffer = other.vertex_buffer.dup
       end
-    end
-
-    # @api private
-    def pipeline=(new_pipeline)
-      @pipeline = resolve_pipeline(new_pipeline)
-      rebuild_raw_native_mesh if !@managed && @data && @count > 0
     end
 
     # ------------------------------------------------------------------
@@ -1067,37 +929,44 @@ module Zenoo
     # ------------------------------------------------------------------
     # @api private
     def x
-      @image ? @image.x : 0
+      img = @buffer.image
+      img ? img.x : 0
     end
 
     # @api private
     def y
-      @image ? @image.y : 0
+      img = @buffer.image
+      img ? img.y : 0
     end
 
     # @api private
     def texture_width
-      @image ? @image.texture_width : 1
+      img = @buffer.image
+      img ? img.texture_width : 1
     end
 
     # @api private
     def texture_height
-      @image ? @image.texture_height : 1
+      img = @buffer.image
+      img ? img.texture_height : 1
     end
 
     # @api private
     def texture_id
-      @image ? @image.texture_id : 0
+      img = @buffer.image
+      img ? img.texture_id : 0
     end
 
     # @api private
     def uv
-      @image ? @image.uv : [0.0, 0.0, 1.0, 1.0]
+      img = @buffer.image
+      img ? img.uv : [0.0, 0.0, 1.0, 1.0]
     end
 
     # @api private
     def sub_image?
-      @image ? @image.sub_image? : false
+      img = @buffer.image
+      img ? img.sub_image? : false
     end
 
     # 単体描画 (Window.draw と完全に同じ仕組みで描画)
@@ -1235,250 +1104,29 @@ module Zenoo
     private
 
     def init_managed(img, w, h, cols, rows, verts, idxs, shader: nil, uniforms: nil, blend: :alpha)
-      @image = img
-      @width = w.to_f
-      @height = h.to_f
       @cols = cols
       @rows = rows
       @vertices = verts
       @base_vertices = verts.dup
       @indices = idxs
       @vertex_count = verts.length / VERTEX_STRIDE
-      @count = @vertex_count
       @index_count = idxs ? idxs.length : 0
-      @pipeline = Backend::Pipelines::SPRITE
-      @shader = shader
-      @uniforms = uniforms
-      @blend = blend || :alpha
-      @managed = true
       @dirty = false
       @cursor = VertexCursor.new
 
-      @data = @vertices.pack("f*")
-      idx_bin = (@indices && !@indices.empty?) ? @indices.pack("I*") : ""
-      @native_mesh = Native::Mesh.new(
-        Backend::Topology::TRIANGLES,
-        Backend::Layout::POS2_UV2_COLOR4,
-        @data,
-        @data.bytesize,
-        @vertex_count,
-        idx_bin,
-        @index_count
+      @buffer = VertexBuffer.new(
+        data: @vertices.pack("f*"),
+        indices: @indices,
+        count: @vertex_count,
+        pipeline: :sprite,
+        image: img,
+        shader: shader,
+        uniforms: uniforms,
+        blend: blend,
+        width: w,
+        height: h
       )
       self
-    end
-
-    def init_from_other(other)
-      @image = other.image
-      @width = other.width
-      @height = other.height
-      @cols = other.cols
-      @rows = other.rows
-      @vertices = other.vertices
-      @base_vertices = other.base_vertices
-      @indices = other.indices
-      @vertex_count = other.vertex_count
-      @count = other.vertex_count
-      @index_count = other.index_count
-      @pipeline = other.pipeline
-      @shader = other.shader
-      @uniforms = other.uniforms
-      @blend = other.blend
-      @managed = true
-      @dirty = false
-      @cursor = VertexCursor.new
-      @data = other.instance_variable_get(:@data)
-      @native_mesh = other.native_mesh
-    end
-
-    def resolve_pipeline(p)
-      case p
-      when Backend::Pipeline
-        p
-      when :triangles
-        Backend::Pipelines::TRIANGLES
-      when :lines
-        Backend::Pipelines::LINES
-      when :points
-        Backend::Pipelines::POINTS
-      when :triangle_strip
-        Backend::Pipelines::TRIANGLE_STRIP
-      when :textured_triangles
-        Backend::Pipelines::TEXTURED_TRIANGLES
-      when :textured_triangle_strip
-        Backend::Pipelines::TEXTURED_TRIANGLE_STRIP
-      when :sprite
-        Backend::Pipelines::SPRITE
-      when :card
-        Backend::Pipelines::CARD
-      else
-        Backend::Pipelines::TRIANGLES
-      end
-    end
-
-    def rebuild_raw_native_mesh
-      idx_bin = @indices_bin || ((@indices && !@indices.empty?) ? @indices.pack("I*") : "")
-      topo = (@pipeline == Backend::Pipelines::SPRITE) ? Backend::Topology::TRIANGLES : @pipeline.topology
-      lay  = (@pipeline == Backend::Pipelines::SPRITE) ? Backend::Layout::POS2_UV2_COLOR4 : @pipeline.layout
-      @native_mesh = Native::Mesh.new(
-        topo,
-        lay,
-        @data,
-        @data.bytesize,
-        @count,
-        idx_bin,
-        @index_count
-      )
-    end
-  end
-
-  # ====================================================================
-  # VRAM常駐インスタンスバッファ (Zenoo::InstanceBuffer)
-  # - Stream 1 (divisor = 1) として大量のインスタンス属性を VRAM に保持するクラス
-  # - GPU パーティクルや GPU 弾幕など、数万〜数十万個のインスタンスを
-  #   毎フレームの CPU 転送ゼロで描画する用途に使用します。
-  # - Stream 0 (形状) には 4頂点ビルボード (mesh: nil) または任意の Mesh を指定可能。
-  # ====================================================================
-  class InstanceBuffer
-    def image; @image; end                 # テクスチャ画像 (`Image | nil`)
-    def image=(v); @image = v; end         # テクスチャ画像を設定します
-    def mesh; @mesh; end                   # ベース形状メッシュ (`Mesh | nil`、省略時は4頂点ビルボード)
-    def mesh=(v); @mesh = v; end           # ベース形状メッシュを設定します
-    def shader; @shader; end               # インスタンス描画用シェーダー (`Shader | nil`)
-    def shader=(v); @shader = v; end       # インスタンス描画用シェーダーを設定します
-    def uniforms; @uniforms; end           # シェーダーユニフォーム変数ハッシュ (`Hash | nil`)
-    def uniforms=(v); @uniforms = v; end   # シェーダーユニフォーム変数ハッシュを設定します
-    def blend; @blend; end                 # 描画ブレンドモード (`:alpha`, `:add` 等)
-    def blend=(v); @blend = v; end         # 描画ブレンドモードを設定します
-    def layout; @layout; end               # インスタンス属性の頂点レイアウト (`Array<Integer>`)
-    def count; @count; end                 # 描画対象のインスタンス数
-    def data; @data; end                   # CPU 側に保持されたバイナリデータ (`retain_data: false` 時は `nil`)
-    def native_buffer; @native_buffer; end # @api private ネイティブ GPU インスタンスバッファハンドル
-
-    # インスタンスバッファを生成する
-    #
-    # - `data:` (`String`): パック済みのインスタンス属性バイナリデータ
-    # - `count:` (`Integer`): インスタンス数
-    # - `layout:` (`Array<Integer>`, `Backend::Pipeline`, `String`): 頂点レイアウト定義
-    # - `image:` (`Image`, `nil`): テクスチャ画像
-    # - `mesh:` (`Mesh`, `nil`): ベース形状メッシュ（省略時は4頂点ビルボード）
-    # - `shader:` (`Shader`, `nil`): インスタンス描画用シェーダー
-    # - `uniforms:` (`Hash`, `nil`): シェーダーユニフォーム
-    # - `blend:` (`Symbol`): ブレンドモード
-    # - `retain_data:` (`Boolean`): CPU側でバイナリデータの複製を保持し続けるか（大量パーティクル等の頻繁な部分更新時は `false` で高速化）
-    def initialize(data:, count:, layout:, image: nil, mesh: nil, shader: nil, uniforms: nil, blend: :alpha, retain_data: true)
-      @retain_data = retain_data
-      @data = @retain_data ? data : nil
-      @count = count.to_i
-      @layout = normalize_layout(layout)
-      @image = image
-      @mesh = mesh
-      @shader = shader
-      @uniforms = uniforms
-      @blend = blend || :alpha
-
-      if data && @count > 0
-        @native_buffer = Native::Mesh.new(
-          Backend::Topology::TRIANGLE_STRIP,
-          @layout,
-          data,
-          data.bytesize,
-          @count,
-          "",
-          0
-        )
-      else
-        @native_buffer = nil
-      end
-    end
-
-    # インスタンスバッファの内容を部分または全体更新する
-    #
-    # - `binary_data` (`String`): 更新するバイナリデータ
-    # - `offset:` (`Integer`): 書き込み先バイトオフセット
-    # - `count:` (`Integer`, `nil`): 有効インスタンス数の上書き
-    # - 戻り値: `self`
-    def update(binary_data, offset: 0, count: nil)
-      return self unless binary_data
-      @count = count.to_i if count
-      if @retain_data
-        if @data && offset >= 0 && offset + binary_data.bytesize <= @data.bytesize
-          @data[offset, binary_data.bytesize] = binary_data
-        elsif offset == 0
-          @data = binary_data
-        end
-      end
-      if @native_buffer
-        @native_buffer.update_vertices(binary_data, offset, @count)
-      elsif binary_data.bytesize > 0 && @count > 0
-        @native_buffer = Native::Mesh.new(
-          Backend::Topology::TRIANGLE_STRIP,
-          @layout,
-          binary_data,
-          binary_data.bytesize,
-          @count,
-          "",
-          0
-        )
-      end
-      self
-    end
-
-    # 動的バッファに昇格しているかを返す
-    #
-    # - 戻り値: `Boolean`
-    def dynamic?
-      @native_buffer ? @native_buffer.dynamic? : false
-    end
-
-    # インスタンス群を一括描画する
-    #
-    # - `z:` (`Float`): 描画深度 Z
-    # - `uniforms:` (`Hash`, `nil`): シェーダーユニフォーム（設定済み値にマージ）
-    # - `shader:` (`Shader`, `nil`): シェーダーの上書き
-    # - `image:` (`Image`, `nil`): テクスチャ画像の上書き
-    # - `mesh:` (`Mesh`, `nil`): ベース形状メッシュの上書き
-    # - `blend:` (`Symbol`, `nil`): ブレンドモードの上書き
-    def draw(z: 0.0, uniforms: nil, shader: nil, image: nil, mesh: nil, blend: nil)
-      return unless @native_buffer && @count > 0
-
-      eff_mesh = mesh || @mesh
-      eff_mesh.sync_to_gpu_if_dirty! if eff_mesh.is_a?(Mesh)
-      eff_image = image || @image || (eff_mesh.is_a?(Mesh) ? eff_mesh.image : nil)
-      eff_shader = shader || @shader
-      return unless eff_shader
-
-      eff_blend = Backend.normalize_blend_mode(blend || @blend)
-      eff_uniforms = if @uniforms && uniforms
-                       @uniforms.merge(uniforms)
-                     else
-                       uniforms || @uniforms
-                     end
-
-      Backend.enqueue_draw(
-        Backend::Pipelines::SPRITE,
-        nil,
-        @count,
-        image: eff_image,
-        shader: eff_shader,
-        uniforms: eff_uniforms,
-        blend: eff_blend,
-        z: z,
-        mesh: eff_mesh.is_a?(Mesh) ? eff_mesh.native_mesh : nil,
-        inst_buffer: @native_buffer
-      )
-    end
-
-    private
-
-    def normalize_layout(l)
-      if l.is_a?(Array)
-        l.map(&:to_i).pack("C*")
-      elsif l.is_a?(Backend::Pipeline)
-        l.layout
-      else
-        l.to_s
-      end
     end
   end
 end

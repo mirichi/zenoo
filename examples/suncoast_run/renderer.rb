@@ -40,7 +40,7 @@ module SuncoastRun
         s += 1
       end
 
-      @road_mesh = Zenoo::Mesh.new(
+      @road_mesh = Zenoo::VertexBuffer.new(
         data: @road_verts.pack("f*"),
         indices: indices,
         count: TOTAL_VERTS,

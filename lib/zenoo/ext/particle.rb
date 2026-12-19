@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative 'instance_buffer'
+
 module Zenoo
   # ====================================================================
   # GPU ステートレス・パーティクルエミッター (Zenoo::ParticleEmitter)

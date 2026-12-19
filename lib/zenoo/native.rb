@@ -533,10 +533,6 @@ module Zenoo
         @ptr
       end
 
-      def self.grid(*args, &block)
-        Zenoo::Mesh.grid(*args, &block)
-      end
-
       def initialize(*args)
         argc = args.length
         dynamic = 0

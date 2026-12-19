@@ -1268,7 +1268,7 @@ module Zenoo
     #
     # - `x` (`Numeric`): 描画基準X座標
     # - `y` (`Numeric`): 描画基準Y座標
-    # - `image` (`Image, Mesh, nil`): 描画する画像またはメッシュ (`nil` の場合は何もしない)
+    # - `image` (`Image, Mesh, VertexBuffer, nil`): 描画する画像、メッシュ、または頂点バッファ (`nil` の場合は何もしない)
     # - `width:` (`Numeric, nil`): 描画幅 (省略時は `image.width`)
     # - `height:` (`Numeric, nil`): 描画高さ (省略時は `image.height`)
     # - `anchor:` (`Symbol, Array`): 自身のどの点を `(x, y)` に配置するか (`:center`, `:top_left`, `:bottom_center`, `[ax, ay]` 等、デフォルト: `:center`)
@@ -1326,7 +1326,17 @@ module Zenoo
       ang_f = angle ? angle.to_f : 0.0
 
       if image.is_a?(Mesh)
-        __draw_mesh_fast(
+        image.sync_to_gpu_if_dirty!
+        __draw_vertex_buffer_fast(
+          x.to_f, y.to_f, image.vertex_buffer, draw_w, draw_h,
+          anc_x, anc_y, pv_x, pv_y,
+          sx, sy, ang_f,
+          c0, c1, c2, c3,
+          blend, shader, uniforms,
+          camera, z.to_f, 0.0, 0.0, image_override
+        )
+      elsif image.is_a?(VertexBuffer)
+        __draw_vertex_buffer_fast(
           x.to_f, y.to_f, image, draw_w, draw_h,
           anc_x, anc_y, pv_x, pv_y,
           sx, sy, ang_f,
@@ -1350,21 +1360,20 @@ module Zenoo
       end
     end
 
-    # 内部用: Mesh 描画のパイプライン解決・描画登録共通パス
+    # 内部用: VertexBuffer 描画のパイプライン解決・描画登録共通パス
     # @api private
-    def self.__draw_mesh_fast(x, y, mesh, draw_w, draw_h,
-                              anc_x, anc_y, pv_x, pv_y,
-                              sx, sy, ang,
-                              c0, c1, c2, c3,
-                              blend, shader, uniforms,
-                              camera, z, anim_ox = 0.0, anim_oy = 0.0, image_override = nil)
-      mesh.sync_to_gpu_if_dirty!
-      tex_img = image_override || mesh.image
-      native_mesh = mesh.native_mesh
-      return unless native_mesh && mesh.count > 0
+    def self.__draw_vertex_buffer_fast(x, y, vbuf, draw_w, draw_h,
+                                       anc_x, anc_y, pv_x, pv_y,
+                                       sx, sy, ang,
+                                       c0, c1, c2, c3,
+                                       blend, shader, uniforms,
+                                       camera, z, anim_ox = 0.0, anim_oy = 0.0, image_override = nil)
+      tex_img = image_override || vbuf.image
+      native_mesh = vbuf.native_mesh
+      return unless native_mesh && vbuf.count > 0
 
-      eff_pipeline = mesh.pipeline
-      effective_shader = shader || mesh.shader || eff_pipeline.default_shader ||
+      eff_pipeline = vbuf.pipeline
+      effective_shader = shader || vbuf.shader || eff_pipeline.default_shader ||
                          if eff_pipeline == Backend::Pipelines::SPRITE
                            default_sprite_shader
                          elsif eff_pipeline == Backend::Pipelines::TEXTURED_TRIANGLES || eff_pipeline == Backend::Pipelines::TEXTURED_TRIANGLE_STRIP
@@ -1374,12 +1383,12 @@ module Zenoo
                          else
                            flat_primitive_shader
                          end
-      effective_uniforms = if mesh.uniforms && uniforms
-                             mesh.uniforms.merge(uniforms)
+      effective_uniforms = if vbuf.uniforms && uniforms
+                             vbuf.uniforms.merge(uniforms)
                            else
-                             uniforms || mesh.uniforms
+                             uniforms || vbuf.uniforms
                            end
-      b_mode = Backend.normalize_blend_mode(blend || mesh.blend || :alpha)
+      b_mode = Backend.normalize_blend_mode(blend || vbuf.blend || :alpha)
 
       # カスタム頂点レイアウト (非 SPRITE パイプライン) の生 Mesh は変換 Uniform を適用して描画
       if eff_pipeline != Backend::Pipelines::SPRITE

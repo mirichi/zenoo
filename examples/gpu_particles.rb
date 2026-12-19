@@ -17,6 +17,7 @@
 $LOAD_PATH.unshift File.expand_path("../lib", __dir__)
 $LOAD_PATH.unshift File.expand_path("../ext/zenoo", __dir__)
 require 'zenoo'
+require 'zenoo/ext/instance_buffer'
 
 WIDTH  = 1280
 HEIGHT = 720
