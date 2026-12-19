@@ -206,9 +206,9 @@ Window.loop(SCREEN_WIDTH, SCREEN_HEIGHT, "Zenoo - Procedural Runner & Sword IK")
     # 2. 一閃 (前下方へ超加速で振り抜く: SWORD_SLASH_ANGLE, :expo_in)
     # 3. 残心・構え復帰 (元の構え位置 0.0 へスムーズに戻る)
     shoulder_sword_pivot.tween
-      .to(0.13, angle: SWORD_WINDUP_ANGLE, ease: :back_out)
-      .to(0.08, angle: SWORD_SLASH_ANGLE,  ease: :expo_in)
-      .to(0.20, angle: 0.0,                ease: :quad_out)
+      .to(8,  angle: SWORD_WINDUP_ANGLE, ease: :back_out)
+      .to(5,  angle: SWORD_SLASH_ANGLE,  ease: :expo_in)
+      .to(12, angle: 0.0,                ease: :quad_out)
       .call { is_slashing = false }
   end
 
