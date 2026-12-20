@@ -525,15 +525,6 @@ module Zenoo
           result << hit
         end
       end
-      if (ch = sprite.children)
-        i = 0
-        len = ch.length
-        while i < len
-          c = ch[i]
-          __collect_penetrations_sprite(c, altitude, step_tolerance, result) unless c.vanished?
-          i += 1
-        end
-      end
     end
 
     private
@@ -1552,14 +1543,13 @@ module Zenoo
     # 斜め移動時でも壁面に沿ってスムーズに滑る挙動になります。
     #
     # - `sprite` (`Sprite`, `Collision::Shape`): 押し出し対象（独自オブジェクトは `vanished?`, `collider` が必要）
-    # - `target_root:` (`Boolean`): `true` の場合、ルートスプライトの位置を補正（デフォルト: `true`）
     # - `altitude:` (`Float`, `nil`): スプライトの絶対高度。指定時は自分の高度より高い段差タイルも壁として衝突
     # - `step_tolerance:` (`Float`): 乗り越え許容高度差（ピクセル、デフォルト: 2.0）
     # - 戻り値: `Collision::Hit`, `nil`（衝突を解消した場合は統合 `Hit`、非衝突時は `nil`）
-    def resolve_collision(sprite, target_root: true, altitude: nil, step_tolerance: 2.0)
+    def resolve_collision(sprite, altitude: nil, step_tolerance: 2.0)
       return nil if sprite.nil? || sprite.vanished?
       if sprite.is_a?(Sprite)
-        return resolve_collision_sprite(sprite, target_root, altitude, step_tolerance)
+        return resolve_collision_sprite(sprite, altitude, step_tolerance)
       end
 
       col_shape = sprite.collider
@@ -1608,7 +1598,7 @@ module Zenoo
     end
 
     # @api private
-    def resolve_collision_sprite(sprite, target_root, altitude, step_tolerance)
+    def resolve_collision_sprite(sprite, altitude, step_tolerance)
       tw = @tile_width * @scale_x
       th = @tile_height * @scale_y
       return nil if tw <= 0.0 || th <= 0.0
@@ -1632,7 +1622,7 @@ module Zenoo
               wall.x = buf[i]
               wall.y = buf[i + 1]
               wall.update_cache
-              hit = sprite.push_out_of(wall, target_root: target_root)
+              hit = sprite.push_out_of(wall)
               if hit
                 total_px += hit.push_x
                 total_py += hit.push_y
@@ -1646,25 +1636,6 @@ module Zenoo
             break unless hit_in_pass
             pass += 1
           end
-        end
-      end
-
-      if (ch = sprite.children)
-        ci = 0
-        clen = ch.length
-        while ci < clen
-          c = ch[ci]
-          unless c.vanished?
-            chit = resolve_collision_sprite(c, target_root, altitude, step_tolerance)
-            if chit
-              total_px += chit.push_x
-              total_py += chit.push_y
-              last_cx = chit.contact_x
-              last_cy = chit.contact_y
-              last_hit = chit
-            end
-          end
-          ci += 1
         end
       end
 
@@ -1748,15 +1719,6 @@ module Zenoo
           result << hit
         end
       end
-      if (ch = sprite.children)
-        i = 0
-        len = ch.length
-        while i < len
-          c = ch[i]
-          __collect_penetrations_sprite(c, altitude, step_tolerance, result) unless c.vanished?
-          i += 1
-        end
-      end
     end
 
     private
@@ -1765,15 +1727,6 @@ module Zenoo
       return false if sprite.vanished?
       if (col = sprite.collider)
         return true if collide_shape?(col, altitude, step_tolerance)
-      end
-      if (ch = sprite.children)
-        i = 0
-        len = ch.length
-        while i < len
-          c = ch[i]
-          return true if !c.vanished? && collide_sprite?(c, altitude, step_tolerance)
-          i += 1
-        end
       end
       false
     end
@@ -1822,30 +1775,15 @@ module Zenoo
 
     def penetration_sprite(sprite, altitude, step_tolerance)
       return nil if sprite.vanished?
-      best = nil
       if (col = sprite.collider)
         hit = penetration_shape(col, altitude, step_tolerance)
         if hit
           hit.part_a = sprite
           hit.part_b = self
-          best = hit
+          return hit
         end
       end
-      if (ch = sprite.children)
-        i = 0
-        len = ch.length
-        while i < len
-          c = ch[i]
-          unless c.vanished?
-            hit = penetration_sprite(c, altitude, step_tolerance)
-            if hit && (best.nil? || hit.depth > best.depth)
-              best = hit
-            end
-          end
-          i += 1
-        end
-      end
-      best
+      nil
     end
 
     def penetration_shape(col_shape, altitude, step_tolerance)

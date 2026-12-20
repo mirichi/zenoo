@@ -95,8 +95,8 @@ class FabrikTentacle
     i = 1
     while i < n - 1
       b = @bones[i]
-      p0x = b.world_pivot_x
-      p0y = b.world_pivot_y
+      p0x = b.world_x
+      p0y = b.world_y
       p1x = b.tip_world_x
       p1y = b.tip_world_y
       t0 = 1.0 - (i.to_f / n)

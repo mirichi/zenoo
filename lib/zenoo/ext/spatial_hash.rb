@@ -81,30 +81,12 @@ module Zenoo
           next unless item
           next if item.vanished?
 
-          if item.is_a?(Sprite)
-            c = item.collider
-            ch = item.children
-            if c && (ch.nil? || ch.empty?)
-              x = c.center_x
-              y = c.center_y
-              r = c.bounding_radius
-            else
-              sp_bounds = [1.0e30, 1.0e30, -1.0e30, -1.0e30, false]
-              __expand_sprite_xy_bounds(item, sp_bounds)
-              next unless sp_bounds[4]
-              x = (sp_bounds[0] + sp_bounds[2]) * 0.5
-              y = (sp_bounds[1] + sp_bounds[3]) * 0.5
-              hx = (sp_bounds[2] - sp_bounds[0]) * 0.5
-              hy = (sp_bounds[3] - sp_bounds[1]) * 0.5
-              r = Math.hypot(hx, hy)
-            end
-          else
-            c = item.collider
-            next unless c
-            x = c.center_x
-            y = c.center_y
-            r = c.bounding_radius
-          end
+          c = item.collider
+          next unless c
+          c.update_cache if c.dirty?
+          x = c.center_x
+          y = c.center_y
+          r = c.bounding_radius
 
           cx = (x * inv).floor + HALF_STRIDE
           cy = (y * inv).floor + HALF_STRIDE
@@ -230,29 +212,6 @@ module Zenoo
                 end
               end
             end
-          end
-        end
-      end
-
-      def __expand_sprite_xy_bounds(sprite, bounds)
-        if (c = sprite.collider)
-          c.update_cache if c.dirty?
-          cr = c.bounding_radius
-          cx = c.center_x
-          cy = c.center_y
-          bounds[0] = cx - cr if (cx - cr) < bounds[0]
-          bounds[1] = cy - cr if (cy - cr) < bounds[1]
-          bounds[2] = cx + cr if (cx + cr) > bounds[2]
-          bounds[3] = cy + cr if (cy + cr) > bounds[3]
-          bounds[4] = true
-        end
-        if (ch = sprite.children) && !ch.empty?
-          i = 0
-          len = ch.length
-          while i < len
-            child = ch[i]
-            __expand_sprite_xy_bounds(child, bounds) if child && !child.vanished?
-            i += 1
           end
         end
       end

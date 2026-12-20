@@ -79,7 +79,7 @@ hip_r = Bone.new(12.0, 0.0, parent: pelvis, name: "Hip_R")  # 手前脚の股関
 thigh_r, calf_r = Bone.chain(hip_r, [LEG_UPPER, LEG_LOWER], name_prefix: "LegR")
 
 # ----------------------------------------------------
-# 剣と腕IK用のターゲットSprite階層（両手持ち）
+# 剣と腕IK用のターゲットBone階層（両手持ち）
 # 肩（Shoulder）を中心とする回転アーム shoulder_sword_pivot を配置し、
 # その先端に手元（sword_pivot）を配置することで「肩主導の豪快な振り」を実現。
 # ----------------------------------------------------
@@ -88,17 +88,17 @@ SWORD_WINDUP_ANGLE = -115.0 # 肩中心の振りかぶり (背後・上段へ腕
 SWORD_SLASH_ANGLE  =   85.0 # 肩中心の振り下ろし (前下方へ腕ごと豪快に振り抜く)
 
 # 1. 肩の回転ピボット (手前肩の位置 X=55, Y=12 に配置)
-shoulder_sword_pivot = Sprite.new(55.0, 12.0, parent: spine)
+shoulder_sword_pivot = Bone.new(55.0, 12.0, parent: spine)
 shoulder_sword_pivot.angle = 0.0
 
 # 2. 手元（グリップ中心）: 肩の子としてユーザー調整の構え位置 (10, 70) に配置
 # これにより shoulder_sword_pivot.angle = 0 のとき、spineから見て (65, 82) に完全一致
-sword_pivot = Sprite.new(10.0, 70.0, parent: shoulder_sword_pivot)
+sword_pivot = Bone.new(10.0, 70.0, parent: shoulder_sword_pivot)
 sword_pivot.angle = SWORD_READY_ANGLE
 
 # 3. グリップ上の両手: 右手が上（刀身寄り +10px）、左手が下（柄尻寄り -10px）
-sword_target_r = Sprite.new(10.0, 0.0, parent: sword_pivot) # 右手ターゲット（上・鍔寄り）
-sword_target_l = Sprite.new(-10.0, 0.0, parent: sword_pivot) # 左手ターゲット（下・柄尻寄り）
+sword_target_r = Bone.new(10.0, 0.0, parent: sword_pivot) # 右手ターゲット（上・鍔寄り）
+sword_target_l = Bone.new(-10.0, 0.0, parent: sword_pivot) # 左手ターゲット（下・柄尻寄り）
 
 # 走行・アニメーション状態変数
 speed = 260.0               # 移動速度 (px/s)
@@ -212,7 +212,7 @@ Window.loop(SCREEN_WIDTH, SCREEN_HEIGHT, "Zenoo - Procedural Runner & Sword IK")
       .call { is_slashing = false }
   end
 
-  # Sprite の Tweenable 更新 (親を更新することで子 sword_pivot も再帰更新される)
+  # Bone の Tweenable 更新 (親を更新することで子 sword_pivot も再帰更新される)
   shoulder_sword_pivot.update
 
   # 速度のスムーズ補間
@@ -319,13 +319,13 @@ Window.loop(SCREEN_WIDTH, SCREEN_HEIGHT, "Zenoo - Procedural Runner & Sword IK")
 
   # --- 両腕IKの解決 (bend: -1.0 肘後ろ曲がり) ---
   # 右手（手前手: 鍔寄り）
-  target_hand_rx = sword_target_r.world_pivot_x
-  target_hand_ry = sword_target_r.world_pivot_y
+  target_hand_rx = sword_target_r.world_x
+  target_hand_ry = sword_target_r.world_y
   Bone.solve_two_bone(upper_arm_r, forearm_r, target_hand_rx, target_hand_ry, bend: -1.0)
 
   # 左手（奥手: 柄尻寄り）
-  target_hand_lx = sword_target_l.world_pivot_x
-  target_hand_ly = sword_target_l.world_pivot_y
+  target_hand_lx = sword_target_l.world_x
+  target_hand_ly = sword_target_l.world_y
   Bone.solve_two_bone(upper_arm_l, forearm_l, target_hand_lx, target_hand_ly, bend: -1.0)
 
   # 剣の切っ先位置の計算 & 斬撃軌跡トレイルの記録
@@ -416,9 +416,9 @@ Window.loop(SCREEN_WIDTH, SCREEN_HEIGHT, "Zenoo - Procedural Runner & Sword IK")
     # ボーン階層の可視化
     pelvis.draw_debug(color: [140, 200, 255], joint_color: [255, 220, 80], width: 4.0)
     # 肩から手元へのピボットアーム（肩中心回転の可視化）
-    Window.draw_line(shoulder_sword_pivot.world_pivot_x, shoulder_sword_pivot.world_pivot_y,
-                     sword_pivot.world_pivot_x, sword_pivot.world_pivot_y, color: [0, 255, 200, 140], width: 2.0)
-    Window.draw_circle(shoulder_sword_pivot.world_pivot_x, shoulder_sword_pivot.world_pivot_y, 4.0, color: [0, 255, 200])
+    Window.draw_line(shoulder_sword_pivot.world_x, shoulder_sword_pivot.world_y,
+                     sword_pivot.world_x, sword_pivot.world_y, color: [0, 255, 200, 140], width: 2.0)
+    Window.draw_circle(shoulder_sword_pivot.world_x, shoulder_sword_pivot.world_y, 4.0, color: [0, 255, 200])
     # 剣
     Window.draw_line(target_hand_lx, target_hand_ly, target_hand_rx, target_hand_ry, color: [180, 140, 60], width: 4.0, cap: :round)
     Window.draw_line(target_hand_rx, target_hand_ry, sword_tip_x, sword_tip_y, color: [255, 80, 80], width: 5.0, cap: :round)
@@ -433,7 +433,7 @@ Window.loop(SCREEN_WIDTH, SCREEN_HEIGHT, "Zenoo - Procedural Runner & Sword IK")
 
     # 1. 奥脚（左脚: Bone.draw_chain で一括描画）
     Bone.draw_chain([thigh_l, calf_l], start_width: 14.0, end_width: 11.0, color: col_back_leg)
-    Window.draw_circle(calf_l.world_pivot_x, calf_l.world_pivot_y, 7.0, color: col_back_sub)
+    Window.draw_circle(calf_l.world_x, calf_l.world_y, 7.0, color: col_back_sub)
     # 靴（地面傾斜 ＆ 接地アプローチ補間角度で回転）
     rad_l = foot_angle_l * Math::PI / 180.0
     cos_l = Math.cos(rad_l)
@@ -442,11 +442,11 @@ Window.loop(SCREEN_WIDTH, SCREEN_HEIGHT, "Zenoo - Procedural Runner & Sword IK")
 
     # 2. 奥腕（左腕: 柄尻を両手持ちで握る）
     Bone.draw_chain([upper_arm_l, forearm_l], start_width: 10.0, end_width: 8.0, color: col_back_leg)
-    Window.draw_circle(forearm_l.world_pivot_x, forearm_l.world_pivot_y, 6.0, color: col_back_sub)
+    Window.draw_circle(forearm_l.world_x, forearm_l.world_y, 6.0, color: col_back_sub)
     Window.draw_circle(target_hand_lx, target_hand_ly, 5.0, color: [200, 160, 50])
 
     # 3. 胴体・骨盤・頭部
-    hx, hy = head.world_pivot_x, head.world_pivot_y
+    hx, hy = head.world_x, head.world_y
     # 骨盤アーマー
     Window.draw_circle(pelvis.x, pelvis.y, 16.0, color: col_body, border_color: col_armor, border_width: 3.0)
     # 背骨・胸部
@@ -457,7 +457,7 @@ Window.loop(SCREEN_WIDTH, SCREEN_HEIGHT, "Zenoo - Procedural Runner & Sword IK")
 
     # 4. 手前脚（右脚: コアライン付き Bone.draw_chain）
     Bone.draw_chain([thigh_r, calf_r], start_width: 16.0, end_width: 12.0, color: col_front_leg, core_ratio: 0.32, core_color: col_front_sub)
-    Window.draw_circle(calf_r.world_pivot_x, calf_r.world_pivot_y, 9.0, color: [30, 45, 70], border_color: col_front_sub, border_width: 2.5)
+    Window.draw_circle(calf_r.world_x, calf_r.world_y, 9.0, color: [30, 45, 70], border_color: col_front_sub, border_width: 2.5)
     # 足裏（ブーツ: 地面傾斜 ＆ 接地アプローチ補間角度で回転）
     rad_r = foot_angle_r * Math::PI / 180.0
     cos_r = Math.cos(rad_r)

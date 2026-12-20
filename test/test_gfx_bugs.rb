@@ -298,11 +298,10 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     check.call(px_clip_off.g > 200 && px_clip_off.r < 100,
                "Image.render_to inside Window.clip(local: true) renders into offscreen Image without leaking or shifting (got=#{px_clip_off.to_a.inspect})")
 
-    # 17. Tilemap#collide? supports hierarchical Sprite without root collider
-    h_tm_parent = Sprite.new(8, 8)
-    h_tm_child = Sprite.new(0, 0, parent: h_tm_parent)
-    h_tm_child.set_collider(:circle, radius: 5)
-    check.call(tm.collide?(h_tm_parent) == true, "Tilemap#collide? detects hierarchical Sprite without root collider")
+    # 17. Tilemap#collide? supports standalone Sprite collider
+    h_tm_sp = Sprite.new(8, 8)
+    h_tm_sp.set_collider(:circle, radius: 5)
+    check.call(tm.collide?(h_tm_sp) == true, "Tilemap#collide? detects standalone Sprite collider")
 
     # 18. Shader.new(...).is_a?(Shader)
     custom_sh = Shader.new(Shaders::DEFAULT_SPRITE_FRAGMENT)
@@ -374,7 +373,7 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     ps_move_img.clear([0, 0, 0, 255])
     Image.render_to(ps_move_img) { ps_move.draw(camera: false) }
     Backend.flush_pending_images
-    check.call(ps_move.emitters[0].x == 0.0 && ps_move.emitters[0].world_x == 300.0, "ParticleSystem child emitter tracks parent world_x while keeping local x=0")
+    check.call(ps_move.emitters[0].x == 0.0 && ps_move.emitters[0].__effective_x == 300.0, "ParticleSystem child emitter tracks owner effective x while keeping local x=0")
     check.call(ps_move_img.get_pixel(50, 50).r > 200 && ps_move_img.get_pixel(300, 50).r == 0, "ParticleSystem#draw keeps world-space emitted particle at (50, 50) without warping to (300, 50)")
 
     # 21b. ParticleEmitter spark align_to_velocity at age=0 does not over-stretch from wobble rad_dir discontinuity
@@ -415,12 +414,11 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     sm.draw
     check.call(sm.instance_variable_get(:@bind_tl_x) != 120.0, "SkinnedMesh preserves original bind origin separate from moved x/y")
 
-    # 22b. ParticleEmitter < Sprite & ParticleSystem < Sprite hierarchy, world_angle, alpha, vanish!
-    pe_parent = Sprite.new(40, 60)
-    pe_parent.alpha = 128
-    pe_child = ParticleEmitter.new(
-      10, 0,
-      max_particles: 16, parent: pe_parent,
+    # 22b. ParticleSystem owner rotation, alpha, vanish! & apply_preset
+    ps_rot = ParticleSystem.new(40, 60)
+    ps_rot.alpha = 128
+    pe_child = ps_rot.add_emitter(
+      max_particles: 16,
       emitting: true, emission_rate: 1.0,
       spawn_shape: :point, lifetime: 30.0, lifetime_var: 0.0,
       speed: 4.0, speed_var: 0.0, spread: 0.0,
@@ -430,32 +428,32 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
       start_color: :white, mid_color: :white, end_color: :white,
       shape: :box, blend: :alpha, angle: 0.0
     )
+    pe_child.x = 10.0
     check.call(pe_child.is_a?(Sprite), "ParticleEmitter is a Sprite")
-    pe_parent.angle = 90.0
-    pe_parent.update
+    ps_rot.angle = 90.0
+    ps_rot.update
     pe_child.emitting = false
-    10.times { pe_parent.update }
+    10.times { ps_rot.update }
     pe_h_img = Image.new(120, 140)
     pe_h_img.clear([0, 0, 0, 255])
-    Image.render_to(pe_h_img) { pe_parent.draw }
+    Image.render_to(pe_h_img) { ps_rot.draw }
     Backend.flush_pending_images
     px_em_rot = pe_h_img.get_pixel(40, 110)
-    check.call(px_em_rot.r.between?(100, 155), "ParticleEmitter < Sprite inherits parent rotation (world_angle=90) and parent alpha (~128) via parent.update/draw (got #{px_em_rot.to_a.inspect})")
-    pe_parent.vanish!
-    check.call(pe_child.vanished?, "ParticleEmitter#vanished? becomes true when parent vanishes")
+    check.call(px_em_rot.r.between?(100, 155), "ParticleSystem propagates owner rotation (90 deg) and alpha (~128) to emitter via update/draw (got #{px_em_rot.to_a.inspect})")
+    ps_rot.vanish!
+    check.call(pe_child.vanished?, "ParticleEmitter#vanished? becomes true when owning ParticleSystem vanishes")
 
-    ps_parent = Sprite.new(25, 35)
-    ps_child = ParticleSystem.preset(:fire, 5, 5, parent: ps_parent)
-    check.call(ps_child.is_a?(Sprite) && ps_child.emitters.length == 3, "ParticleSystem.preset is a Sprite and supports parent:")
+    ps_child = ParticleSystem.preset(:fire, 5, 5)
+    check.call(ps_child.is_a?(Sprite) && ps_child.emitters.length == 3, "ParticleSystem.preset is a Sprite")
     old_first_em = ps_child.emitters[0]
     ps_child.apply_preset(:sparks)
-    check.call(ps_child.emitters.length == 1 && !ps_child.children.include?(old_first_em), "ParticleSystem#apply_preset removes old child emitters from children")
-    ps_parent.update
-    ps_parent.draw
-    ps_parent.vanish!
+    check.call(ps_child.emitters.length == 1 && !ps_child.emitters.include?(old_first_em), "ParticleSystem#apply_preset replaces old emitters")
+    ps_child.update
+    ps_child.draw
+    ps_child.vanish!
     check.call(ps_child.vanished? && ps_child.emitters[0].vanished?, "ParticleSystem and child emitters vanish with parent")
 
-    # 22c. SkinnedMesh < Sprite (Plan A: visual inheritance & draw tree without double-transform)
+    # 22c. SkinnedMesh < Sprite (standalone alpha & bone-driven translation without double-transform)
     sk_parent = Bone.new(20, 20, length: 40)
     sk_child_bone = Bone.new(40, 0, length: 40, parent: sk_parent)
     sk_img = Image.new(80, 30)
@@ -465,28 +463,27 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
       bones: [sk_parent, sk_child_bone],
       anchor: :center_left,
       div_x: 4,
-      div_y: 2,
-      parent: sk_parent
+      div_y: 2
     )
     check.call(sk_skin.is_a?(Sprite), "SkinnedMesh is a Sprite")
     sk_parent.x = 70.0
-    sk_parent.alpha = 128
+    sk_skin.alpha = 128
     sk_fbo = Image.new(200, 60)
     sk_fbo.clear([0, 0, 0, 255])
-    Image.render_to(sk_fbo) { sk_parent.draw }
+    Image.render_to(sk_fbo) { sk_skin.draw }
     Backend.flush_pending_images
     px_sk_moved = sk_fbo.get_pixel(80, 20)
     px_sk_old   = sk_fbo.get_pixel(30, 20)
     px_sk_far   = sk_fbo.get_pixel(165, 20)
     check.call(px_sk_moved.r.between?(100, 155) && px_sk_old.r == 0 && px_sk_far.r == 0,
-               "SkinnedMesh < Sprite inherits parent alpha (~128) and translates via bones without double-transform (x80=#{px_sk_moved.to_a.inspect}, x30=#{px_sk_old.to_a.inspect}, x165=#{px_sk_far.to_a.inspect})")
-    sk_parent.visible = false
+               "SkinnedMesh < Sprite respects alpha (~128) and translates via bones without double-transform (x80=#{px_sk_moved.to_a.inspect}, x30=#{px_sk_old.to_a.inspect}, x165=#{px_sk_far.to_a.inspect})")
+    sk_skin.visible = false
     sk_fbo.clear([0, 0, 0, 255])
-    Image.render_to(sk_fbo) { sk_parent.draw }
+    Image.render_to(sk_fbo) { sk_skin.draw }
     Backend.flush_pending_images
-    check.call(sk_fbo.get_pixel(80, 20).r == 0, "SkinnedMesh < Sprite skips draw when parent visible=false")
-    sk_parent.vanish!
-    check.call(sk_skin.vanished?, "SkinnedMesh#vanished? becomes true when parent vanishes")
+    check.call(sk_fbo.get_pixel(80, 20).r == 0, "SkinnedMesh < Sprite skips draw when visible=false")
+    sk_skin.vanish!
+    check.call(sk_skin.vanished?, "SkinnedMesh#vanished? becomes true after vanish!")
 
     # 23. VertexBuffer#count= 0, InstanceBuffer.new(count: 0) -> update, Mesh#dup & VertexBuffer composition
     raw_mesh.count = 0
@@ -628,12 +625,11 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     ao_sp.add_animation(:shift, [ao_dot], wait: 1, offset_x: 10.0, offset_y: 0.0)
     ao_sp.play(:shift)
 
-    ao_parent = Sprite.new(32, 32, nil, width: 4, height: 4, camera: false)
+    ao_parent = Sprite.new(32, 32, ao_dot, camera: false)
+    ao_parent.scale_y = 2.0
     ao_parent.angle = 90.0
-    ao_child = Sprite.new(0, 0, ao_dot, parent: ao_parent, camera: false)
-    ao_child.scale_y = 2.0
-    ao_child.add_animation(:shift, [ao_dot], wait: 1, offset_x: 0.0, offset_y: 10.0)
-    ao_child.play(:shift)
+    ao_parent.add_animation(:shift, [ao_dot], wait: 1, offset_x: 0.0, offset_y: 10.0)
+    ao_parent.play(:shift)
 
     ao_mesh = Mesh.grid(ao_dot, cols: 1, rows: 1)
     ao_mesh_sp = Sprite.new(32, 32, ao_mesh, camera: false)
@@ -648,12 +644,12 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     end
     Backend.flush_pending_images
     # ao_sp: (10*2, 0) rotated +90 deg -> (32, 52)
-    # ao_child: (0, 10*2) rotated +90 deg -> (12, 32)
+    # ao_parent: (0, 10*2) rotated +90 deg -> (12, 32)
     # ao_mesh_sp: (10, 0) rotated +180 deg -> (22, 32)
     check.call(ao_dst.get_pixel(32, 52).a == 255 && ao_dst.get_pixel(32, 32).a == 0,
-               "Sprite#draw_self applies scaled & rotated animation offset (got center a=#{ao_dst.get_pixel(32, 32).a}, shifted a=#{ao_dst.get_pixel(32, 52).a})")
+               "Sprite#draw applies scaled & rotated animation offset (got center a=#{ao_dst.get_pixel(32, 32).a}, shifted a=#{ao_dst.get_pixel(32, 52).a})")
     check.call(ao_dst.get_pixel(12, 32).a == 255,
-               "Child Sprite#draw_self applies scaled & rotated animation offset (got a=#{ao_dst.get_pixel(12, 32).a})")
+               "Rotated Y-scaled Sprite#draw applies animation offset (got a=#{ao_dst.get_pixel(12, 32).a})")
     check.call(ao_dst.get_pixel(22, 32).a == 255,
                "Mesh Sprite#draw_self applies rotated animation offset (got a=#{ao_dst.get_pixel(22, 32).a})")
 
@@ -761,17 +757,21 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
 
     prop_img = Image.new(80, 40)
     prop_img.clear([0, 0, 0, 255])
-    p_col = Sprite.new(10, 10, nil)
+    p_col = UI::Widget.new(10, 10, width: 4, height: 4, anchor: :center)
     p_col.color = :red
     p_col.alpha = 128
-    c_col = Sprite.new(0, 0, white_4, parent: p_col)
-    gc_col = Sprite.new(10, 0, white_4, parent: c_col)
+    c_col = UI::Widget.new(0, 0, width: 4, height: 4, anchor: :center, parent: p_col)
+    c_col.image = white_4
+    gc_col = UI::Widget.new(10, 0, width: 4, height: 4, anchor: :center, parent: c_col)
+    gc_col.image = white_4
     gc_col.alpha = 128
 
-    pa_z = Sprite.new(40, 10, nil, z: 10.0)
-    Sprite.new(0, 0, green_4, parent: pa_z, z: 1.0)
-    pb_z = Sprite.new(40, 10, nil, z: 20.0)
-    Sprite.new(0, 0, blue_4, parent: pb_z, z: -1.0)
+    pa_z = UI::Widget.new(40, 10, width: 4, height: 4, anchor: :center, z: 10.0)
+    pa_z_ch = UI::Widget.new(0, 0, width: 4, height: 4, anchor: :center, parent: pa_z, z: 1.0)
+    pa_z_ch.image = green_4
+    pb_z = UI::Widget.new(40, 10, width: 4, height: 4, anchor: :center, z: 20.0)
+    pb_z_ch = UI::Widget.new(0, 0, width: 4, height: 4, anchor: :center, parent: pb_z, z: -1.0)
+    pb_z_ch.image = blue_4
 
     Image.render_to(prop_img) do
       p_col.draw
@@ -783,28 +783,31 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     px_gc_col = prop_img.get_pixel(20, 10)
     px_z = prop_img.get_pixel(40, 10)
     check.call(px_c_col.r > 100 && px_c_col.r < 160 && px_c_col.g < 10 && px_c_col.b < 10 && px_gc_col.r > 40 && px_gc_col.r < px_c_col.r,
-               "Sprite hierarchy multiplies color and alpha to children/grandchildren (child=#{px_c_col.to_a.inspect}, grand=#{px_gc_col.to_a.inspect})")
+               "UI::Widget hierarchy multiplies color and alpha to children/grandchildren (child=#{px_c_col.to_a.inspect}, grand=#{px_gc_col.to_a.inspect})")
     check.call(px_z.b > 200 && px_z.g < 20,
-               "Sprite hierarchy adds parent z to child relative z (got=#{px_z.to_a.inspect})")
+               "UI::Widget hierarchy adds parent z to child relative z (got=#{px_z.to_a.inspect})")
 
     cam_img = Image.new(40, 40)
     cam_img.clear([0, 0, 0, 255])
     shift_cam = Camera.new(x: 120.0, y: 120.0, offset_x: 0.0, offset_y: 0.0)
-    p_cam = Sprite.new(15, 20, nil, camera: false)
-    Sprite.new(0, 0, green_4, parent: p_cam, camera: true)
+    p_cam = UI::Widget.new(15, 20, width: 4, height: 4, anchor: :center, camera: false)
+    p_cam_ch = UI::Widget.new(0, 0, width: 4, height: 4, anchor: :center, parent: p_cam)
+    p_cam_ch.image = green_4
     Image.render_to(cam_img) do
       Window.camera(shift_cam) { p_cam.draw }
     end
     Backend.flush_pending_images
     px_cam = cam_img.get_pixel(15, 20)
     check.call(px_cam.g > 200 && px_cam.r < 20,
-               "Sprite hierarchy propagates camera: false to children under active camera (got=#{px_cam.to_a.inspect})")
+               "UI::Widget hierarchy propagates camera: false to children under active camera (got=#{px_cam.to_a.inspect})")
 
     blend_img = Image.new(40, 20)
     blend_img.clear([255, 0, 0, 255])
-    p_blend = Sprite.new(8, 8, nil, blend: :add)
-    Sprite.new(0, 0, green_4, parent: p_blend)
-    Sprite.new(12, 0, blue_4, parent: p_blend, blend: :alpha)
+    p_blend = UI::Widget.new(8, 8, width: 4, height: 4, anchor: :center, blend: :add)
+    p_b1 = UI::Widget.new(0, 0, width: 4, height: 4, anchor: :center, parent: p_blend)
+    p_b1.image = green_4
+    p_b2 = UI::Widget.new(12, 0, width: 4, height: 4, anchor: :center, parent: p_blend, blend: :alpha)
+    p_b2.image = blue_4
     Image.render_to(blend_img) do
       p_blend.draw
     end
@@ -812,7 +815,7 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     px_b_inh = blend_img.get_pixel(8, 8)
     px_b_ovr = blend_img.get_pixel(20, 8)
     check.call(px_b_inh.r > 200 && px_b_inh.g > 200 && px_b_ovr.r < 20 && px_b_ovr.b > 200,
-               "Sprite hierarchy inherits parent blend and respects child override (inh=#{px_b_inh.to_a.inspect}, ovr=#{px_b_ovr.to_a.inspect})")
+               "UI::Widget hierarchy inherits parent blend and respects child override (inh=#{px_b_inh.to_a.inspect}, ovr=#{px_b_ovr.to_a.inspect})")
 
     tint_frag = <<~GLSL
       #version 330 core
@@ -833,9 +836,11 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     sh_blue = Shader.new(blue_frag)
     sh_img = Image.new(40, 20)
     sh_img.clear([0, 0, 0, 255])
-    p_sh = Sprite.new(8, 8, nil, shader: sh_tint, uniforms: { u_tint: [0.0, 1.0, 0.0, 1.0] })
-    Sprite.new(0, 0, white_4, parent: p_sh)
-    Sprite.new(12, 0, white_4, parent: p_sh, shader: sh_blue)
+    p_sh = UI::Widget.new(8, 8, width: 4, height: 4, anchor: :center, shader: sh_tint, uniforms: { u_tint: [0.0, 1.0, 0.0, 1.0] })
+    p_sh1 = UI::Widget.new(0, 0, width: 4, height: 4, anchor: :center, parent: p_sh)
+    p_sh1.image = white_4
+    p_sh2 = UI::Widget.new(12, 0, width: 4, height: 4, anchor: :center, parent: p_sh, shader: sh_blue)
+    p_sh2.image = white_4
     Image.render_to(sh_img) do
       p_sh.draw
     end
@@ -843,21 +848,23 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     px_sh_inh = sh_img.get_pixel(8, 8)
     px_sh_ovr = sh_img.get_pixel(20, 8)
     check.call(px_sh_inh.g > 200 && px_sh_inh.r < 20 && px_sh_ovr.b > 200 && px_sh_ovr.r < 20,
-               "Sprite hierarchy inherits shader/uniforms and allows child shader override (inh=#{px_sh_inh.to_a.inspect}, ovr=#{px_sh_ovr.to_a.inspect})")
+               "UI::Widget hierarchy inherits shader/uniforms and allows child shader override (inh=#{px_sh_inh.to_a.inspect}, ovr=#{px_sh_ovr.to_a.inspect})")
 
-    sub_cls = Class.new(Sprite) do
+    sub_cls = Class.new(UI::Widget) do
       def draw
         super
       end
     end
     dir_img = Image.new(40, 20)
     dir_img.clear([0, 0, 0, 255])
-    p_dir = Sprite.new(8, 8, nil)
+    p_dir = UI::Widget.new(8, 8, width: 4, height: 4, anchor: :center)
     p_dir.color = :red
-    c_dir = Sprite.new(0, 0, white_4, parent: p_dir)
-    p_sub = Sprite.new(20, 8, nil)
+    c_dir = UI::Widget.new(0, 0, width: 4, height: 4, anchor: :center, parent: p_dir)
+    c_dir.image = white_4
+    p_sub = UI::Widget.new(20, 8, width: 4, height: 4, anchor: :center)
     p_sub.color = :green
-    sub_cls.new(0, 0, white_4, parent: p_sub)
+    sub_ch = sub_cls.new(0, 0, width: 4, height: 4, anchor: :center, parent: p_sub)
+    sub_ch.image = white_4
     Image.render_to(dir_img) do
       c_dir.draw
       p_sub.draw
@@ -866,7 +873,7 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     px_dir = dir_img.get_pixel(8, 8)
     px_sub = dir_img.get_pixel(20, 8)
     check.call(px_dir.r > 200 && px_dir.g < 20 && px_sub.g > 200 && px_sub.r < 20,
-               "Direct child.draw and Sprite subclass def draw propagate ancestor properties (dir=#{px_dir.to_a.inspect}, sub=#{px_sub.to_a.inspect})")
+               "Direct child.draw and UI::Widget subclass def draw propagate ancestor properties (dir=#{px_dir.to_a.inspect}, sub=#{px_sub.to_a.inspect})")
 
     # 31. Window.clip preserves global Z order by default (z: nil) and isolates when z: is explicit
     c_nil_img = Image.new(32, 32)
@@ -1092,12 +1099,12 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     # 28. Collision::Shape#draw_debug and Sprite#draw_collider / Sprite.draw_colliders execute cleanly in GFX loop
     dbg_sp1 = Sprite.new(80, 80, nil, width: 32, height: 24)
     dbg_sp1.set_collider(:rect, radius: 4)
-    dbg_sp2 = Sprite.new(24, 0, nil, parent: dbg_sp1)
+    dbg_sp2 = Sprite.new(104, 80)
     dbg_sp2.set_collider(:circle, radius: 10)
     dbg_poly = Collision::Polygon.new([[0, -10], [12, 8], [-12, 8]], x: 160, y: 80)
     dbg_pt = Collision::Point.new(200, 80)
     dbg_skew_rrect = Collision::Rect.new(250, 80, 36, 20, radius: 6, angle: 20, scale_x: 1.5, scale_y: 0.8)
-    Sprite.draw_colliders([dbg_sp1])
+    Sprite.draw_colliders([dbg_sp1, dbg_sp2])
     dbg_poly.draw_debug
     dbg_pt.draw_debug
     dbg_skew_rrect.draw_debug

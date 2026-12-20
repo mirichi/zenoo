@@ -89,12 +89,8 @@ module Zenoo
       # - 戻り値: `Zenoo::Collision::Hit` | `nil`
       def penetration(other)
         return nil if other.nil? || other.vanished?
-        if other.is_a?(Sprite)
-          other.penetration_against_shape(self)
-        else
-          col_b = other.collider
-          col_b ? Collision.penetration(self, col_b) : nil
-        end
+        col_b = other.collider
+        col_b ? Collision.penetration(self, col_b) : nil
       end
     end
 
@@ -803,184 +799,52 @@ module Zenoo
   end
 
   class Sprite
-    # 衝突めり込み量・押し出しベクトルを取得 (MTV: 自身または子スプライトの中で最深のめり込みを検出)
-    # 返却される `Collision::Hit` の `part_a` / `part_b` から衝突した部位を取得できます。
+    # 衝突めり込み量・押し出しベクトルを取得 (MTV)
+    # 返却される `Collision::Hit` の `part_a` / `part_b` に `self` / `other` を設定して返します。
     #
     # - `other` (`Sprite`, `Collision::Shape`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
     # - 戻り値: `Collision::Hit`, `nil` 衝突している場合は押し出しベクトル情報、非衝突時は `nil`
     def penetration(other)
       return nil if @__zen_vanished || other.nil? || other.vanished?
-
-      best = nil
-
-      if (col_a = self.collider)
-        if other.is_a?(Sprite)
-          best = other.penetration_against_shape(col_a, self)
-        else
-          col_b = other.collider
-          if col_b
-            hit = Collision.penetration(col_a, col_b)
-            if hit
-              hit.part_a = self
-              hit.part_b = other
-              best = hit
-            end
-          end
-        end
-        return best if @__zen_children.nil?
+      col_a = self.collider
+      col_b = other.collider
+      return nil unless col_a && col_b
+      hit = Collision.penetration(col_a, col_b)
+      if hit
+        hit.part_a = self
+        hit.part_b = other
       end
-
-      if (ch = @__zen_children)
-        i = 0
-        len = ch.length
-        while i < len
-          c = ch[i]
-          unless c.vanished?
-            hit = c.penetration(other)
-            if hit && (best.nil? || hit.depth > best.depth)
-              best = hit
-            end
-          end
-          i += 1
-        end
-      end
-
-      best
+      hit
     end
 
-    # other と衝突している自分自身および子孫スプライトの全部位 Hit 配列を取得
+    # other と衝突している Hit 配列を取得（単体スプライトのため最大 1 要素）
     #
     # - `other` (`Sprite`, `Collision::Shape`, `nil`): 判定対象（独自オブジェクトは `vanished?`, `collider` が必要）
-    # - 戻り値: `Array<Collision::Hit>` 衝突中の全部位 Hit 配列（`part_a` / `part_b` 付き）
+    # - 戻り値: `Array<Collision::Hit>`
     def penetrations(other)
-      return [] if @__zen_vanished || other.nil? || other.vanished?
-      result = []
-      collect_penetrations(other, result)
-      result
-    end
-
-    # @api private
-    def collect_penetrations(other, result)
-      return if @__zen_vanished
-      if (col_a = self.collider)
-        if other.is_a?(Sprite)
-          other.collect_penetrations_against_shape(col_a, self, result)
-        else
-          col_b = other.collider
-          if col_b
-            hit = Collision.penetration(col_a, col_b)
-            if hit
-              hit.part_a = self
-              hit.part_b = other
-              result << hit
-            end
-          end
-        end
-      end
-
-      if (ch = @__zen_children)
-        i = 0
-        len = ch.length
-        while i < len
-          c = ch[i]
-          c.collect_penetrations(other, result) unless c.vanished?
-          i += 1
-        end
-      end
-    end
-
-    # @api private
-    def penetration_against_shape(shape, owner_a = nil)
-      return nil if @__zen_vanished
-      best = nil
-      if (col_b = self.collider)
-        hit = Collision.penetration(shape, col_b)
-        if hit
-          hit.part_a = owner_a
-          hit.part_b = self
-          best = hit
-        end
-        return best if @__zen_children.nil?
-      end
-
-      if (ch = @__zen_children)
-        i = 0
-        len = ch.length
-        while i < len
-          c = ch[i]
-          unless c.vanished?
-            hit = c.penetration_against_shape(shape, owner_a)
-            if hit && (best.nil? || hit.depth > best.depth)
-              best = hit
-            end
-          end
-          i += 1
-        end
-      end
-      best
-    end
-
-    # @api private
-    def collect_penetrations_against_shape(shape, owner_a, result)
-      return if @__zen_vanished
-      if (col_b = self.collider)
-        hit = Collision.penetration(shape, col_b)
-        if hit
-          hit.part_a = owner_a
-          hit.part_b = self
-          result << hit
-        end
-      end
-
-      if (ch = @__zen_children)
-        i = 0
-        len = ch.length
-        while i < len
-          c = ch[i]
-          c.collect_penetrations_against_shape(shape, owner_a, result) unless c.vanished?
-          i += 1
-        end
-      end
+      hit = penetration(other)
+      hit ? [hit] : []
     end
 
     # other から自動的にめり込み解消 (位置を直接更新)
     # other が配列の場合は各オブジェクトに対して順次押し出しを行う
-    # target_root: true の場合、子パーツが衝突しても関節が外れないようルート親（キャラクター全体）を押し出します
     #
     # - `other` (`Sprite`, `Collision::Shape`, `Array`, `nil`): 押し出し元の障害物
-    # - `target_root:` (`Boolean`): 子パーツ衝突時にルート親全体を移動させるか（デフォルト: `true`）
     # - 戻り値: `Collision::Hit`, `Array<Collision::Hit>`, `nil`
-    def push_out_of(other, target_root: true)
+    def push_out_of(other)
       return nil if @__zen_vanished || other.nil?
       if other.is_a?(Array)
         resolved_hits = []
         other.each do |item|
-          hit = push_out_of(item, target_root: target_root)
+          hit = push_out_of(item)
           resolved_hits << hit if hit
         end
         resolved_hits.empty? ? nil : resolved_hits
       else
         hit = penetration(other)
         if hit
-          if target_root && @__zen_parent
-            r = root
-            r.x += hit.push_x
-            r.y += hit.push_y
-          elsif (p = @__zen_parent)
-            ox = hit.push_x
-            oy = hit.push_y
-            p_cos = p.world_cos
-            p_sin = p.world_sin
-            p_sx = p.world_scale_x
-            p_sy = p.world_scale_y
-            rx = ox * p_cos + oy * p_sin
-            ry = -ox * p_sin + oy * p_cos
-            self.x += (p_sx.abs > 0.0001 ? rx / p_sx : rx)
-            self.y += (p_sy.abs > 0.0001 ? ry / p_sy : ry)
-          else
-            self.x += hit.push_x
-            self.y += hit.push_y
-          end
+          self.x += hit.push_x
+          self.y += hit.push_y
           hit
         else
           nil

@@ -1,19 +1,20 @@
 # frozen_string_literal: true
 
 require_relative '../lib/zenoo'
+require 'zenoo/ext/bone'
 require 'zenoo/ext/penetration'
 
 # ==============================================================================
-# Zenoo - 多関節スプライト (2Dボーン & 親子階層コライダー同期) デモ
+# Zenoo - 多関節スプライト (Bone 階層 & Sprite 同期・コライダー判定) デモ
 #
 # 特徴:
-#   1. 階層化されたSprite構造:
+#   1. 階層化された Bone 構造:
 #      Body (胴体)
 #      ├── Head (頭部)
 #      ├── Left Arm (肩 -> 肘 -> シールド[Circleコライダー])
 #      ├── Right Arm (肩 -> 肘 -> 大剣[Rectコライダー])
 #      └── Legs (左右の太もも -> 膝)
-#   2. 親の移動・回転・拡縮がすべての関節と武器・防具のコライダーへ完全同期
+#   2. 親の移動・回転・拡縮が Bone 階層経由ですべての関節と武器・防具の Sprite / コライダーへ完全同期
 #   3. 各関節はアンカー・ピボット基準で自然に回転 (肘を曲げる、剣を振るなど)
 #
 # 操作方法:
@@ -113,37 +114,66 @@ end
 @shield_img    = create_shield_image
 @target_img    = create_target_image
 
-# 1. 胴体 (ルート)
-@body = Sprite.new(640, 380, @body_img, anchor: :center, pivot: :center, z: 0)
+# 1. 胴体 (ルートボーン & スプライト)
+@body_bone = Bone.new(640, 380, name: :body)
+@body      = Sprite.new(640, 380, @body_img, anchor: :center, pivot: :center, z: 0)
 
 # 2. 頭部 (胴体の上端に接続)
-@head = Sprite.new(0, -38, @head_img, anchor: :bottom_center, pivot: :bottom_center, parent: @body, z: 1)
+@head_bone = Bone.new(0, -38, parent: @body_bone, name: :head)
+@head      = Sprite.new(0, 0, @head_img, anchor: :bottom_center, pivot: :bottom_center, z: 1)
 
 # 3. 左腕 (シールド装備腕)
-# 肩関節: 胴体左肩(-22, -18) に top_center で接続
-@arm_l1 = Sprite.new(-22, -18, @upper_arm_img, anchor: :top_center, pivot: :top_center, parent: @body, z: 2)
-# 肘関節: 上腕先端(0, 38) に接続
-@arm_l2 = Sprite.new(0, 38, @forearm_img, anchor: :top_center, pivot: :top_center, parent: @arm_l1, z: 2)
-# シールド: 前腕下部(0, 36) に中心アンカーで接続
-@shield = Sprite.new(0, 36, @shield_img, anchor: :center, pivot: :center, parent: @arm_l2, z: 3)
+# 肩関節: 胴体左肩(-22, -18)
+@arm_l1_bone = Bone.new(-22, -18, parent: @body_bone, name: :arm_l1)
+@arm_l1      = Sprite.new(0, 0, @upper_arm_img, anchor: :top_center, pivot: :top_center, z: 2)
+# 肘関節: 上腕先端(0, 38)
+@arm_l2_bone = Bone.new(0, 38, parent: @arm_l1_bone, name: :arm_l2)
+@arm_l2      = Sprite.new(0, 0, @forearm_img, anchor: :top_center, pivot: :top_center, z: 4)
+# シールド: 前腕下部(0, 36)
+@shield_bone = Bone.new(0, 36, parent: @arm_l2_bone, name: :shield)
+@shield      = Sprite.new(0, 0, @shield_img, anchor: :center, pivot: :center, z: 7)
 @shield.set_collider(:circle, radius: 24)
 
 # 4. 右腕 (大剣装備腕)
-# 肩関節: 胴体右肩(22, -18) に top_center で接続
-@arm_r1 = Sprite.new(22, -18, @upper_arm_img, anchor: :top_center, pivot: :top_center, parent: @body, z: 2)
-# 肘関節: 上腕先端(0, 38) に接続
-@arm_r2 = Sprite.new(0, 38, @forearm_img, anchor: :top_center, pivot: :top_center, parent: @arm_r1, z: 2)
-# 刀剣: 前腕手首(0, 36) に柄の部分(anchor: [0.5, 0.9])で接続
-@sword = Sprite.new(0, 36, @sword_img, anchor: [0.5, 0.9], pivot: [0.5, 0.9], parent: @arm_r2, z: 3)
+# 肩関節: 胴体右肩(22, -18)
+@arm_r1_bone = Bone.new(22, -18, parent: @body_bone, name: :arm_r1)
+@arm_r1      = Sprite.new(0, 0, @upper_arm_img, anchor: :top_center, pivot: :top_center, z: 2)
+# 肘関節: 上腕先端(0, 38)
+@arm_r2_bone = Bone.new(0, 38, parent: @arm_r1_bone, name: :arm_r2)
+@arm_r2      = Sprite.new(0, 0, @forearm_img, anchor: :top_center, pivot: :top_center, z: 4)
+# 刀剣: 前腕手首(0, 36) に柄の部分(anchor: [0.5, 0.9])で配置
+@sword_bone = Bone.new(0, 36, parent: @arm_r2_bone, name: :sword)
+@sword      = Sprite.new(0, 0, @sword_img, anchor: [0.5, 0.9], pivot: [0.5, 0.9], z: 7)
 # 刀身部分に矩形コライダーを設定 (オフセットで刀身の重心に配置)
 @sword.set_collider(:rect, width: 14, height: 86, offset_y: -42)
 
 # 5. 脚部 (左右: 胴体の奥に描画)
-@leg_l1 = Sprite.new(-16, 32, @thigh_img, anchor: :top_center, pivot: :top_center, parent: @body, z: -1)
-@leg_l2 = Sprite.new(0, 42, @shin_img, anchor: :top_center, pivot: :top_center, parent: @leg_l1, z: -1)
+@leg_l1_bone = Bone.new(-16, 32, parent: @body_bone, name: :leg_l1)
+@leg_l1      = Sprite.new(0, 0, @thigh_img, anchor: :top_center, pivot: :top_center, z: -1)
+@leg_l2_bone = Bone.new(0, 42, parent: @leg_l1_bone, name: :leg_l2)
+@leg_l2      = Sprite.new(0, 0, @shin_img, anchor: :top_center, pivot: :top_center, z: -2)
 
-@leg_r1 = Sprite.new(16, 32, @thigh_img, anchor: :top_center, pivot: :top_center, parent: @body, z: -1)
-@leg_r2 = Sprite.new(0, 42, @shin_img, anchor: :top_center, pivot: :top_center, parent: @leg_r1, z: -1)
+@leg_r1_bone = Bone.new(16, 32, parent: @body_bone, name: :leg_r1)
+@leg_r1      = Sprite.new(0, 0, @thigh_img, anchor: :top_center, pivot: :top_center, z: -1)
+@leg_r2_bone = Bone.new(0, 42, parent: @leg_r1_bone, name: :leg_r2)
+@leg_r2      = Sprite.new(0, 0, @shin_img, anchor: :top_center, pivot: :top_center, z: -2)
+
+# 全パーツの一括描画用配列
+@parts = [@leg_l2, @leg_l1, @leg_r2, @leg_r1, @body, @head, @arm_l1, @arm_l2, @arm_r1, @arm_r2, @shield, @sword]
+@bone_bindings = [
+  [@body_bone,   @body],
+  [@head_bone,   @head],
+  [@arm_l1_bone, @arm_l1],
+  [@arm_l2_bone, @arm_l2],
+  [@shield_bone, @shield],
+  [@arm_r1_bone, @arm_r1],
+  [@arm_r2_bone, @arm_r2],
+  [@sword_bone,  @sword],
+  [@leg_l1_bone, @leg_l1],
+  [@leg_l2_bone, @leg_l2],
+  [@leg_r1_bone, @leg_r1],
+  [@leg_r2_bone, @leg_r2]
+]
 
 # 浮遊ターゲット群
 @targets = []
@@ -176,17 +206,17 @@ Window.loop(1280, 720, "Zenoo - Articulated Sprite & Hierarchical Collision Demo
   my = Input.mouse_y
 
   # 胴体位置をマウスへスムーズに追従
-  @body.x += (mx - @body.x) * 0.08
-  @body.y += (my - @body.y) * 0.08
+  @body_bone.x += (mx - @body_bone.x) * 0.08
+  @body_bone.y += (my - @body_bone.y) * 0.08
 
   # [Q] / [E] または [A] / [D] でキャラクター全体の自転
-  @body.angle += 2.5 if Input.key_pressed?(:e) || Input.key_pressed?(:d)
-  @body.angle -= 2.5 if Input.key_pressed?(:q) || Input.key_pressed?(:a)
+  @body_bone.angle += 2.5 if Input.key_pressed?(:e) || Input.key_pressed?(:d)
+  @body_bone.angle -= 2.5 if Input.key_pressed?(:q) || Input.key_pressed?(:a)
 
   # [W] / [S] でキャラクター全体のスケール変更 (すべての関節が正しく拡大縮小)
-  @body.scale_x = [@body.scale_x + 0.02, 2.5].min if Input.key_pressed?(:w)
-  @body.scale_x = [@body.scale_x - 0.02, 0.5].max if Input.key_pressed?(:s)
-  @body.scale_y = @body.scale_x
+  @body_bone.scale_x = [@body_bone.scale_x + 0.02, 2.5].min if Input.key_pressed?(:w)
+  @body_bone.scale_x = [@body_bone.scale_x - 0.02, 0.5].max if Input.key_pressed?(:s)
+  @body_bone.scale_y = @body_bone.scale_x
 
   # 剣のスイング攻撃 (クリック / SPACE)
   if Input.mouse_push?(:left) || Input.key_push?(:space)
@@ -197,33 +227,38 @@ Window.loop(1280, 720, "Zenoo - Articulated Sprite & Hierarchical Collision Demo
     @sword_swing = [@sword_swing - 0.06, 0.0].max
     swing_ratio = Math.sin(@sword_swing * Math::PI)
     # 斬撃モーション: 肩と肘と手首が連動して大きく前方に一閃！
-    @arm_r1.angle = -40.0 + swing_ratio * 110.0
-    @arm_r2.angle = 20.0 + swing_ratio * 50.0
-    @sword.angle  = -20.0 + swing_ratio * 70.0
+    @arm_r1_bone.angle = -40.0 + swing_ratio * 110.0
+    @arm_r2_bone.angle = 20.0 + swing_ratio * 50.0
+    @sword_bone.angle  = -20.0 + swing_ratio * 70.0
   else
     # 通常のアイドルモーション (呼吸・構えの揺れ)
     idle_wave = Math.sin(@time * 2.0)
-    @arm_r1.angle = -25.0 + idle_wave * 8.0
-    @arm_r2.angle = 45.0  + idle_wave * 12.0
-    @sword.angle  = 15.0  + idle_wave * 5.0
+    @arm_r1_bone.angle = -25.0 + idle_wave * 8.0
+    @arm_r2_bone.angle = 45.0  + idle_wave * 12.0
+    @sword_bone.angle  = 15.0  + idle_wave * 5.0
   end
 
   # 左腕 (シールド側): ゆらゆらと防御姿勢を維持
   shield_wave = Math.cos(@time * 2.0)
-  @arm_l1.angle = 30.0 + shield_wave * 6.0
-  @arm_l2.angle = -35.0 - shield_wave * 8.0
-  @shield.angle = -shield_wave * 15.0
+  @arm_l1_bone.angle = 30.0 + shield_wave * 6.0
+  @arm_l2_bone.angle = -35.0 - shield_wave * 8.0
+  @shield_bone.angle = -shield_wave * 15.0
 
   # 頭部: わずかに上下に頷く
-  @head.angle = Math.sin(@time * 1.5) * 4.0
+  @head_bone.angle = Math.sin(@time * 1.5) * 4.0
 
   # 脚部: 待機歩行ステップ (左右交互)
   walk_l = Math.sin(@time * 3.0)
   walk_r = Math.sin(@time * 3.0 + Math::PI)
-  @leg_l1.angle = walk_l * 12.0
-  @leg_l2.angle = [walk_l * 15.0, 0.0].max # 膝は後ろ向きにのみ曲がる
-  @leg_r1.angle = walk_r * 12.0
-  @leg_r2.angle = [walk_r * 15.0, 0.0].max
+  @leg_l1_bone.angle = walk_l * 12.0
+  @leg_l2_bone.angle = [walk_l * 15.0, 0.0].max # 膝は後ろ向きにのみ曲がる
+  @leg_r1_bone.angle = walk_r * 12.0
+  @leg_r2_bone.angle = [walk_r * 15.0, 0.0].max
+
+  # Bone 階層のワールド姿勢を各パーツの Sprite へ同期
+  @bone_bindings.each do |bone, sprite|
+    bone.apply_to(sprite)
+  end
 
   # コライダー表示切り替え & ターゲット再配置
   @show_colliders = !@show_colliders if Input.key_push?(:c)
@@ -235,20 +270,17 @@ Window.loop(1280, 720, "Zenoo - Articulated Sprite & Hierarchical Collision Demo
     t.angle += 0.5
   end
 
-  # 衝突判定 (階層スプライトの自動伝搬: 親 @body から当たった部位 hit_parts を一括判定)
-  # 親がどんなに回転・拡大縮小・スイングしていても、自動でワールド同期されます！
+  # 衝突判定 (同期済みの各パーツ Sprite コライダーとターゲットを直接判定)
   sword_hit_count = 0
   shield_hit_count = 0
 
   @targets.each do |target|
-    parts = @body.hit_parts(target)
-
-    if parts.include?(@sword)
+    if @sword.collide?(target)
       # 剣で斬撃中: 赤く激しく発光 & 弾き飛ばし
       target.color = [255, 60, 80, 255]
       sword_hit_count += 1
       target.push_out_of(@sword)
-    elsif parts.include?(@shield)
+    elsif @shield.collide?(target)
       # シールドで防御中: シアンに発光
       target.color = [0, 240, 255, 255]
       shield_hit_count += 1
@@ -268,20 +300,20 @@ Window.loop(1280, 720, "Zenoo - Articulated Sprite & Hierarchical Collision Demo
   # ターゲットスプライト描画
   Sprite.draw(@targets)
 
-  # 多関節キャラの描画 (親 @body を描画するだけで、階層下の子スプライトが自動で再帰描画される)
-  @body.draw
+  # 多関節キャラの描画 (全パーツを一括描画)
+  Sprite.draw(@parts)
 
   # コライダー幾何形状の可視化デバッグ描画 (トグル [C])
   if @show_colliders
     Sprite.draw_colliders(@targets, color: [255, 160, 40, 30], border_color: [255, 180, 50, 200])
-    @sword.draw_collider(color: [255, 50, 100, 40], border_color: [255, 80, 140, 240], recursive: false)
-    @shield.draw_collider(color: [0, 200, 255, 40], border_color: [0, 240, 255, 240], recursive: false)
+    @sword.draw_collider(color: [255, 50, 100, 40], border_color: [255, 80, 140, 240])
+    @shield.draw_collider(color: [0, 200, 255, 40], border_color: [0, 240, 255, 240])
   end
 
   # UI / ガイド表示
-  Window.draw_text(24, 20, "Zenoo 2D Articulated Sprite & Hierarchical Collision", font: Font.mplus, size: 26, color: :white)
+  Window.draw_text(24, 20, "Zenoo 2D Articulated Sprite & Bone Hierarchy", font: Font.mplus, size: 26, color: :white)
   Window.draw_text(24, 56, "Sword Hits: #{sword_hit_count}  |  Shield Blocks: #{shield_hit_count}", font: Font.sinclair, size: 16, color: (sword_hit_count > 0 ? [255, 90, 120, 255] : [100, 240, 180, 255]))
-  Window.draw_text(24, 80, "Scale: #{@body.scale_x.round(2)}x | Angle: #{@body.angle.round(1)} deg | Colliders: #{@show_colliders ? 'ON' : 'OFF'}", font: Font.sinclair, size: 14, color: [170, 185, 210, 255])
+  Window.draw_text(24, 80, "Scale: #{@body_bone.scale_x.round(2)}x | Angle: #{@body_bone.angle.round(1)} deg | Colliders: #{@show_colliders ? 'ON' : 'OFF'}", font: Font.sinclair, size: 14, color: [170, 185, 210, 255])
   Window.draw_text(24, 656, "Controls: Mouse Move | Click / [SPACE]: Sword Slash | [R]: Reset Targets", font: Font.sinclair, size: 14, color: [130, 145, 170, 255])
   Window.draw_text(24, 680, "[Q][E] / [A][D]: Rotate Body | [W][S]: Scale Body | [C]: Toggle Colliders", font: Font.sinclair, size: 14, color: [130, 145, 170, 255])
 end

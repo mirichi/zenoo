@@ -196,34 +196,30 @@ module ZenooBugTest
     after_cy = sp2.collider.center_y
     r.assert(after_cy > before_cy + 10.0, "Circle collider at :bottom_center moves when height= changes (#{before_cy} -> #{after_cy})")
 
-    # 3. Sprite#collide? and hit_parts accept Collision::Shape (no vanished? method) and vanished Sprite
+    # 3. Sprite#collide? accepts Collision::Shape (no vanished? method) and vanished Sprite
     shape_other = Collision::Rect.new(100, 100, 40, 40)
     sp2.set_collider(:rect, width: 20, height: 20)
     r.assert(sp2.collide?(shape_other), "Sprite#collide? works with Collision::Shape argument")
-    r.assert(sp2.hit_parts(shape_other).include?(sp2), "Sprite#hit_parts works with Collision::Shape argument")
 
     vanished_other = Sprite.new(100, 100)
     vanished_other.set_collider(:rect, width: 20, height: 20)
     vanished_other.vanish!
-    r.assert_equal([], sp2.hit_parts(vanished_other), "Sprite#hit_parts returns [] for vanished Sprite")
+    r.assert_equal(false, sp2.collide?(vanished_other), "Sprite#collide? returns false for vanished Sprite")
 
-    # 4. Hierarchical Sprite#penetration detects opponent's child collider when opponent root has no collider
+    # 4. Standalone Sprite#penetration pushes self away from opponent
     hero = Sprite.new(100, 100)
     hero.set_collider(:circle, radius: 15)
 
-    boss_root = Sprite.new(120, 100) # no collider on root
-    boss_fist = Sprite.new(0, 0)
+    boss_fist = Sprite.new(120, 100)
     boss_fist.set_collider(:circle, radius: 15)
-    boss_root.add_child(boss_fist)
 
-    hit = hero.penetration(boss_root)
-    r.assert(!hit.nil?, "Sprite#penetration detects child collider on opponent Sprite")
+    hit = hero.penetration(boss_fist)
+    r.assert(!hit.nil?, "Sprite#penetration detects collision on opponent Sprite")
     r.assert(hit && hit.push_x < 0.0, "Sprite#penetration pushes self (left of fist) leftwards (push_x=#{hit&.push_x})")
 
-    # 5. Sprite with no @collider_shape returns false cleanly for collide? / collide_any_shape?
+    # 5. Sprite with no collider returns false cleanly for collide?
     no_col_sp = Sprite.new(100, 100)
     r.assert_equal(false, no_col_sp.collide?(shape_other), "Sprite without collider does not collide")
-    r.assert_equal(false, no_col_sp.collide_any_shape?(shape_other), "collide_any_shape? returns false without collider")
 
     r.summary
   end
@@ -359,14 +355,12 @@ module ZenooBugTest
     hit_ss = poly_c.penetration(other_c)
     r.assert(hit_ss && hit_ss.push_x < 0.0, "Shape#penetration(Shape) pushes self away from other (push_x=#{hit_ss&.push_x})")
 
-    hier_root = Sprite.new(200, 100)
-    hier_child = Sprite.new(0, 0)
-    hier_child.set_collider(:rect, width: 20, height: 20)
-    hier_root.add_child(hier_child)
+    sp_target = Sprite.new(200, 100)
+    sp_target.set_collider(:rect, width: 20, height: 20)
     probe_shape = Collision::Circle.new(186, 100, 10)
-    r.assert_equal(true, probe_shape.collide?(hier_root), "Shape#collide?(Sprite) detects hierarchical Sprite without root collider")
-    hit_shp_sp = probe_shape.penetration(hier_root)
-    r.assert(hit_shp_sp && hit_shp_sp.push_x < 0.0, "Shape#penetration(Sprite) detects child collider and pushes Shape away")
+    r.assert_equal(true, probe_shape.collide?(sp_target), "Shape#collide?(Sprite) detects Sprite collider")
+    hit_shp_sp = probe_shape.penetration(sp_target)
+    r.assert(hit_shp_sp && hit_shp_sp.push_x < 0.0, "Shape#penetration(Sprite) detects collider and pushes Shape away")
 
     tm_poly = Tilemap.new([], tile_width: 16, tile_height: 16)
     tm_poly.add_layer(:walls, [[1, nil], [nil, nil]], solid: true)
@@ -374,12 +368,9 @@ module ZenooBugTest
     tm_probe = Collision::Circle.new(8, 8, 5)
     r.assert_equal(true, tm_poly.collide?(tm_probe), "Tilemap#collide?(Shape) detects solid tile")
 
-    tm_sp_root = Sprite.new(8, 8)
-    tm_sp_part = Sprite.new(0, 0)
+    tm_sp_part = Sprite.new(8, 8)
     tm_sp_part.set_collider(:circle, radius: 5)
-    tm_sp_root.add_child(tm_sp_part)
-    r.assert_equal(true, tm_poly.collide?(tm_sp_root), "Tilemap#collide?(Sprite) detects hierarchical Sprite")
-    r.assert_equal(true, tm_poly.collide?(tm_sp_part), "Tilemap#collide?(child Sprite) detects child part")
+    r.assert_equal(true, tm_poly.collide?(tm_sp_part), "Tilemap#collide?(Sprite) detects Sprite collider")
 
     custom_klass = Class.new do
       def initialize(x, y, rad, vanish = false)
@@ -390,11 +381,13 @@ module ZenooBugTest
       def vanished?; @vanished; end
       def collide?(other)
         return false if @vanished || other.nil? || other.vanished?
-        other.is_a?(Sprite) ? other.collide_any_shape?(@shape) : Collision.check(@shape, other)
+        col_b = other.collider
+        col_b ? Collision.check(@shape, col_b) : false
       end
       def penetration(other)
         return nil if @vanished || other.nil? || other.vanished?
-        other.is_a?(Sprite) ? other.penetration_against_shape(@shape) : Collision.penetration(@shape, other)
+        col_b = other.collider
+        col_b ? Collision.penetration(@shape, col_b) : nil
       end
     end
 
@@ -1016,15 +1009,15 @@ module ZenooBugTest
     end
     Input.cancel_touches
 
-    # 10. Sprite#vanish! detaches child from parent.@children
-    p_sp = Sprite.new(0, 0)
-    c_sp = Sprite.new(10, 0, parent: p_sp)
-    r.assert_equal(1, p_sp.children.length, "Parent holds added child")
+    # 10. UI::Widget#vanish! detaches child from parent.children
+    p_sp = UI::Widget.new(0, 0)
+    c_sp = UI::Widget.new(10, 0, parent: p_sp)
+    r.assert_equal(1, p_sp.children.length, "Parent UI::Widget holds added child")
     c_sp.vanish!
-    r.assert_equal(true, c_sp.vanished?, "Child marks vanished")
-    r.assert_equal(0, p_sp.children.length, "Child vanish! detaches from parent children")
+    r.assert_equal(true, c_sp.vanished?, "Child UI::Widget marks vanished")
+    r.assert_equal(0, p_sp.children.length, "Child UI::Widget vanish! detaches from parent children")
 
-    # 11. Collision.penetration Point vs Polygon / Ellipse / Non-uniform Rect + hierarchical check_all/penetration_all/spatial
+    # 11. Collision.penetration Point vs Polygon / Ellipse / Non-uniform Rect + check_all/penetration_all/spatial
     pt_poly = Collision::Point.new(100, 100)
     tri_poly = Collision::Polygon.new([[-20, -20], [20, -20], [0, 20]], x: 100, y: 100)
     hit_pp = Collision.penetration(pt_poly, tri_poly)
@@ -1038,14 +1031,13 @@ module ZenooBugTest
     hit_psr = Collision.penetration(Collision::Point.new(112, 100), scaled_rect)
     r.assert(!hit_psr.nil? && hit_psr.depth > 0.0, "Collision.penetration Point vs scaled Rect returns non-nil Hit")
 
-    h_parent = Sprite.new(100, 100) # no root collider
-    h_child = Sprite.new(0, 0, parent: h_parent)
-    h_child.set_collider(:circle, radius: 15)
+    h_sp = Sprite.new(100, 100)
+    h_sp.set_collider(:circle, radius: 15)
     target_sp = Sprite.new(110, 100)
     target_sp.set_collider(:circle, radius: 15)
-    r.assert_equal(1, Collision.check_all([h_parent], [target_sp]).length, "Collision.check_all detects hierarchical Sprite without root collider")
-    r.assert_equal(1, Collision.penetration_all([h_parent], [target_sp]).length, "Collision.penetration_all detects hierarchical Sprite without root collider")
-    r.assert_equal(1, Collision.check_spatial([h_parent, target_sp]).length, "Collision.check_spatial detects hierarchical Sprite without root collider")
+    r.assert_equal(1, Collision.check_all([h_sp], [target_sp]).length, "Collision.check_all detects Sprite pair")
+    r.assert_equal(1, Collision.penetration_all([h_sp], [target_sp]).length, "Collision.penetration_all detects Sprite pair")
+    r.assert_equal(1, Collision.check_spatial([h_sp, target_sp]).length, "Collision.check_spatial detects Sprite pair")
 
     # 12. Physics.constrain_distance with fixed point Array [x, y]
     pend = PhysicsSprite.new(100, 150)
@@ -1119,17 +1111,21 @@ module ZenooBugTest
     Audio.set_bus_volume(:master, old_master)
     Audio.set_bus_volume(:se, old_se)
 
-    # 16. Hierarchical Sprite negative scale_x angle & Bone IK consistency
-    flip_parent = Sprite.new(0, 0)
-    flip_parent.scale_x = -1.0
-    flip_child = Sprite.new(10, 0, parent: flip_parent)
-    flip_child.angle = 30.0
-    r.assert_in_delta(-30.0, flip_child.world_angle, 0.001, "Mirrored parent flips child world_angle direction")
-
+    # 16. Standalone Bone negative scale_x angle, apply_to, Tween & IK consistency
     b_flip_root = Bone.new(0, 0, scale_x: -1.0)
     b_flip_child = Bone.new(10, 0, length: 20.0, parent: b_flip_root)
+    b_flip_child.angle = 30.0
+    r.assert_in_delta(-30.0, b_flip_child.world_angle, 0.001, "Mirrored parent Bone flips child world_angle direction")
     b_flip_child.world_angle = 45.0
     r.assert_in_delta(45.0, b_flip_child.world_angle, 0.001, "Bone#world_angle= compensates mirrored parent scale_x")
+    synced_sp = Sprite.new(0, 0)
+    b_flip_child.apply_to(synced_sp)
+    r.assert_in_delta(b_flip_child.world_x, synced_sp.x, 0.001, "Bone#apply_to syncs world_x to Sprite#x")
+    r.assert_in_delta(b_flip_child.world_angle, synced_sp.angle, 0.001, "Bone#apply_to syncs world_angle to Sprite#angle")
+    r.assert_in_delta(b_flip_child.world_scale_x, synced_sp.scale_x, 0.001, "Bone#apply_to syncs world_scale_x to Sprite#scale_x")
+    b_flip_root.tween.to(10, angle: 90.0)
+    10.times { b_flip_root.update }
+    r.assert_in_delta(90.0, b_flip_root.angle, 0.01, "Bone#tween animates angle via Bone#update")
 
     b_up = Bone.new(0, 0, length: 30.0, scale_x: -1.0)
     b_lo = Bone.new(30, 0, length: 30.0, parent: b_up)
@@ -1416,24 +1412,23 @@ module ZenooBugTest
       end
     end
 
-    # 34. Animator#offset_x/y does not shift collider & Sprite#update_children safe when child vanishes
-    anim_parent = Sprite.new(50, 60, nil, width: 20, height: 20)
-    anim_child = Sprite.new(0, 0, nil, parent: anim_parent)
-    anim_child.set_collider(:circle, radius: 10)
-    anim_parent.add_animation(:move, [Object.new], wait: 1, offset_x: 25.0, offset_y: -15.0)
-    anim_parent.play(:move)
-    r.assert_in_delta(50.0, anim_child.collider.center_x, 0.01, "Animator offset_x does not move child collider center_x")
-    r.assert_in_delta(60.0, anim_child.collider.center_y, 0.01, "Animator offset_y does not move child collider center_y")
+    # 34. Animator#offset_x/y does not shift collider & UI::Widget#update safe when child vanishes
+    anim_sp2 = Sprite.new(50, 60, nil, width: 20, height: 20)
+    anim_sp2.set_collider(:circle, radius: 10)
+    anim_sp2.add_animation(:move, [Object.new], wait: 1, offset_x: 25.0, offset_y: -15.0)
+    anim_sp2.play(:move)
+    r.assert_in_delta(50.0, anim_sp2.collider.center_x, 0.01, "Animator offset_x does not move collider center_x")
+    r.assert_in_delta(60.0, anim_sp2.collider.center_y, 0.01, "Animator offset_y does not move collider center_y")
 
-    par_v = Sprite.new(0, 0)
+    par_v = UI::Widget.new(0, 0)
     second_updated = false
-    ch_v1 = Sprite.new(0, 0, parent: par_v)
+    ch_v1 = UI::Widget.new(0, 0, parent: par_v)
     ch_v1.define_singleton_method(:update) { vanish! }
-    ch_v2 = Sprite.new(0, 0, parent: par_v)
+    ch_v2 = UI::Widget.new(0, 0, parent: par_v)
     ch_v2.define_singleton_method(:update) { second_updated = true }
     par_v.update
-    r.assert_equal(true, ch_v1.vanished?, "First child vanished during update_children")
-    r.assert_equal(true, second_updated, "Second child still updates when first child vanishes during update_children")
+    r.assert_equal(true, ch_v1.vanished?, "First child vanished during UI::Widget#update")
+    r.assert_equal(true, second_updated, "Second child still updates when first child vanishes during UI::Widget#update")
 
     # 35. Sound polyphony voice cloning (no disk reload), per-voice oneshot volume, and LRU cache limit
     Audio.clear_cache
@@ -1472,46 +1467,46 @@ module ZenooBugTest
     Audio.clear_cache
     r.assert_equal(0, cache_hash.size, "Audio.clear_cache empties @oneshot_cache")
 
-    # 36. Hierarchical Sprite property helpers (world_z, world_alpha, world_visible?, blend inheritance)
-    h_root = Sprite.new(0, 0, nil, z: 100.0, blend: nil)
+    # 36. Hierarchical UI::Widget property helpers (world_z, world_alpha, world_visible?, blend inheritance)
+    h_root = UI::Widget.new(0, 0, z: 100.0, blend: nil)
     h_root.alpha = 128
-    h_child = Sprite.new(0, 0, nil, parent: h_root, z: 2.0)
+    h_child = UI::Widget.new(0, 0, parent: h_root, z: 2.0)
     h_child.alpha = 128
-    h_grand = Sprite.new(0, 0, nil, parent: h_child, z: -1.0, blend: :add)
-    r.assert_in_delta(102.0, h_child.world_z, 0.001, "Child world_z adds parent z")
-    r.assert_in_delta(101.0, h_grand.world_z, 0.001, "Grandchild world_z accumulates ancestor z")
+    h_grand = UI::Widget.new(0, 0, parent: h_child, z: -1.0, blend: :add)
+    r.assert_in_delta(102.0, h_child.world_z, 0.001, "Child UI::Widget world_z adds parent z")
+    r.assert_in_delta(101.0, h_grand.world_z, 0.001, "Grandchild UI::Widget world_z accumulates ancestor z")
     expected_child_alpha = (128.0 / 255.0) * (128.0 / 255.0) * 255.0
-    r.assert_in_delta(expected_child_alpha, h_child.world_alpha, 0.1, "Child world_alpha multiplies parent alpha")
-    r.assert_equal(true, h_grand.world_visible?, "Grandchild world_visible? is true when all ancestors visible")
+    r.assert_in_delta(expected_child_alpha, h_child.world_alpha, 0.1, "Child UI::Widget world_alpha multiplies parent alpha")
+    r.assert_equal(true, h_grand.world_visible?, "Grandchild UI::Widget world_visible? is true when all ancestors visible")
     h_root.visible = false
-    r.assert_equal(false, h_child.world_visible?, "Child world_visible? is false when root visible=false")
-    r.assert_equal(false, h_grand.world_visible?, "Grandchild world_visible? is false when root visible=false")
+    r.assert_equal(false, h_child.world_visible?, "Child UI::Widget world_visible? is false when root visible=false")
+    r.assert_equal(false, h_grand.world_visible?, "Grandchild UI::Widget world_visible? is false when root visible=false")
     h_root.visible = true
     h_child.vanish!
-    r.assert_equal(false, h_grand.world_visible?, "Grandchild world_visible? becomes false after parent vanish!")
-    r.assert_equal(nil, h_root.blend, "Sprite#blend defaults to nil (inherit / root :alpha)")
-    r.assert_equal(:add, h_grand.blend, "Explicit child blend overrides default")
+    r.assert_equal(false, h_grand.world_visible?, "Grandchild UI::Widget world_visible? becomes false after parent vanish!")
+    r.assert_equal(nil, h_root.blend, "UI::Widget#blend defaults to nil (inherit / root :alpha)")
+    r.assert_equal(:add, h_grand.blend, "Explicit child UI::Widget blend overrides default")
     h_grand.blend = nil
-    r.assert_equal(nil, h_grand.blend, "Sprite#blend = nil reverts to inherit")
+    r.assert_equal(nil, h_grand.blend, "UI::Widget#blend = nil reverts to inherit")
 
-    # 37. Root Sprite#world_x/y matches transformed anchor & Physics.constrain_* uses offset:/point:
-    ap_root = Sprite.new(200, 200, nil, width: 100, height: 100, anchor: :top_left, pivot: :center)
-    ap_child = Sprite.new(0, 0, parent: ap_root)
-    r.assert_in_delta(200.0, ap_root.world_x, 0.001, "Untransformed root world_x equals @x")
-    r.assert_in_delta(200.0, ap_root.world_y, 0.001, "Untransformed root world_y equals @y")
+    # 37. Root UI::Widget#world_x/y matches transformed anchor & Physics.constrain_* uses offset:/point:
+    ap_root = UI::Widget.new(200, 200, width: 100, height: 100, anchor: :top_left, pivot: :center)
+    ap_child = UI::Widget.new(0, 0, parent: ap_root)
+    r.assert_in_delta(200.0, ap_root.world_x, 0.001, "Untransformed root UI::Widget world_x equals x")
+    r.assert_in_delta(200.0, ap_root.world_y, 0.001, "Untransformed root UI::Widget world_y equals y")
     r.assert_in_delta(ap_root.world_x, ap_child.world_x, 0.001, "Child (0,0) matches untransformed root world_x")
     r.assert_in_delta(ap_root.world_y, ap_child.world_y, 0.001, "Child (0,0) matches untransformed root world_y")
 
     ap_root.scale = 2.0
-    r.assert_in_delta(150.0, ap_root.world_x, 0.001, "Scaled root world_x reflects pivot-centered scale")
-    r.assert_in_delta(150.0, ap_root.world_y, 0.001, "Scaled root world_y reflects pivot-centered scale")
+    r.assert_in_delta(150.0, ap_root.world_x, 0.001, "Scaled root UI::Widget world_x reflects pivot-centered scale")
+    r.assert_in_delta(150.0, ap_root.world_y, 0.001, "Scaled root UI::Widget world_y reflects pivot-centered scale")
     r.assert_in_delta(ap_root.world_x, ap_child.world_x, 0.001, "Child (0,0) matches scaled root world_x")
     r.assert_in_delta(ap_root.world_y, ap_child.world_y, 0.001, "Child (0,0) matches scaled root world_y")
 
     ap_root.scale = 1.0
     ap_root.angle = 90.0
-    r.assert_in_delta(300.0, ap_root.world_x, 0.001, "Rotated root world_x reflects pivot-centered rotation")
-    r.assert_in_delta(200.0, ap_root.world_y, 0.001, "Rotated root world_y reflects pivot-centered rotation")
+    r.assert_in_delta(300.0, ap_root.world_x, 0.001, "Rotated root UI::Widget world_x reflects pivot-centered rotation")
+    r.assert_in_delta(200.0, ap_root.world_y, 0.001, "Rotated root UI::Widget world_y reflects pivot-centered rotation")
     r.assert_in_delta(ap_root.world_x, ap_child.world_x, 0.001, "Child (0,0) matches rotated root world_x")
     r.assert_in_delta(ap_root.world_y, ap_child.world_y, 0.001, "Child (0,0) matches rotated root world_y")
 
@@ -1909,11 +1904,10 @@ module ZenooBugTest
     r.assert_equal(false, tm_alt.collide?(shape_probe, altitude: 18.0, step_tolerance: 2.0), "collide? respects step_tolerance")
     r.assert_equal(false, tm_alt.collide?(shape_probe, altitude: 20.0), "collide?(altitude: 20.0) allows walking at plateau height")
 
-    h_root = Sprite.new(8, 8)
-    h_child = Sprite.new(0, 0, parent: h_root)
-    h_child.set_collider(:circle, radius: 4)
-    r.assert_equal(false, tm_alt.collide?(h_root, altitude: 20.0), "collide? on hierarchical Sprite passes plateau when altitude >= height")
-    r.assert_equal(true, tm_alt.collide?(h_root, altitude: 0.0), "collide? on hierarchical Sprite checks child collider with altitude:")
+    h_sp_alt = Sprite.new(8, 8)
+    h_sp_alt.set_collider(:circle, radius: 4)
+    r.assert_equal(false, tm_alt.collide?(h_sp_alt, altitude: 20.0), "collide? on Sprite passes plateau when altitude >= height")
+    r.assert_equal(true, tm_alt.collide?(h_sp_alt, altitude: 0.0), "collide? on Sprite checks collider with altitude:")
 
     # 4. Tilemap#draw(z:) preserves relative layer @z offsets
     tm_z = Tilemap.new([], tile_width: 16, tile_height: 16)
@@ -1980,25 +1974,22 @@ module ZenooBugTest
             r.assert_equal(:circle, draw_calls[0][0], "Point#draw_debug draws small circle marker")
             r.assert_equal(:yellow, draw_calls[0][2][:color], "Point#draw_debug prefers border_color")
 
-            # Sprite#draw_collider (recursive, world_z, world_camera?, vanished) & Sprite.draw_colliders
+            # Sprite#draw_collider (z, camera, vanished) & Sprite.draw_colliders
             draw_calls.clear
             sp_par = Sprite.new(50, 50, nil, z: 10.0, camera: false)
             sp_par.set_collider(:circle, radius: 12)
-            sp_ch = Sprite.new(20, 0, nil, parent: sp_par, z: 5.0)
-            sp_ch.set_collider(:rect, width: 10, height: 10)
-            sp_van = Sprite.new(0, 0, nil, parent: sp_par)
+            sp_van = Sprite.new(0, 0)
             sp_van.set_collider(:point)
             sp_van.vanish!
 
-            sp_par.draw_collider(recursive: false)
-            r.assert_equal(1, draw_calls.length, "draw_collider(recursive: false) draws only self")
-            r.assert_in_delta(10.0, draw_calls[0][2][:z], 0.01, "draw_collider uses world_z by default")
-            r.assert_equal(false, draw_calls[0][2][:camera], "draw_collider uses world_camera? by default")
+            sp_par.draw_collider
+            r.assert_equal(1, draw_calls.length, "draw_collider draws self")
+            r.assert_in_delta(10.0, draw_calls[0][2][:z], 0.01, "draw_collider uses z by default")
+            r.assert_equal(false, draw_calls[0][2][:camera], "draw_collider uses camera by default")
 
             draw_calls.clear
-            Sprite.draw_colliders([sp_par])
-            r.assert_equal(2, draw_calls.length, "Sprite.draw_colliders recurses to active child and skips vanished child")
-            r.assert_in_delta(15.0, draw_calls[1][2][:z], 0.01, "Child collider uses accumulated world_z (10 + 5)")
+            Sprite.draw_colliders([sp_par, sp_van])
+            r.assert_equal(1, draw_calls.length, "Sprite.draw_colliders draws active sprite and skips vanished sprite")
           end
         end
       end
@@ -2173,13 +2164,11 @@ module ZenooBugTest
     hit_sh = tm.penetration(probe.collider)
     r.assert(hit_sh.is_a?(Collision::Hit) && hit_sh.normal_y < -0.9, "Tilemap#penetration(Shape) returns Hit")
 
-    # Child sprite hierarchy penetration
-    parent_sp = Sprite.new(0, 0)
-    child_sp = Sprite.new(32, 60, nil, width: 16, height: 16)
-    child_sp.set_collider(:rect, width: 16, height: 16)
-    parent_sp.add_child(child_sp)
-    hit_hier = tm.penetration(parent_sp)
-    r.assert(hit_hier.is_a?(Collision::Hit) && hit_hier.normal_y < -0.9, "Tilemap#penetration(Sprite) checks child colliders")
+    # Standalone sprite penetration
+    single_sp = Sprite.new(32, 60, nil, width: 16, height: 16)
+    single_sp.set_collider(:rect, width: 16, height: 16)
+    hit_single = tm.penetration(single_sp)
+    r.assert(hit_single.is_a?(Collision::Hit) && hit_single.normal_y < -0.9, "Tilemap#penetration(Sprite) checks standalone sprite collider")
 
     # Non-contact returns nil
     air_sp = Sprite.new(16, 16, nil, width: 16, height: 16)
@@ -2257,28 +2246,24 @@ module ZenooBugTest
   def self.test_audit_fixes
     r = Runner.new("Audit Fixes")
 
-    # 1. Collision.check supports child sprites and Tilemap
-    h_parent = Sprite.new(100, 100)
-    h_child = Sprite.new(20, 0, nil, parent: h_parent)
-    h_child.set_collider(:circle, radius: 10)
+    # 1. Collision.check supports standalone Sprite and Tilemap
+    h_sp_chk = Sprite.new(120, 100)
+    h_sp_chk.set_collider(:circle, radius: 10)
     target = Sprite.new(125, 100)
     target.set_collider(:circle, radius: 10)
-    r.assert_equal(true, Collision.check(h_parent, target), "Collision.check detects child sprite collider")
+    r.assert_equal(true, Collision.check(h_sp_chk, target), "Collision.check detects sprite collider")
 
     tm_c = Tilemap.new([], tile_width: 32, tile_height: 32)
     tm_c.set_tile(1, solid: true)
     tm_c.add_layer(:walls, [[1, -1]])
-    sp_tm_p = Sprite.new(0, 0)
-    sp_tm_c = Sprite.new(16, 16, nil, parent: sp_tm_p)
+    sp_tm_c = Sprite.new(32, 32)
     sp_tm_c.set_collider(:circle, radius: 8)
-    r.assert_equal(true, tm_c.collide?(sp_tm_p), "Tilemap#collide? supports Sprite with child")
+    r.assert_equal(true, tm_c.collide?(sp_tm_c), "Tilemap#collide? supports Sprite")
 
-    # Tilemap#resolve_collision supports hierarchical Sprite without root collider
-    sp_tm_p.x = 16.0
-    sp_tm_p.y = 16.0
-    hit_tm_child = tm_c.resolve_collision(sp_tm_p)
-    r.assert(hit_tm_child.is_a?(Collision::Hit), "Tilemap#resolve_collision pushes hierarchical Sprite without root collider")
-    r.assert_equal(false, tm_c.collide?(sp_tm_p), "Hierarchical Sprite separated from Tilemap after resolve_collision")
+    # Tilemap#resolve_collision supports standalone Sprite
+    hit_tm_sp = tm_c.resolve_collision(sp_tm_c)
+    r.assert(hit_tm_sp.is_a?(Collision::Hit), "Tilemap#resolve_collision pushes Sprite")
+    r.assert_equal(false, tm_c.collide?(sp_tm_c), "Sprite separated from Tilemap after resolve_collision")
 
     # Tilemap::Layer#copy_cell preserves flip/rotation flags
     tm_copy = Tilemap.new([], tile_width: 16, tile_height: 16)
@@ -2287,19 +2272,17 @@ module ZenooBugTest
     r.assert_equal(ly.raw_at(0, 0), ly.raw_at(1, 0), "Layer#copy_cell preserves flip/rotation bit flags")
     r.assert_equal(3, ly[1, 0], "Layer#[1, 0] still returns plain tile ID 3")
 
-    # 2. Physics.constrain_* respects anchor, scale, and parent
+    # 2. Physics.constrain_* respects anchor and scale
     tl_body = PhysicsSprite.new(100.0, 100.0, nil, width: 20, height: 20, anchor: :top_left, mass: 1.0)
     tl_body.set_collider(:rect, width: 20, height: 20)
     r.assert_in_delta(110.0, Physics.body_com_x(tl_body), 0.001, "Physics uses collider center_x for :top_left anchor")
     Physics.constrain_point(tl_body, 150.0, 110.0, stiffness: 1.0)
     r.assert_in_delta(150.0, tl_body.collider.center_x, 0.01, "Physics.constrain_point pulls collider center to target")
 
-    p_root = Sprite.new(200.0, 200.0)
-    p_root.scale = 2.0
-    c_body = PhysicsSprite.new(10.0, 0.0, nil, parent: p_root, width: 10, height: 10, mass: 1.0)
+    c_body = PhysicsSprite.new(220.0, 200.0, nil, width: 10, height: 10, mass: 1.0)
     c_body.set_collider(:circle, radius: 5)
     Physics.constrain_pin(c_body, [240.0, 200.0])
-    r.assert_in_delta(240.0, c_body.collider.center_x, 0.01, "Physics.constrain_pin updates child local pos accounting for parent scale")
+    r.assert_in_delta(240.0, c_body.collider.center_x, 0.01, "Physics.constrain_pin updates body position")
 
     # 3. VirtualPad relative presets, show_guide default false, and right stick action map integration
     vpad_sg = VirtualPad.split_gesture
@@ -2436,8 +2419,6 @@ module ZenooBugTest
     r.assert_equal(20.0, sub_sp.y, "Subclass @y does not corrupt Sprite#y")
     r.assert_equal(:red, sub_sp.color, "Subclass @color does not corrupt Sprite#color")
     r.assert_equal(32.0, sub_sp.width, "Subclass @width does not corrupt Sprite#width")
-    r.assert_equal(nil, sub_sp.parent, "Subclass @parent does not corrupt Sprite#parent")
-    r.assert_equal([], sub_sp.children, "Subclass @children does not corrupt Sprite#children")
     r.assert_equal(Collision::TYPE_RECT, sub_sp.collider.shape_type, "Subclass @collider_shape does not corrupt Sprite#collider")
     r.assert_equal(["user_x", "user_y", :user_color, 999, :user_parent, :user_children, :user_col], sub_sp.user_snapshot, "Subclass user ivars remain intact")
 
@@ -2476,29 +2457,21 @@ module ZenooBugTest
     r.assert_in_delta(0.0, off_sp.collider_at_x, 0.001, "collider_at_x follows pivot_x when :pivot")
     r.assert_in_delta(0.0, off_sp.collider_at_y, 0.001, "collider_at_y follows pivot_y when :pivot")
 
-    # 4. Hit#part_a / part_b, deepest Sprite#penetration, and Sprite#penetrations
-    boss = Sprite.new(100, 100)
-    shallow_part = Sprite.new(0, 0, nil, parent: boss)
-    shallow_part.set_collider(:rect, width: 20, height: 20)
-    deep_part = Sprite.new(15, 0, nil, parent: boss)
+    # 4. Hit#part_a / part_b, Sprite#penetration, and Sprite#penetrations
+    deep_part = Sprite.new(115, 100)
     deep_part.set_collider(:rect, width: 20, height: 20)
 
     wall_sp = Sprite.new(120, 100)
     wall_sp.set_collider(:rect, width: 20, height: 20)
 
-    deepest = boss.penetration(wall_sp)
-    r.assert(deepest.is_a?(Collision::Hit), "Hierarchical Sprite#penetration returns Hit")
-    r.assert(deepest.part_a.equal?(deep_part), "Deepest Hit#part_a identifies the deeper colliding child part")
-    r.assert(deepest.part_b.equal?(wall_sp), "Deepest Hit#part_b identifies the target sprite")
-    r.assert_in_delta(15.0, deepest.depth, 0.01, "Sprite#penetration returns deepest overlap (15.0 > 0.0)")
+    hit_sp = deep_part.penetration(wall_sp)
+    r.assert(hit_sp.is_a?(Collision::Hit), "Sprite#penetration returns Hit")
+    r.assert(hit_sp.part_a.equal?(deep_part), "Hit#part_a identifies self sprite")
+    r.assert(hit_sp.part_b.equal?(wall_sp), "Hit#part_b identifies target sprite")
+    r.assert_in_delta(15.0, hit_sp.depth, 0.01, "Sprite#penetration returns overlap depth (15.0)")
 
-    all_hits = boss.penetrations(wall_sp)
-    r.assert_equal(1, all_hits.length, "Sprite#penetrations returns all overlapping hits (1 when only deep touches)")
-
-    wall_wide = Sprite.new(110, 100)
-    wall_wide.set_collider(:rect, width: 40, height: 20)
-    both_hits = boss.penetrations(wall_wide)
-    r.assert_equal(2, both_hits.length, "Sprite#penetrations returns both shallow and deep part hits")
+    all_hits = deep_part.penetrations(wall_sp)
+    r.assert_equal(1, all_hits.length, "Sprite#penetrations returns 1 hit for standalone sprite")
 
     r.summary
   end

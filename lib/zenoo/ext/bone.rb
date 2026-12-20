@@ -1,17 +1,29 @@
 # frozen_string_literal: true
 
+require_relative 'tween'
+
 module Zenoo
   # ====================================================================
   # 2D ボーン（関節ノード）& インバースキネマティクス (IK) クラス
-  # Sprite を継承し、画像を持たない関節階層ノードとして機能します。
-  # デフォルトでは width = 0, height = 0, anchor = :top_left, pivot = :top_left となり、
-  # (x, y) がそのまま親ボーンからの相対オフセットおよび自身の回転中心（関節点）になります。
+  # 画像やコライダーを持たない軽量・純粋な 2D 関節階層ノードとして機能します。
+  # `(x, y)` がそのまま親ボーンからの相対オフセットおよび自身の回転中心（関節点）になり、
+  # `apply_to(sprite)` で任意の `Sprite` 等へワールド姿勢（位置・角度・スケール）を同期できます。
   # ====================================================================
-  class Bone < Sprite
-    def name; @name; end         # ボーンの識別名 (`Symbol | String | nil`)
-    def name=(v); @name = v; end # ボーンの識別名を設定します
-    def length; @length; end     # ボーンの長さ（ピクセル）
-    def length=(v); @length = v; end # ボーンの長さを設定します
+  class Bone
+    include Zenoo::Tweenable
+
+    EMPTY_CHILDREN = [].freeze
+
+    def x; @x; end                               # X 座標（親がある場合は親からの相対座標）
+    def y; @y; end                               # Y 座標（親がある場合は親からの相対座標）
+    def angle; @angle; end                       # 回転角度（度数法・時計回り）
+    def scale_x; @scale_x; end                   # X 方向の拡大倍率
+    def scale_y; @scale_y; end                   # Y 方向の拡大倍率
+    def name; @name; end                         # ボーンの識別名 (`Symbol | String | nil`)
+    def name=(v); @name = v; end                 # ボーンの識別名を設定します
+    def length; @length; end                     # ボーンの長さ（ピクセル）
+    def length=(v); @length = v.to_f; end        # ボーンの長さを設定します
+    def parent; @parent; end                     # 親ボーン (`Bone | nil`)
 
     # 2D ボーン（関節ノード）を生成する
     #
@@ -20,29 +32,239 @@ module Zenoo
     # - `angle:` (`Float`): 初期回転角（度数法）
     # - `length:` (`Float`): ボーンの長さ（ピクセル）
     # - `name:` (`Symbol`, `String`, `nil`): 識別名
-    # - `parent:` (`Sprite`, `Bone`, `nil`): 親ノード
+    # - `parent:` (`Bone`, `nil`): 親ボーン
     # - `scale_x:` (`Float`): X 方向倍率
     # - `scale_y:` (`Float`): Y 方向倍率
-    # - `width:` (`Float`, `nil`): 明示的な幅
-    # - `height:` (`Float`, `nil`): 明示的な高さ
-    # - `anchor:` (`Symbol`, `Array<Float>`): 配置アンカー（デフォルト: `:top_left`）
-    # - `pivot:` (`Symbol`, `Array<Float>`): 回転・スケール支点（デフォルト: `:top_left`）
     def initialize(x = 0.0, y = 0.0, angle: 0.0, length: 0.0, name: nil, parent: nil,
-                   scale_x: 1.0, scale_y: 1.0, width: nil, height: nil,
-                   anchor: :top_left, pivot: :top_left)
-      super(x, y, nil, width: width, height: height, anchor: anchor, pivot: pivot, parent: parent)
+                   scale_x: 1.0, scale_y: 1.0)
+      @x = x.to_f
+      @y = y.to_f
+      @angle = angle.to_f
+      @scale_x = scale_x.to_f
+      @scale_y = scale_y.to_f
       @name = name
       @length = length.to_f
-      self.angle = angle if angle != 0.0
-      self.scale_x = scale_x if scale_x != 1.0
-      self.scale_y = scale_y if scale_y != 1.0
+      @parent = nil
+      @children = nil
+      @vanished = false
+
+      @world_dirty = true
+      @world_x = @x
+      @world_y = @y
+      @world_angle = @angle
+      @world_scale_x = @scale_x
+      @world_scale_y = @scale_y
+      @world_cos = 1.0
+      @world_sin = 0.0
+
+      self.parent = parent if parent
+    end
+
+    def x=(v)
+      vf = v.to_f
+      return if @x == vf
+      @x = vf
+      dirty_world!
+    end
+
+    def y=(v)
+      vf = v.to_f
+      return if @y == vf
+      @y = vf
+      dirty_world!
+    end
+
+    def angle=(v)
+      vf = v.to_f
+      return if @angle == vf
+      @angle = vf
+      dirty_world!
+    end
+
+    def scale_x=(v)
+      vf = v.to_f
+      return if @scale_x == vf
+      @scale_x = vf
+      dirty_world!
+    end
+
+    def scale_y=(v)
+      vf = v.to_f
+      return if @scale_y == vf
+      @scale_y = vf
+      dirty_world!
+    end
+
+    def scale
+      @scale_x
+    end
+
+    def scale=(v)
+      vf = v.to_f
+      return if @scale_x == vf && @scale_y == vf
+      @scale_x = vf
+      @scale_y = vf
+      dirty_world!
+    end
+
+    # 親ボーンを設定または解除します
+    def parent=(new_parent)
+      return if @parent.equal?(new_parent)
+      if new_parent
+        cur = new_parent
+        while cur
+          raise ArgumentError, "Circular bone parent hierarchy detected" if cur.equal?(self)
+          cur = cur.parent
+        end
+      end
+      @parent.remove_child(self) if @parent
+      @parent = new_parent
+      @parent.__add_child_internal(self) if @parent
+      dirty_world!
+    end
+
+    # 子ボーン配列を返します
+    #
+    # - 戻り値: `Array<Bone>`
+    def children
+      @children || EMPTY_CHILDREN
+    end
+
+    # 子ボーンを追加します
+    def add_child(child)
+      return child unless child
+      child.parent = self
+      child
+    end
+
+    # 子ボーンを削除します
+    def remove_child(child)
+      return nil unless child && @children
+      if @children.delete(child)
+        child.__clear_parent_internal
+      end
+      child
+    end
+
+    # @api private
+    def __add_child_internal(child)
+      @children ||= []
+      @children << child unless @children.include?(child)
+    end
+
+    # @api private
+    def __clear_parent_internal
+      @parent = nil
+      dirty_world!
+    end
+
+    # ルート親ボーンを返します
+    #
+    # - 戻り値: `Bone`
+    def root
+      cur = self
+      while (p = cur.parent)
+        cur = p
+      end
+      cur
+    end
+
+    # @api private
+    def world_dirty?
+      @world_dirty
+    end
+
+    # @api private
+    def dirty_world!
+      return if @world_dirty
+      @world_dirty = true
+      if (ch = @children)
+        i = 0
+        len = ch.length
+        while i < len
+          ch[i].dirty_world!
+          i += 1
+        end
+      end
+    end
+
+    # @api private
+    def update_world_transform
+      @world_dirty = false
+      if (p = @parent)
+        p.update_world_transform if p.world_dirty?
+        p_wx = p.world_x
+        p_wy = p.world_y
+        p_sx = p.world_scale_x
+        p_sy = p.world_scale_y
+        p_cos = p.world_cos
+        p_sin = p.world_sin
+
+        slx = @x * p_sx
+        sly = @y * p_sy
+        @world_x = p_wx + slx * p_cos - sly * p_sin
+        @world_y = p_wy + slx * p_sin + sly * p_cos
+        @world_scale_x = p_sx * @scale_x
+        @world_scale_y = p_sy * @scale_y
+        @world_angle = (p_sx * p_sy < 0.0) ? (p.world_angle - @angle) : (p.world_angle + @angle)
+      else
+        @world_x = @x
+        @world_y = @y
+        @world_scale_x = @scale_x
+        @world_scale_y = @scale_y
+        @world_angle = @angle
+      end
+
+      if @world_angle == 0.0
+        @world_cos = 1.0
+        @world_sin = 0.0
+      else
+        rad = @world_angle * (Math::PI / 180.0)
+        @world_cos = Math.cos(rad)
+        @world_sin = Math.sin(rad)
+      end
+    end
+
+    def world_x
+      update_world_transform if @world_dirty
+      @world_x
+    end
+
+    def world_y
+      update_world_transform if @world_dirty
+      @world_y
+    end
+
+    def world_angle
+      update_world_transform if @world_dirty
+      @world_angle
+    end
+
+    def world_scale_x
+      update_world_transform if @world_dirty
+      @world_scale_x
+    end
+
+    def world_scale_y
+      update_world_transform if @world_dirty
+      @world_scale_y
+    end
+
+    def world_cos
+      update_world_transform if @world_dirty
+      @world_cos
+    end
+
+    def world_sin
+      update_world_transform if @world_dirty
+      @world_sin
     end
 
     # 親ボーンの回転分を自動相殺してワールド角度（度数法）を直接設定します
     #
     # - `deg` (`Float`): 目標ワールド角度（度数法）
     def world_angle=(deg)
-      if (p = parent)
+      if (p = @parent)
         if p.world_scale_x * p.world_scale_y < 0.0
           self.angle = p.world_angle - deg.to_f
         else
@@ -53,18 +275,77 @@ module Zenoo
       end
     end
 
+    # このボーンのワールド姿勢（位置・角度・スケール）を任意の対象オブジェクト（`Sprite` 等）へ反映します
+    #
+    # - `target` (`Sprite`, `Object`): `x=`, `y=`, `angle=`, `scale_x=`, `scale_y=` を持つ対象
+    # - 戻り値: `target`
+    def apply_to(target)
+      update_world_transform if @world_dirty
+      target.x = @world_x
+      target.y = @world_y
+      target.angle = @world_angle
+      target.scale_x = @world_scale_x
+      target.scale_y = @world_scale_y
+      target
+    end
+
+    # Tween および子ボーン階層を更新します
+    def update
+      return if @vanished
+      update_tweens
+      if (ch = @children)
+        snapshot = ch.dup
+        i = 0
+        len = snapshot.length
+        while i < len
+          c = snapshot[i]
+          c.update unless c.vanished?
+          i += 1
+        end
+      end
+    end
+
+    # ボーンを消滅させ、Tween 停止および子ボーンへの再帰消滅を行います
+    def vanish!
+      return if @vanished
+      if (p = @parent)
+        p.remove_child(self)
+      end
+      __vanish_recursive
+    end
+
+    # @api private
+    def __vanish_recursive
+      return if @vanished
+      @vanished = true
+      kill_tweens
+      if (ch = @children)
+        snapshot = ch.dup
+        i = 0
+        len = snapshot.length
+        while i < len
+          snapshot[i].__vanish_recursive
+          i += 1
+        end
+      end
+    end
+
+    def vanished?
+      @vanished
+    end
+
     # ボーン先端のワールド座標 (length が設定されている場合、または子ボーンがある場合)
     #
     # - 戻り値: `Array<Float>`（`[x, y]`）
     def tip_world_pos
-      wx = world_pivot_x
-      wy = world_pivot_y
+      wx = world_x
+      wy = world_y
       if @length > 0.0001
         len = @length * world_scale_x
         [wx + len * world_cos, wy + len * world_sin]
-      elsif (ch_list = __raw_children) && !ch_list.empty?
+      elsif (ch_list = @children) && !ch_list.empty?
         ch = ch_list[0]
-        [ch.world_pivot_x, ch.world_pivot_y]
+        [ch.world_x, ch.world_y]
       else
         [wx, wy]
       end
@@ -74,11 +355,11 @@ module Zenoo
     #
     # - 戻り値: `Float`
     def tip_world_x
-      wx = world_pivot_x
+      wx = world_x
       if @length > 0.0001
         wx + (@length * world_scale_x) * world_cos
-      elsif (ch_list = __raw_children) && !ch_list.empty?
-        ch_list[0].world_pivot_x
+      elsif (ch_list = @children) && !ch_list.empty?
+        ch_list[0].world_x
       else
         wx
       end
@@ -88,11 +369,11 @@ module Zenoo
     #
     # - 戻り値: `Float`
     def tip_world_y
-      wy = world_pivot_y
+      wy = world_y
       if @length > 0.0001
         wy + (@length * world_scale_x) * world_sin
-      elsif (ch_list = __raw_children) && !ch_list.empty?
-        ch_list[0].world_pivot_y
+      elsif (ch_list = @children) && !ch_list.empty?
+        ch_list[0].world_y
       else
         wy
       end
@@ -104,7 +385,7 @@ module Zenoo
 
     # 親ノードから直列につながるボーン配列を一括生成します
     #
-    # - `parent` (`Bone`, `Sprite`, `nil`): 起点となる親ノード
+    # - `parent` (`Bone`, `nil`): 起点となる親ボーン
     # - `lengths` (`Array<Float>`): 各ボーンの長さ配列（例: `[85.0, 85.0, 30.0]`）
     # - `x:` (`Float`): 先頭ボーンの初期 X オフセット
     # - `y:` (`Float`): 先頭ボーンの初期 Y オフセット
@@ -187,8 +468,8 @@ module Zenoo
     # - `tip_angle:` (`Float`, `nil`): `tip_bone` に維持したいワールド角度（度数法）
     # - 戻り値: `Array<Float>`（`[upper_world_deg, lower_local_deg]`）
     def self.solve_two_bone(upper, lower, tx, ty, bend: 1.0, tip_bone: nil, tip_angle: nil)
-      x0 = upper.world_pivot_x
-      y0 = upper.world_pivot_y
+      x0 = upper.world_x
+      y0 = upper.world_y
       len1 = upper.length * upper.world_scale_x.abs
       len2 = lower.length * lower.world_scale_x.abs
 
@@ -228,8 +509,8 @@ module Zenoo
       return bones if n == 0
 
       root = bones[0]
-      root_x = root.world_pivot_x
-      root_y = root.world_pivot_y
+      root_x = root.world_x
+      root_y = root.world_y
 
       # 各関節の現在ワールド座標 (n + 1 個) と各セグメント長を収集
       px = Array.new(n + 1, 0.0)
@@ -240,8 +521,8 @@ module Zenoo
       i = 0
       while i < n
         b = bones[i]
-        px[i] = b.world_pivot_x
-        py[i] = b.world_pivot_y
+        px[i] = b.world_x
+        py[i] = b.world_y
         seg_l = (b.length * b.world_scale_x).abs
         seg_l = 1.0 if seg_l <= 0.0001
         lens[i] = seg_l
@@ -428,8 +709,8 @@ module Zenoo
     def draw_capsule(width: 12.0, color: :white, core_width: 0.0, core_color: nil,
                      joint_radius: 0.0, joint_color: nil, joint_border_width: 2.0, joint_border_color: nil,
                      camera: true, z: 0.0)
-      wx = world_pivot_x
-      wy = world_pivot_y
+      wx = world_x
+      wy = world_y
       tx = tip_world_x
       ty = tip_world_y
 
@@ -509,10 +790,10 @@ module Zenoo
     # - `camera:` (`Boolean`): カメラ変換の追従有無
     # - `z:` (`Float`): 描画深度 Z
     def draw_debug(color: :cyan, joint_color: :yellow, width: 3.0, joint_radius: 5.0, recursive: true, camera: true, z: 1000.0)
-      wx = world_pivot_x
-      wy = world_pivot_y
+      wx = world_x
+      wy = world_y
 
-      if (ch_list = __raw_children) && !ch_list.empty?
+      if (ch_list = @children) && !ch_list.empty?
         if @length > 0.0001
           tx, ty = tip_world_pos
           Window.draw_line(wx, wy, tx, ty, color: color, width: width, cap: :round, camera: camera, z: z) if width > 0.0
@@ -522,15 +803,15 @@ module Zenoo
         while i < ch_list.length
           ch = ch_list[i]
           i += 1
-          next unless ch.is_a?(Sprite)
-          cwx = ch.world_pivot_x
-          cwy = ch.world_pivot_y
+          next unless ch.is_a?(Bone)
+          cwx = ch.world_x
+          cwy = ch.world_y
           if @length <= 0.0001
             Window.draw_line(wx, wy, cwx, cwy, color: color, width: width, cap: :round, camera: camera, z: z) if width > 0.0
           else
             Window.draw_line(wx, wy, cwx, cwy, color: [180, 180, 220, 120], width: width * 0.6, cap: :round, camera: camera, z: z - 0.01) if width > 0.0
           end
-          if recursive && ch.is_a?(Bone)
+          if recursive
             ch.draw_debug(color: color, joint_color: joint_color, width: width, joint_radius: joint_radius, recursive: true, camera: camera, z: z)
           end
         end

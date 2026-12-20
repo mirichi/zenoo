@@ -261,12 +261,8 @@ module Zenoo
       # - 戻り値: `Boolean`
       def collide?(other)
         return false if other.nil? || other.vanished?
-        if other.is_a?(Sprite)
-          other.collide_any_shape?(self)
-        else
-          col_b = other.collider
-          col_b ? Collision.check(self, col_b) : false
-        end
+        col_b = other.collider
+        col_b ? Collision.check(self, col_b) : false
       end
 
       private
@@ -1390,48 +1386,18 @@ module Zenoo
       false
     end
 
-    def self.__expand_sprite_x_bounds(sprite, bounds)
-      if (shape = sprite.collider)
-        shape.update_cache if shape.dirty?
-        r = shape.bounding_radius.to_f
-        cx = shape.center_x.to_f
-        c_min = cx - r
-        c_max = cx + r
-        bounds[0] = c_min if c_min < bounds[0]
-        bounds[1] = c_max if c_max > bounds[1]
-        bounds[2] = true
-      end
-      if (ch = sprite.children) && !ch.empty?
-        ci = 0
-        clen = ch.length
-        while ci < clen
-          child = ch[ci]
-          __expand_sprite_x_bounds(child, bounds) if child && !child.vanished?
-          ci += 1
-        end
-      end
-    end
-
     # Sweep and Prune 用ヘルパー: アイテムから Shape と AABB (min_x, max_x) を抽出
     def self.__extract_sap_entry(item, group_id = nil)
       return nil if item.vanished?
 
-      if item.is_a?(Sprite)
-        bounds = [1.0e30, -1.0e30, false]
-        __expand_sprite_x_bounds(item, bounds)
-        return nil unless bounds[2]
-        min_x = bounds[0]
-        max_x = bounds[1]
-        shape = item.collider
-      else
-        shape = item.collider
-        return nil unless shape
+      shape = item.collider
+      return nil unless shape
 
-        r = shape.bounding_radius.to_f
-        cx = shape.center_x.to_f
-        min_x = cx - r
-        max_x = cx + r
-      end
+      shape.update_cache if shape.dirty?
+      r = shape.bounding_radius.to_f
+      cx = shape.center_x.to_f
+      min_x = cx - r
+      max_x = cx + r
 
       if group_id
         [min_x, max_x, item, shape, group_id]

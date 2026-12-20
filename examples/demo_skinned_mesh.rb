@@ -79,7 +79,7 @@ Image.render_to(sword_img) do
   Window.draw_triangle(24, 4, 24, 20, 88, 12, color: [:white, :cyan, :white])
 end
 hand_bone = Bone.new(110, 0, parent: lower_arm)
-sword_sprite = Sprite.new(0, 0, sword_img, anchor: :center_left, pivot: :center_left, parent: hand_bone)
+sword_sprite = Sprite.new(0, 0, sword_img, anchor: :center_left, pivot: :center_left)
 
 arm_skin = SkinnedMesh.new(
   arm_img,
@@ -161,6 +161,7 @@ Window.loop(1100, 650, "Zenoo 2D SkinnedMesh & Bone Demo") do
   b_right.angle  = -90.0 - Math.sin(t * 4.0) * 35.0
 
   # 描画
+  hand_bone.apply_to(sword_sprite)
   tentacle_skin.draw
   arm_skin.draw
   sword_sprite.draw

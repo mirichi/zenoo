@@ -862,7 +862,7 @@ module Zenoo
     def self.body_com_x(body)
       if body.is_a?(Sprite)
         col = body.collider
-        col ? col.center_x : body.world_x
+        col ? col.center_x : body.x.to_f
       else
         body.x.to_f
       end
@@ -872,7 +872,7 @@ module Zenoo
     def self.body_com_y(body)
       if body.is_a?(Sprite)
         col = body.collider
-        col ? col.center_y : body.world_y
+        col ? col.center_y : body.y.to_f
       else
         body.y.to_f
       end
@@ -880,36 +880,22 @@ module Zenoo
 
     # @api private
     def self.body_world_angle(body)
-      body.is_a?(Sprite) ? body.world_angle : body.angle.to_f
+      body.angle.to_f
     end
 
     # @api private
     def self.apply_world_transform_delta(body, dx, dy, d_angle)
-      if body.is_a?(Sprite) && (p = body.parent)
-        if dx != 0.0 || dy != 0.0
-          p_cos = p.world_cos
-          p_sin = p.world_sin
-          p_sx = p.world_scale_x
-          p_sy = p.world_scale_y
-          rx = dx * p_cos + dy * p_sin
-          ry = -dx * p_sin + dy * p_cos
-          body.x += (p_sx.abs > 0.0001 ? rx / p_sx : rx)
-          body.y += (p_sy.abs > 0.0001 ? ry / p_sy : ry)
-        end
-        body.angle += d_angle if d_angle != 0.0
-      else
-        body.x += dx if dx != 0.0
-        body.y += dy if dy != 0.0
-        body.angle += d_angle if d_angle != 0.0
-      end
+      body.x += dx if dx != 0.0
+      body.y += dy if dy != 0.0
+      body.angle += d_angle if d_angle != 0.0
     end
 
     def self.local_to_world(body, lx, ly)
       rad = body_world_angle(body) * DEG_TO_RAD
       c = Math.cos(rad)
       s = Math.sin(rad)
-      sx = body.is_a?(Sprite) ? body.world_scale_x : 1.0
-      sy = body.is_a?(Sprite) ? body.world_scale_y : 1.0
+      sx = body.is_a?(Sprite) ? body.scale_x : 1.0
+      sy = body.is_a?(Sprite) ? body.scale_y : 1.0
       slx = lx.to_f * sx
       sly = ly.to_f * sy
       [body_com_x(body) + slx * c - sly * s, body_com_y(body) + slx * s + sly * c]
@@ -927,8 +913,8 @@ module Zenoo
       s = Math.sin(rad)
       dx = wx.to_f - body_com_x(body)
       dy = wy.to_f - body_com_y(body)
-      sx = body.is_a?(Sprite) ? body.world_scale_x : 1.0
-      sy = body.is_a?(Sprite) ? body.world_scale_y : 1.0
+      sx = body.is_a?(Sprite) ? body.scale_x : 1.0
+      sy = body.is_a?(Sprite) ? body.scale_y : 1.0
       rx = dx * c + dy * s
       ry = -dx * s + dy * c
       [sx.abs > 0.0001 ? rx / sx : rx, sy.abs > 0.0001 ? ry / sy : ry]

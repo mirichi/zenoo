@@ -144,7 +144,6 @@ module Zenoo
     # - `alpha:` (`Integer`): 不透明度（`0 〜 255`）
     # - `color:` (`Color`, `Symbol`, `Array<Integer>`, `nil`): 乗算カラー（`nil` で無着色＝親カラー継承）
     # - `camera:` (`Boolean`): カメラ変換の追従有無
-    # - `parent:` (`Sprite`, `nil`): 親スプライト（視覚属性・描画連動を継承）
     def initialize(image,
                    bones: [],
                    weight_map: nil,
@@ -158,28 +157,23 @@ module Zenoo
                    blend: nil,
                    alpha: 255,
                    color: nil,
-                   camera: true,
-                   parent: nil)
+                   camera: true)
       @bones = Array(bones)
       @div_x = [div_x.to_i, 1].max
       @div_y = [div_y.to_i, 1].max
 
       if x.nil? && y.nil? && !@bones.empty?
-        init_x = @bones[0].world_pivot_x
-        init_y = @bones[0].world_pivot_y
+        init_x = @bones[0].world_x
+        init_y = @bones[0].world_y
       else
         init_x = (x || 0.0).to_f
         init_y = (y || 0.0).to_f
       end
 
-      super(init_x, init_y, image, anchor: anchor, pivot: :top_left, z: z, blend: blend, camera: camera, parent: parent)
+      super(init_x, init_y, image, anchor: anchor, pivot: :top_left, z: z, blend: blend, camera: camera)
       self.alpha = alpha if alpha != 255
       self.color = color unless color.nil?
       @weight_mode = weight_mode
-      @_has_draw_ov = false
-      @_ov_z = nil
-      @_ov_blend = nil
-      @_ov_shader = nil
 
       @bind_poses = []
       @bone_m_data = Array.new(MAX_BONES * 4, 0.0)
@@ -223,8 +217,8 @@ module Zenoo
       @bind_tl_y = y - anchor_y * img_h
       @bind_poses.clear
       @bones.first(MAX_BONES).each do |b|
-        wx = b.world_pivot_x
-        wy = b.world_pivot_y
+        wx = b.world_x
+        wy = b.world_y
         sx = b.world_scale_x
         sy = b.world_scale_y
         cos_v = b.world_cos
@@ -274,8 +268,8 @@ module Zenoo
 
       # 各ボーンの線分 [始点x, 始点y, 終点x, 終点y] を収集
       segments = @bones.first(bone_count).map do |b|
-        ax = b.world_pivot_x
-        ay = b.world_pivot_y
+        ax = b.world_x
+        ay = b.world_y
         tx, ty = b.is_a?(Bone) ? b.tip_world_pos : [ax, ay]
         [ax, ay, tx, ty]
       end
@@ -398,47 +392,27 @@ module Zenoo
       w_img
     end
 
-    # @api private
-    def __drawable?
-      !image.nil? && !@mesh.nil?
-    end
-
     # スキニングメッシュを描画する
     #
-    # - `z:` (`Float`, `nil`): 描画深度 Z の一時上書き（省略時は親からの合成 Z）
+    # - `z:` (`Float`, `nil`): 描画深度 Z の一時上書き（省略時は自身の Z）
     # - `blend:` (`Symbol`, `nil`): ブレンドモードの一時上書き
     # - `shader:` (`Shader`, `nil`): シェーダーの一時上書き
     def draw(z: nil, blend: nil, shader: nil)
-      if !z.nil? || !blend.nil? || !shader.nil?
-        @_ov_z = z
-        @_ov_blend = blend
-        @_ov_shader = shader
-        @_has_draw_ov = true
-        super()
-        @_has_draw_ov = false
-      else
-        super()
-      end
-    end
+      return if vanished? || !visible || image.nil? || @mesh.nil?
 
-    # @api private
-    def __draw_self_with(eff_cr, eff_cg, eff_cb, eff_ca, eff_z, eff_cam, eff_blend_id, eff_shader, eff_uniforms)
-      if @_has_draw_ov
-        @_has_draw_ov = false
-        ov_z = @_ov_z
-        ov_blend = @_ov_blend
-        ov_shader = @_ov_shader
-      else
-        ov_z = nil
-        ov_blend = nil
-        ov_shader = nil
-      end
+      __ensure_visual_caches
+      eff_cr = __cr
+      eff_cg = __cg
+      eff_cb = __cb
+      eff_ca = __ca * __alpha_f
+      eff_blend_id = __blend_id
+      eff_cam = camera
 
       update_bone_uniforms
 
-      final_z = ov_z ? ov_z.to_f : eff_z
-      final_blend_id = ov_blend ? Backend.normalize_blend_mode(ov_blend) : (eff_blend_id >= 0 ? eff_blend_id : BlendMode::ALPHA)
-      final_shader = ov_shader || shader || self.class.shader
+      final_z = z.nil? ? self.z : z.to_f
+      final_blend_id = blend ? Backend.normalize_blend_mode(blend) : (eff_blend_id >= 0 ? eff_blend_id : BlendMode::ALPHA)
+      final_shader = shader || self.shader || self.class.shader
 
       img = image
       img_w = img.width.to_f
@@ -457,7 +431,7 @@ module Zenoo
         view_vec = [Window.__offset_x + shift_x, Window.__offset_y + shift_y, 1.0, 0.0]
       end
 
-      # 乗算カラーとアルファ (親 Sprite 伝搬済みの eff_cr/cg/cb/ca をそのまま適用)
+      # 乗算カラーとアルファ
       if final_blend_id == BlendMode::PREMULTIPLIED || final_blend_id == BlendMode::MULTIPLY
         tint_vec = [eff_cr * eff_ca, eff_cg * eff_ca, eff_cb * eff_ca, eff_ca]
       else
@@ -523,8 +497,8 @@ module Zenoo
         bp = @bind_poses[i]
         if bp
           im00, im01, im10, im11, itx, ity = bp
-          wx = b.world_pivot_x
-          wy = b.world_pivot_y
+          wx = b.world_x
+          wy = b.world_y
           sx = b.world_scale_x
           sy = b.world_scale_y
           cos_v = b.world_cos

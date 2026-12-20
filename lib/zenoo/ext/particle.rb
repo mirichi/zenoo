@@ -481,25 +481,59 @@ module Zenoo
 
     # GPU パーティクルエミッターを生成する
     #
-    # - `x` (`Float`): エミッター基準 X 座標（`parent:` 指定時は親からの相対 X 座標）
-    # - `y` (`Float`): エミッター基準 Y 座標（`parent:` 指定時は親からの相対 Y 座標）
+    # - `x` (`Float`): エミッター基準 X 座標（`ParticleSystem` 所属時はシステム基準の相対 X 座標）
+    # - `y` (`Float`): エミッター基準 Y 座標（`ParticleSystem` 所属時はシステム基準の相対 Y 座標）
     # - `max_particles:` (`Integer`): リングバッファの最大同時パーティクル数（最小 16）
-    # - `parent:` (`Sprite`, `nil`): 親スプライト
     # - `opts` (`Hash`): 各種パラメータ（`emission_rate:`, `lifetime:`, `speed:`, `start_color:`, `shape:`, `blend:` 等）の初期設定
-    def initialize(x = 0.0, y = 0.0, max_particles: 4000, parent: nil, **opts)
-      super(x, y, nil, anchor: :top_left, pivot: :top_left, z: 0.0, blend: :add, camera: true, parent: parent)
+    def initialize(x = 0.0, y = 0.0, max_particles: 4000, **opts)
+      super(x, y, nil, anchor: :top_left, pivot: :top_left, z: 0.0, blend: :add, camera: true)
+      @__ps_owner = nil
       @max_particles = [max_particles.to_i, 16].max
       @rng = Random.new
-      @_has_draw_ov = false
-      @_ov_x = nil
-      @_ov_y = nil
-      @_ov_z = nil
-      @_ov_cam = nil
 
       reset_defaults
       configure(**opts) unless opts.empty?
 
       init_gpu_buffer
+    end
+
+    # @api private
+    def __set_owner(owner)
+      @__ps_owner = owner
+    end
+
+    # @api private
+    def __effective_x
+      o = @__ps_owner
+      return x unless o
+      if o.angle == 0.0
+        o.x + x
+      else
+        rad = o.angle * DEG_TO_RAD
+        c = Math.cos(rad)
+        s = Math.sin(rad)
+        o.x + x * c - y * s
+      end
+    end
+
+    # @api private
+    def __effective_y
+      o = @__ps_owner
+      return y unless o
+      if o.angle == 0.0
+        o.y + y
+      else
+        rad = o.angle * DEG_TO_RAD
+        c = Math.cos(rad)
+        s = Math.sin(rad)
+        o.y + x * s + y * c
+      end
+    end
+
+    # @api private
+    def __effective_angle
+      o = @__ps_owner
+      o ? (o.angle + angle) : angle
     end
 
     # エミッターの各種パラメータと状態（経過時間・放出カウント）を初期値にリセットする
@@ -577,7 +611,6 @@ module Zenoo
         when :x then self.x = v
         when :y then self.y = v
         when :z then self.z = v || 0.0
-        when :parent then self.parent = v
         when :alpha then self.alpha = v
         when :color then self.color = v
         when :visible then self.visible = v
@@ -813,11 +846,6 @@ module Zenoo
       self
     end
 
-    # @api private
-    def __drawable?
-      @used_count > 0
-    end
-
     # 描画 (1 ドローコール)
     #
     # - `x:` (`Float`, `nil`): 描画位置 X の一時指定
@@ -826,46 +854,40 @@ module Zenoo
     # - `camera:` (`Boolean`, `nil`): カメラ追従有無の一時指定
     # - 戻り値: `self`
     def draw(x: nil, y: nil, z: nil, camera: nil)
-      if !x.nil? || !y.nil? || !z.nil? || !camera.nil?
-        @_ov_x = x
-        @_ov_y = y
-        @_ov_z = z
-        @_ov_cam = camera
-        @_has_draw_ov = true
-        super()
-        @_has_draw_ov = false
-      else
-        super()
-      end
-      self
-    end
+      return self if vanished? || !visible || @used_count <= 0
 
-    # @api private
-    def __draw_self_with(eff_cr, eff_cg, eff_cb, eff_ca, eff_z, eff_cam, eff_blend_id, eff_shader, eff_uniforms)
-      if @_has_draw_ov
-        @_has_draw_ov = false
-        ov_x = @_ov_x
-        ov_y = @_ov_y
-        ov_z = @_ov_z
-        ov_cam = @_ov_cam
+      __ensure_visual_caches
+      o = @__ps_owner
+      if o
+        return self if o.vanished? || !o.visible
+        o.__ensure_visual_caches
+        eff_cr = o.__cr * __cr
+        eff_cg = o.__cg * __cg
+        eff_cb = o.__cb * __cb
+        eff_ca = (o.__ca * o.__alpha_f) * (__ca * __alpha_f)
+        eff_z = o.z + self.z
+        eff_cam = o.camera && self.camera
       else
-        ov_x = nil
-        ov_y = nil
-        ov_z = nil
-        ov_cam = nil
+        eff_cr = __cr
+        eff_cg = __cg
+        eff_cb = __cb
+        eff_ca = __ca * __alpha_f
+        eff_z = self.z
+        eff_cam = self.camera
       end
+      eff_blend_id = __blend_id
 
-      wx = world_x
-      wy = world_y
+      wx = __effective_x
+      wy = __effective_y
       if @local_space
-        off_x = ov_x ? ov_x.to_f : wx
-        off_y = ov_y ? ov_y.to_f : wy
+        off_x = x ? x.to_f : wx
+        off_y = y ? y.to_f : wy
       else
-        off_x = ov_x ? (ov_x.to_f - wx) : 0.0
-        off_y = ov_y ? (ov_y.to_f - wy) : 0.0
+        off_x = x ? (x.to_f - wx) : 0.0
+        off_y = y ? (y.to_f - wy) : 0.0
       end
-      draw_z = ov_z ? ov_z.to_f : eff_z
-      use_cam = ov_cam.nil? ? eff_cam : ov_cam
+      draw_z = z ? z.to_f : eff_z
+      use_cam = camera.nil? ? eff_cam : camera
 
       cam = Window.active_camera
       if use_cam && cam
@@ -922,6 +944,7 @@ module Zenoo
         shader: shader,
         uniforms: uniforms
       )
+      self
     end
 
     private
@@ -1000,9 +1023,9 @@ module Zenoo
                     override_x = nil, override_y = nil, override_angle = nil)
       @staging_floats.clear
       deg_rad = DEG_TO_RAD
-      base_x = @local_space ? 0.0 : (override_x || world_x)
-      base_y = @local_space ? 0.0 : (override_y || world_y)
-      emit_angle = override_angle || world_angle
+      base_x = @local_space ? 0.0 : (override_x || __effective_x)
+      base_y = @local_space ? 0.0 : (override_y || __effective_y)
+      emit_angle = override_angle || __effective_angle
       s_type = SPAWN_SHAPES[@spawn_shape] || @spawn_shape.to_i
       tr = tint_f4 ? tint_f4[0] : 0.0
       tg = tint_f4 ? tint_f4[1] : 0.0
@@ -1104,15 +1127,14 @@ module Zenoo
 
     # 複数エミッターを束ねるパーティクルシステムを生成する
     #
-    # - `x` (`Float`): システム基準 X 座標（`parent:` 指定時は親からの相対 X 座標）
-    # - `y` (`Float`): システム基準 Y 座標（`parent:` 指定時は親からの相対 Y 座標）
+    # - `x` (`Float`): システム基準 X 座標
+    # - `y` (`Float`): システム基準 Y 座標
     # - `max_particles:` (`Integer`): 初期エミッターを同時生成する場合の最大パーティクル数
-    # - `parent:` (`Sprite`, `nil`): 親スプライト
     # - `z:` (`Float`): 描画深度 Z
     # - `camera:` (`Boolean`): カメラ変換の適用有無
     # - `opts` (`Hash`): 初期エミッター設定（指定時のみ1つ目のエミッターを自動追加）
-    def initialize(x = 0.0, y = 0.0, max_particles: 4000, parent: nil, z: 0.0, camera: true, **opts)
-      super(x, y, nil, anchor: :top_left, pivot: :top_left, z: z, camera: camera, parent: parent)
+    def initialize(x = 0.0, y = 0.0, max_particles: 4000, z: 0.0, camera: true, **opts)
+      super(x, y, nil, anchor: :top_left, pivot: :top_left, z: z, camera: camera)
       @emitters = []
 
       unless opts.empty?
@@ -1127,7 +1149,8 @@ module Zenoo
     # - 戻り値: `Zenoo::ParticleEmitter`
     def add_emitter(max_particles: 4000, **opts)
       z_off = opts.key?(:z) ? opts[:z] : (@emitters.length * 0.01)
-      em = ParticleEmitter.new(0.0, 0.0, max_particles: max_particles, parent: self, **opts)
+      em = ParticleEmitter.new(0.0, 0.0, max_particles: max_particles, **opts)
+      em.__set_owner(self)
       em.z = z_off
       @emitters << em
       em
@@ -1138,7 +1161,7 @@ module Zenoo
     # - `index` (`Integer`): 削除対象インデックス
     def remove_emitter(index)
       em = @emitters.delete_at(index)
-      remove_child(em) if em
+      em.__set_owner(nil) if em
       em
     end
 
@@ -1178,8 +1201,8 @@ module Zenoo
       i = 0
       len = @emitters.length
       if !x.nil? || !y.nil?
-        bx = x ? x.to_f : world_x
-        by = y ? y.to_f : world_y
+        bx = x ? x.to_f : self.x
+        by = y ? y.to_f : self.y
         while i < len
           em = @emitters[i]
           em.burst(count || em.burst_count, x: bx, y: by)
@@ -1231,40 +1254,38 @@ module Zenoo
       total
     end
 
-    # 配下の子ノードおよび全エミッターを更新する
+    # 配下の全エミッターを更新する
     #
     # - `frames` (`Numeric`): 進めるフレーム数（デフォルト: `1.0`）
     # - 戻り値: `self`
     def update(frames = 1.0)
       return self if vanished?
 
-      if frames == 1.0
-        super()
-      else
-        self.draw_offset_x = 0.0
-        self.draw_offset_y = 0.0
-        Sprite.__run_update_hooks(self)
-        if (ch = __raw_children)
-          snapshot = ch.dup
-          i = 0
-          len = snapshot.length
-          while i < len
-            c = snapshot[i]
-            unless c.vanished?
-              if c.is_a?(ParticleEmitter) || c.is_a?(ParticleSystem)
-                c.update(frames)
-              else
-                c.update
-              end
-            end
-            i += 1
-          end
-        end
+      super()
+      i = 0
+      len = @emitters.length
+      while i < len
+        em = @emitters[i]
+        em.update(frames) unless em.vanished?
+        i += 1
       end
       self
     end
 
-    # 配下の全エミッターを順に描画する（引数省略時は親の視覚属性をそのまま継承・伝搬）
+    # 配下の全エミッターを消滅させる
+    def vanish!
+      return if vanished?
+      super
+      i = 0
+      len = @emitters.length
+      while i < len
+        em = @emitters[i]
+        em.vanish! unless em.vanished?
+        i += 1
+      end
+    end
+
+    # 配下の全エミッターを順に描画する
     #
     # - `x:` (`Float`, `nil`): 描画位置 X の一時指定
     # - `y:` (`Float`, `nil`): 描画位置 Y の一時指定
@@ -1272,29 +1293,28 @@ module Zenoo
     # - `camera:` (`Boolean`, `nil`): カメラ追従有無の一時指定
     # - 戻り値: `self`
     def draw(x: nil, y: nil, z: nil, camera: nil)
-      if x.nil? && y.nil? && z.nil? && camera.nil?
-        super()
-        return self
-      end
-
       return self if vanished? || !visible
-      return self if parent && !world_visible?
 
-      dz = z ? z.to_f : world_z
-      cam = camera.nil? ? world_camera? : camera
+      dz = z ? z.to_f : self.z
+      cam = camera.nil? ? self.camera : camera
+      has_override = !x.nil? || !y.nil? || !z.nil? || !camera.nil?
 
       i = 0
       len = @emitters.length
       while i < len
         em = @emitters[i]
         if !em.vanished? && em.visible
-          ez = dz + em.z
-          if !x && !y && !em.local_space
-            em.draw(z: ez, camera: cam)
+          if !has_override
+            em.draw
           else
-            dx = x ? x.to_f : em.world_x
-            dy = y ? y.to_f : em.world_y
-            em.draw(x: dx, y: dy, z: ez, camera: cam)
+            ez = dz + em.z
+            if !x && !y && !em.local_space
+              em.draw(z: ez, camera: cam)
+            else
+              dx = x ? x.to_f : em.__effective_x
+              dy = y ? y.to_f : em.__effective_y
+              em.draw(x: dx, y: dy, z: ez, camera: cam)
+            end
           end
         end
         i += 1
@@ -1314,10 +1334,9 @@ module Zenoo
     # - `name` (`Symbol`): プリセット名（`:fire`, `:explosion`, `:sparks`, `:magic_galaxy`, `:charge_aura`, `:blizzard`, `:star_fountain`, `:cyber_portal`）
     # - `x` (`Float`): 配置 X 座標
     # - `y` (`Float`): 配置 Y 座標
-    # - `parent:` (`Sprite`, `nil`): 親スプライト
     # - 戻り値: `Zenoo::ParticleSystem`
-    def self.preset(name, x = 640.0, y = 360.0, parent: nil)
-      ps = new(x, y, parent: parent)
+    def self.preset(name, x = 640.0, y = 360.0)
+      ps = new(x, y)
       ps.apply_preset(name)
       ps
     end
@@ -1330,7 +1349,7 @@ module Zenoo
       i = 0
       len = @emitters.length
       while i < len
-        remove_child(@emitters[i])
+        @emitters[i].__set_owner(nil)
         i += 1
       end
       @emitters.clear
