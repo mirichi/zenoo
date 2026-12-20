@@ -373,7 +373,7 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     ps_move_img.clear([0, 0, 0, 255])
     Image.render_to(ps_move_img) { ps_move.draw(camera: false) }
     Backend.flush_pending_images
-    check.call(ps_move.emitters[0].x == 0.0 && ps_move.emitters[0].__effective_x == 300.0, "ParticleSystem child emitter tracks owner effective x while keeping local x=0")
+    check.call(ps_move.emitters[0].x == 0.0 && ps_move.emitters[0].world_x == 300.0, "ParticleSystem child emitter tracks owner world_x while keeping local x=0")
     check.call(ps_move_img.get_pixel(50, 50).r > 200 && ps_move_img.get_pixel(300, 50).r == 0, "ParticleSystem#draw keeps world-space emitted particle at (50, 50) without warping to (300, 50)")
 
     # 21b. ParticleEmitter spark align_to_velocity at age=0 does not over-stretch from wobble rad_dir discontinuity

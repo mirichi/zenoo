@@ -502,8 +502,8 @@ module Zenoo
       @__ps_owner = owner
     end
 
-    # @api private
-    def __effective_x
+    # ワールド X 座標を返します（`ParticleSystem` 所属時はシステム位置・回転を合成）。
+    def world_x
       o = @__ps_owner
       return x unless o
       if o.angle == 0.0
@@ -516,8 +516,8 @@ module Zenoo
       end
     end
 
-    # @api private
-    def __effective_y
+    # ワールド Y 座標を返します（`ParticleSystem` 所属時はシステム位置・回転を合成）。
+    def world_y
       o = @__ps_owner
       return y unless o
       if o.angle == 0.0
@@ -530,8 +530,8 @@ module Zenoo
       end
     end
 
-    # @api private
-    def __effective_angle
+    # ワールド角度（度数法）を返します（`ParticleSystem` 所属時はシステム角度を加算）。
+    def world_angle
       o = @__ps_owner
       o ? (o.angle + angle) : angle
     end
@@ -877,8 +877,8 @@ module Zenoo
       end
       eff_blend_id = __blend_id
 
-      wx = __effective_x
-      wy = __effective_y
+      wx = world_x
+      wy = world_y
       if @local_space
         off_x = x ? x.to_f : wx
         off_y = y ? y.to_f : wy
@@ -1023,9 +1023,9 @@ module Zenoo
                     override_x = nil, override_y = nil, override_angle = nil)
       @staging_floats.clear
       deg_rad = DEG_TO_RAD
-      base_x = @local_space ? 0.0 : (override_x || __effective_x)
-      base_y = @local_space ? 0.0 : (override_y || __effective_y)
-      emit_angle = override_angle || __effective_angle
+      base_x = @local_space ? 0.0 : (override_x || world_x)
+      base_y = @local_space ? 0.0 : (override_y || world_y)
+      emit_angle = override_angle || world_angle
       s_type = SPAWN_SHAPES[@spawn_shape] || @spawn_shape.to_i
       tr = tint_f4 ? tint_f4[0] : 0.0
       tg = tint_f4 ? tint_f4[1] : 0.0
@@ -1311,8 +1311,8 @@ module Zenoo
             if !x && !y && !em.local_space
               em.draw(z: ez, camera: cam)
             else
-              dx = x ? x.to_f : em.__effective_x
-              dy = y ? y.to_f : em.__effective_y
+              dx = x ? x.to_f : em.world_x
+              dy = y ? y.to_f : em.world_y
               em.draw(x: dx, y: dy, z: ez, camera: cam)
             end
           end
