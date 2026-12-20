@@ -54,7 +54,7 @@ Source of Truth: `lib/zenoo/ext/ui.rb`, `lib/zenoo/ext/ui/widget.rb`, `lib/zenoo
 | `#anchor=(v)` |  | `lib/zenoo/ext/ui/widget.rb:L447` |
 | `#image=(v)` |  | `lib/zenoo/ext/ui/widget.rb:L454` |
 | `#update` |  | `lib/zenoo/ext/ui/widget.rb:L473` |
-| `#vanish!` |  | `lib/zenoo/ext/ui/widget.rb:L488` |
+| `#vanish` |  | `lib/zenoo/ext/ui/widget.rb:L488` |
 | `#draw_children` |  | `lib/zenoo/ext/ui/widget.rb:L512` |
 | `#camera=(val)` |  | `lib/zenoo/ext/ui/widget.rb:L524` |
 | `#world_camera?` |  | `lib/zenoo/ext/ui/widget.rb:L529` |

@@ -408,7 +408,13 @@ module Zenoo
     #
     # - `color` (`Color`, `Symbol`, `Array<Integer>`, `nil`): クリア色（省略時は描画先に応じたデフォルト色）
     def self.clear(color = nil)
-      Backend.enqueue_clear(color)
+      cur = Backend.current_target
+      if cur && cur.sub_image?
+        draw_rect(0.0, 0.0, cur.width.to_f, cur.height.to_f, color: color.nil? ? :clear : color, blend: :none, camera: false)
+        flush
+      else
+        Backend.enqueue_clear(color)
+      end
     end
 
     # 論理（仮想）解像度の幅（ピクセル単位）を返します。
@@ -456,21 +462,21 @@ module Zenoo
     #
     # - 戻り値: `Float`
     def self.scale
-      Native::Window.window_scale
+      Native::Window.scale
     end
 
     # 論理解像度に対するウィンドウの拡大倍率を設定してウィンドウサイズを変更します。
     #
     # - `val` (`Numeric`): 拡大倍率（例: `2.0`）
     def self.scale=(val)
-      Native::Window.window_scale = val.to_f
+      Native::Window.scale = val.to_f
     end
 
     # 現在の実ビューポートにおける論理座標からのスケーリング倍率を返します。
     #
     # - 戻り値: `Float`
     def self.viewport_scale
-      Native::Window.scale
+      Native::Window.viewport_scale
     end
 
     # モニターの DPI スケール倍率を返します。
@@ -951,18 +957,17 @@ module Zenoo
     # ビューポート・矩形クリッピングスコープ (glScissor & 遅延ディファード適用)
     # - local: false => 元の画面座標系のまま指定矩形外をクリップ (Ebitengine SubImage 風)
     # - local: true  => クリップ矩形の左上を (0, 0) とするローカル相対座標系 (UI ウィンドウ用)
-    # - z: nil       => 内部の描画コマンドの Z 値をそのまま維持して親キュー上でグローバルに Z ソート
-    # - z: Numeric   => クリップ内部を独立して Z ソートしたうえで親キューの指定 Z レベルへ隔離配置
+    # - クリップ内部は常に独立キューで Z ソート・`Window.flush` を完結させ、親キューの指定 `z` レベル（デフォルト: `0.0`）へ隔離配置されます。
     #
     # - `x` (`Numeric`): クリップ矩形の左上 X 座標
     # - `y` (`Numeric`): クリップ矩形の左上 Y 座標
     # - `w` (`Numeric`): クリップ矩形の幅
     # - `h` (`Numeric`): クリップ矩形の高さ
     # - `local:` (`Boolean`): `true` の場合、スコープ内の描画座標原点をクリップ矩形左上に設定（デフォルト: `false`）
-    # - `z:` (`Numeric`, `nil`): 親描画キューにおける Z ソート順（デフォルト: `nil` で内部コマンドの Z を維持）
+    # - `z:` (`Numeric`): 親描画キューにおける Z ソート順（デフォルト: `0.0`）
     # - 戻り値: `Array<Float>` `pop_clip_scope` に渡す復元用オフセット `[prev_ox, prev_oy]`
     # @api private
-    def self.push_clip_scope(x, y, w, h, local: false, z: nil)
+    def self.push_clip_scope(x, y, w, h, local: false, z: 0.0)
       prev_ox = @offset_x
       prev_oy = @offset_y
 
@@ -1023,9 +1028,9 @@ module Zenoo
     # - `w` (`Numeric`): クリップ矩形の幅
     # - `h` (`Numeric`): クリップ矩形の高さ
     # - `local:` (`Boolean`): `true` の場合、ブロック内の描画原点 `(0, 0)` をクリップ矩形左上にする（デフォルト: `false`）
-    # - `z:` (`Numeric`, `nil`): 親描画キューにおける Z ソート順（デフォルト: `nil` で内部コマンドの Z を維持、数値指定時はその Z に隔離）
+    # - `z:` (`Numeric`): 親描画キューにおける Z ソート順（内部は常に独立キューで Z ソート・`Window.flush` を完結させ、この `z` レベルへ隔離配置。デフォルト: `0.0`）
     # - `&block`: クリップ範囲内に描画を行うブロック
-    def self.clip(x, y, w, h, local: false, z: nil)
+    def self.clip(x, y, w, h, local: false, z: 0.0)
       prev_ox, prev_oy = push_clip_scope(x, y, w, h, local: local, z: z)
       yield
       pop_clip_scope(prev_ox, prev_oy)
@@ -1273,7 +1278,7 @@ module Zenoo
     # - `height:` (`Numeric, nil`): 描画高さ (省略時は `image.height`)
     # - `anchor:` (`Symbol, Array`): 自身のどの点を `(x, y)` に配置するか (`:center`, `:top_left`, `:bottom_center`, `[ax, ay]` 等、デフォルト: `:center`)
     # - `pivot:` (`Symbol, Array`): 拡大・回転の中心位置 (`:center`, `:top_left`, `[px, py]` 等)
-    # - `color:` (`Symbol, Array, Integer, Color, nil`): 乗算カラー (ティント)
+    # - `color:` (`Symbol, Array, Integer, Color, nil`): 乗算カラー (ティント。省略時は `nil` = ティントなし)
     # - `angle:` (`Numeric`): 回転角度 (度数法)
     # - `scale:` (`Numeric, nil`): 縦横均等の拡大率 (指定時は `scale_x`, `scale_y` より優先)
     # - `scale_x:` (`Numeric`): X軸の拡大率 (マイナス値で左右反転)
@@ -1290,7 +1295,7 @@ module Zenoo
                   height: nil,
                   anchor: :center,
                   pivot: :center,
-                  color: :white,
+                  color: nil,
                   angle: 0.0,
                   scale: nil,
                   scale_x: 1.0,
@@ -1847,44 +1852,6 @@ module Zenoo
 
     @char_ctx = CharContext.new
 
-    # テキスト描画幅の計算
-    #
-    # - `text` (`String`, `nil`): 計測対象の文字列
-    # - `font:` (`Font`, `nil`): 使用するフォント（省略時は `Font.default`）
-    # - `size:` (`Numeric`): フォントサイズ（ピクセル単位、デフォルト: 24）
-    # - 戻り値: `Float` ピクセル単位の描画幅
-    def self.text_width(text, font: nil, size: 24)
-      target_font = font || Font.default
-      return 0.0 unless target_font
-      target_font.text_width(text, size)
-    end
-
-    # テキスト描画サイズの計算 [width, height] (複数行対応)
-    #
-    # - `text` (`String`, `nil`): 計測対象の文字列（`\n` による複数行に対応）
-    # - `font:` (`Font`, `nil`): 使用するフォント（省略時は `Font.default`）
-    # - `size:` (`Numeric`): フォントサイズ（ピクセル単位、デフォルト: 24）
-    # - `line_spacing:` (`Numeric`, `nil`): 行間倍率（省略時はフォントの `line_height` を使用）
-    # - 戻り値: `Array<Float>` `[width, height]`
-    def self.text_size(text, font: nil, size: 24, line_spacing: nil)
-      target_font = font || Font.default
-      return [0.0, 0.0] unless target_font
-      target_font.text_size(text, size, line_spacing: line_spacing)
-    end
-
-    # テキスト描画高さの計算 (複数行対応)
-    #
-    # - `text` (`String`, `nil`): 計測対象の文字列（`\n` による複数行に対応）
-    # - `font:` (`Font`, `nil`): 使用するフォント（省略時は `Font.default`）
-    # - `size:` (`Numeric`): フォントサイズ（ピクセル単位、デフォルト: 24）
-    # - `line_spacing:` (`Numeric`, `nil`): 行間倍率（省略時はフォントの `line_height` を使用）
-    # - 戻り値: `Float` ピクセル単位の描画高さ
-    def self.text_height(text, font: nil, size: 24, line_spacing: nil)
-      target_font = font || Font.default
-      return 0.0 unless target_font
-      target_font.text_height(text, size, line_spacing: line_spacing)
-    end
-
     # 高品質 SDF テキスト描画 API (改行・アライメント対応)
     # ブロックが渡された場合は 1文字単位のカスタム装飾を実行します。
     #
@@ -2104,7 +2071,7 @@ module Zenoo
       @_txt_p0_2 = p0_2
       @_txt_p0_3 = p0_3
 
-      vp_scale = Backend.current_target ? 1.0 : Native::Window.scale.to_f
+      vp_scale = Backend.current_target ? 1.0 : Native::Window.viewport_scale.to_f
       vp_scale = 1.0 if vp_scale < 1.0
       @_txt_vp_scale = vp_scale
       @_txt_inv_vp_scale = 1.0 / vp_scale

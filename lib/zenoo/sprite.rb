@@ -244,7 +244,7 @@ module Zenoo
 
     # ライフサイクル管理 (消滅)
     # スプライトに消滅フラグを立て、実行中の全 Tween 等を停止します（`Sprite.clean` で配列から一括除去されます）。
-    def vanish!
+    def vanish
       __vanish_self!
     end
 
@@ -255,7 +255,7 @@ module Zenoo
       Sprite.__run_vanish_hooks(self)
     end
 
-    # `vanish!` によって消滅済みとしてマークされているかどうかを返します。
+    # `vanish` によって消滅済みとしてマークされているかどうかを返します。
     #
     # - 戻り値: `Boolean`
     def vanished?

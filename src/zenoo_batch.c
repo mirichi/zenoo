@@ -66,7 +66,6 @@ typedef struct ZenDrawQueue {
 typedef struct ZenClipCtx {
     float        x, y, w, h;
     float        z;
-    int          has_z;
     ZenDrawQueue queue;
 } ZenClipCtx;
 
@@ -381,10 +380,8 @@ static ZenDrawQueue* queue_for_target(ZenImage* image, int create) {
 }
 
 static ZenDrawQueue* active_queue(void) {
-    for (int i = s_clip_depth - 1; i >= s_clip_base; i--) {
-        if (s_clip_stack[i].has_z) {
-            return &s_clip_stack[i].queue;
-        }
+    if (s_clip_depth > s_clip_base) {
+        return &s_clip_stack[s_clip_depth - 1].queue;
     }
     if (s_current_target) {
         return queue_for_target(s_current_target, 1);
@@ -905,7 +902,7 @@ ZenImage* zen_batch_get_active_gl_target(void) {
     return s_active_gl_target;
 }
 
-void zen_batch_push_clip(float x, float y, float w, float h, int has_z, float z) {
+void zen_batch_push_clip(float x, float y, float w, float h, float z) {
     if (s_clip_depth == s_clip_cap) {
         int new_cap = s_clip_cap == 0 ? 16 : s_clip_cap * 2;
         ZenClipCtx* grown = (ZenClipCtx*)realloc(s_clip_stack, (size_t)new_cap * sizeof(ZenClipCtx));
@@ -922,7 +919,6 @@ void zen_batch_push_clip(float x, float y, float w, float h, int has_z, float z)
     ctx->w = w;
     ctx->h = h;
     ctx->z = z;
-    ctx->has_z = has_z ? 1 : 0;
     ctx->queue.owner = s_current_target;
     ctx->queue.count = 0;
     ctx->queue.needs_z_sort = 0;
@@ -935,7 +931,6 @@ void zen_batch_push_clip(float x, float y, float w, float h, int has_z, float z)
 void zen_batch_pop_clip(void) {
     if (s_clip_depth <= s_clip_base) return;
     ZenClipCtx* ctx = &s_clip_stack[--s_clip_depth];
-    if (!ctx->has_z) return;
     ZenDrawQueue* src = &ctx->queue;
     if (src->count <= 0) {
         src->count = 0;

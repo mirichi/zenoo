@@ -98,7 +98,7 @@ module Zenoo
     def pipeline; @buffer.pipeline; end      # @api private 使用する描画パイプライン (`Backend::Pipeline`)
     def native_mesh; @buffer.native_mesh; end # @api private ネイティブ GPU メッシュハンドル (`Native::Mesh`)
     def vertices; @vertices; end             # 現在の頂点配列（各要素 8 floats）
-    def base_vertices; @base_vertices; end   # 初期状態の基準頂点配列（`reset!` 用）
+    def base_vertices; @base_vertices; end   # 初期状態の基準頂点配列（`reset` 用）
     def indices; @indices; end               # インデックス配列 (`Array<Integer>`)
     def data; @buffer.data; end              # GPU 転送用のパック済みバイナリ文字列 (`String`)
     def count; @buffer.count; end            # 描画対象の有効頂点数
@@ -577,7 +577,7 @@ module Zenoo
     # すべての頂点を生成時の初期状態にリセット
     #
     # - 戻り値: `self`
-    def reset!
+    def reset
       i = 0
       len = @vertices.length
       while i < len

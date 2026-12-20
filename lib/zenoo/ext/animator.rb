@@ -197,7 +197,7 @@ module Zenoo
     # - `reset:` (`Boolean`): 同名アニメーションであっても強制的に先頭から巻き戻すか（デフォルト: `false`）
     # - `keep_frame:` (`Boolean`): 切り替え時に現在のコマ番号と経過フレーム数を引き継ぐか（デフォルト: `false`）
     # - 戻り値: `Sprite` (`self`)
-    def play(name, reset: false, keep_frame: false)
+    def play_animation(name, reset: false, keep_frame: false)
       __zen_animator.play(self, name, reset: reset, keep_frame: keep_frame)
       self
     end
@@ -221,7 +221,7 @@ module Zenoo
     #
     # - `name` (`Symbol`, `String`, `nil`): 確認したいアニメーション名（省略時は何らかのアニメーションが再生中かを判定）
     # - 戻り値: `Boolean`
-    def playing?(name = nil)
+    def playing_animation?(name = nil)
       return false unless @__zen_animator && !@__zen_animator.finished
       if name
         @__zen_animator.current_name == name.to_sym

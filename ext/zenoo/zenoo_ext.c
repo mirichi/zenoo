@@ -1729,15 +1729,14 @@ static VALUE cruby_zen_batch_get_active_gl_target(VALUE self) {
     return (ret) ? ULL2NUM((unsigned long long)(uintptr_t)(ret)) : Qnil;
 }
 
-static VALUE cruby_zen_batch_push_clip(VALUE self, VALUE arg0, VALUE arg1, VALUE arg2, VALUE arg3, VALUE arg4, VALUE arg5) {
+static VALUE cruby_zen_batch_push_clip(VALUE self, VALUE arg0, VALUE arg1, VALUE arg2, VALUE arg3, VALUE arg4) {
     (void)self;
     float c_arg0 = (float)NUM2DBL(arg0);
     float c_arg1 = (float)NUM2DBL(arg1);
     float c_arg2 = (float)NUM2DBL(arg2);
     float c_arg3 = (float)NUM2DBL(arg3);
-    int c_arg4 = NUM2INT(arg4);
-    float c_arg5 = (float)NUM2DBL(arg5);
-    zen_batch_push_clip(c_arg0, c_arg1, c_arg2, c_arg3, c_arg4, c_arg5);
+    float c_arg4 = (float)NUM2DBL(arg4);
+    zen_batch_push_clip(c_arg0, c_arg1, c_arg2, c_arg3, c_arg4);
     return Qnil;
 }
 
@@ -2444,7 +2443,7 @@ void Init_zenoo(void) {
     rb_define_singleton_method(rb_mC, "zen_batch_pop_target", cruby_zen_batch_pop_target, 0);
     rb_define_singleton_method(rb_mC, "zen_batch_set_active_gl_target", cruby_zen_batch_set_active_gl_target, 1);
     rb_define_singleton_method(rb_mC, "zen_batch_get_active_gl_target", cruby_zen_batch_get_active_gl_target, 0);
-    rb_define_singleton_method(rb_mC, "zen_batch_push_clip", cruby_zen_batch_push_clip, 6);
+    rb_define_singleton_method(rb_mC, "zen_batch_push_clip", cruby_zen_batch_push_clip, 5);
     rb_define_singleton_method(rb_mC, "zen_batch_pop_clip", cruby_zen_batch_pop_clip, 0);
     rb_define_singleton_method(rb_mC, "zen_batch_clear_clips", cruby_zen_batch_clear_clips, 0);
     rb_define_singleton_method(rb_mC, "zen_batch_has_pending_draws", cruby_zen_batch_has_pending_draws, 1);

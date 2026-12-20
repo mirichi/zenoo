@@ -154,7 +154,7 @@ class IsoPlayer < Zenoo::Sprite
     super(x, y, anchor: :bottom_center, pivot: :bottom_center)
     @dir_y = DIR_DOWN
     load_animations
-    play(IDLE_ANIMS[@dir_y])
+    play_animation(IDLE_ANIMS[@dir_y])
 
     # 足元サークルコライダー (MTV壁ずり用)
     set_collider(:circle, radius_x: 11.0, radius_y: 8.0, at: :bottom_center, offset_y: -8.0)
@@ -164,11 +164,11 @@ class IsoPlayer < Zenoo::Sprite
   def update
     dx, dy = Zenoo::Input.vector
     if dx == 0.0 && dy == 0.0
-      play(IDLE_ANIMS[@dir_y])
+      play_animation(IDLE_ANIMS[@dir_y])
     else
       self.scale_x = dx > 0.0 ? 1.0 : -1.0 if dx.abs > 0.05
       @dir_y = dy > 0.0 ? DIR_DOWN : DIR_UP if dy.abs > 0.05
-      play(WALK_ANIMS[@dir_y], keep_frame: true)
+      play_animation(WALK_ANIMS[@dir_y], keep_frame: true)
 
       self.x += dx * SPEED
       self.y += dy * SPEED * Y_RATIO

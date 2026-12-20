@@ -485,7 +485,7 @@ module Zenoo
         end
       end
 
-      def vanish!
+      def vanish
         return if vanished?
         if (p = @ui_parent)
           p.__remove_child_internal(self)

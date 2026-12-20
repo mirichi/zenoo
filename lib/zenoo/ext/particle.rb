@@ -1273,14 +1273,14 @@ module Zenoo
     end
 
     # 配下の全エミッターを消滅させる
-    def vanish!
+    def vanish
       return if vanished?
       super
       i = 0
       len = @emitters.length
       while i < len
         em = @emitters[i]
-        em.vanish! unless em.vanished?
+        em.vanish unless em.vanished?
         i += 1
       end
     end

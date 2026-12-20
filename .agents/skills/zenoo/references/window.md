@@ -29,97 +29,94 @@ Source of Truth: `lib/zenoo/window.rb`
 | `.bg_color` | フレーム開始時の背景クリア色を Color オブジェクトとして取得します。 | `lib/zenoo/window.rb:L396` |
 | `.bg_color=(val)` | フレーム開始時の背景クリア色を設定します。 | `lib/zenoo/window.rb:L403` |
 | `.clear(color = nil)` | 画面またはレンダーターゲットのクリア (引数省略時: 画面は背景色、Imageは透明色) | `lib/zenoo/window.rb:L410` |
-| `.width` | 論理（仮想）解像度の幅（ピクセル単位）を返します。 | `lib/zenoo/window.rb:L417` |
-| `.width=(val)` | 論理（仮想）解像度の幅（ピクセル単位）を設定します。 | `lib/zenoo/window.rb:L424` |
-| `.height` | 論理（仮想）解像度の高さ（ピクセル単位）を返します。 | `lib/zenoo/window.rb:L434` |
-| `.height=(val)` | 論理（仮想）解像度の高さ（ピクセル単位）を設定します。 | `lib/zenoo/window.rb:L441` |
-| `.size` | 論理（仮想）解像度のサイズ `[width, height]` を返します。 | `lib/zenoo/window.rb:L451` |
-| `.scale` | 論理解像度に対するウィンドウの拡大倍率を取得します。 | `lib/zenoo/window.rb:L458` |
-| `.scale=(val)` | 論理解像度に対するウィンドウの拡大倍率を設定してウィンドウサイズを変更します。 | `lib/zenoo/window.rb:L465` |
-| `.viewport_scale` | 現在の実ビューポートにおける論理座標からのスケーリング倍率を返します。 | `lib/zenoo/window.rb:L472` |
-| `.dpi_scale` | モニターの DPI スケール倍率を返します。 | `lib/zenoo/window.rb:L479` |
-| `.scale_mode` | 現在のスケーリングモード（`:fit`, `:integer`, `:resize`）を返します。 | `lib/zenoo/window.rb:L486` |
-| `.scale_mode=(val)` | ウィンドウリサイズ時のスケーリングモードを設定します。 | `lib/zenoo/window.rb:L493` |
-| `.window_size` | OS 上の実際のウィンドウサイズ `[width, height]` を取得します。 | `lib/zenoo/window.rb:L500` |
-| `.window_size=(size)` | OS 上の実際のウィンドウサイズを設定します。 | `lib/zenoo/window.rb:L507` |
-| `.title` | 現在のウィンドウタイトル文字列を取得します。 | `lib/zenoo/window.rb:L514` |
-| `.title=(val)` | ウィンドウのタイトルバーに表示する文字列を設定します。 | `lib/zenoo/window.rb:L521` |
-| `.window_position` | デスクトップ上のウィンドウ左上座標 `[x, y]` を取得します。 | `lib/zenoo/window.rb:L529` |
-| `.window_position=(pos)` | デスクトップ上のウィンドウ左上座標を設定します。 | `lib/zenoo/window.rb:L536` |
-| `.focused?` | ウィンドウが現在フォーカス（入力フォーカス）を持っているかどうかを返します。 | `lib/zenoo/window.rb:L545` |
-| `.minimized?` | ウィンドウが最小化（アイコン化）されているかどうかを返します。 | `lib/zenoo/window.rb:L552` |
-| `.maximized?` | ウィンドウが最大化されているかどうかを返します。 | `lib/zenoo/window.rb:L559` |
-| `.toggle_fullscreen` | フルスクリーンモードとウィンドウモードを切り替えます。 | `lib/zenoo/window.rb:L566` |
-| `.fullscreen?` | 現在フルスクリーンモードかどうかを返します。 | `lib/zenoo/window.rb:L573` |
-| `.fullscreen=(val)` | フルスクリーンモードの有効・無効を設定します。 | `lib/zenoo/window.rb:L580` |
-| `.hovered?` | マウスカーソルがウィンドウのクライアント領域上にあるかどうかを返します。 | `lib/zenoo/window.rb:L587` |
-| `.resizing?` | OS 上でウィンドウの移動またはリサイズをドラッグ中かどうかを返します（Windows 等）。 | `lib/zenoo/window.rb:L594` |
-| `.live_resize` | ウィンドウの移動・リサイズドラッグ中も `Window.loop` を実行し続けるかどうかを返します（デフォルト: `true`）。 | `lib/zenoo/window.rb:L601` |
-| `.live_resize=(val)` | ウィンドウの移動・リサイズドラッグ中も `Window.loop` を実行し続けるかどうかを設定します（デフォルト: `true`）。 | `lib/zenoo/window.rb:L609` |
-| `.delta_time` | 直前フレームからの経過時間（秒単位）を返します。 | `lib/zenoo/window.rb:L616` |
-| `.fps` | 実測された現在のフレームレート（FPS）を返します。 | `lib/zenoo/window.rb:L623` |
-| `.target_fps=(val)` | 目標フレームレート（FPS）を設定します（`0` または `nil` で上限解除）。 | `lib/zenoo/window.rb:L630` |
-| `.target_fps` | 現在設定されている目標フレームレート（FPS）を返します。 | `lib/zenoo/window.rb:L638` |
-| `.vsync` | 垂直同期（VSync）が有効かどうかを返します。 | `lib/zenoo/window.rb:L659` |
-| `.vsync=(val)` | 垂直同期（VSync）の有効・無効を切り替えます。 | `lib/zenoo/window.rb:L666` |
-| `.msaa` | メイン画面の MSAA（マルチサンプルアンチエイリアス）サンプル数を返します。 | `lib/zenoo/window.rb:L673` |
-| `.msaa=(val)` | メイン画面の MSAA サンプル数を設定します（通常は `Window.loop` の `msaa:` 引数で起動前に指定します）。 | `lib/zenoo/window.rb:L680` |
-| `.cursor_visible` | マウスカーソルが表示状態かどうかを返します。 | `lib/zenoo/window.rb:L704` |
-| `.cursor_visible=(val)` | マウスカーソルの表示・非表示を設定します。 | `lib/zenoo/window.rb:L711` |
-| `.cursor` | 現在設定されているマウスカーソル形状を返します。 | `lib/zenoo/window.rb:L718` |
-| `.cursor=(shape)` | マウスカーソルの形状を変更します。 | `lib/zenoo/window.rb:L725` |
-| `.default_sprite_shader` | デフォルトのスプライト描画用シェーダーを取得します。 | `lib/zenoo/window.rb:L752` |
-| `.flat_primitive_shader` | 単色プリミティブ描画用シェーダーを取得します。 | `lib/zenoo/window.rb:L759` |
-| `.gradient_primitive_shader` | グラデーション付きプリミティブ描画用シェーダーを取得します。 | `lib/zenoo/window.rb:L766` |
-| `.textured_primitive_shader` | テクスチャ付きプリミティブ描画用シェーダーを取得します。 | `lib/zenoo/window.rb:L773` |
-| `.card_shader` | `Window.draw_rect` / `Window.draw_circle` 等で使用される SDF 図形カード描画用シェーダーを取得します。 | `lib/zenoo/window.rb:L780` |
-| `.active_camera` | 現在描画に実際に適用されているカメラを取得します（`Window.without_camera` ブロック内では `nil` を返します）。 | `lib/zenoo/window.rb:L821` |
-| `.camera(cam = CAMERA_ARG_OMITTED, &block)` | カメラ設定 (Zenoo::Camera) | `lib/zenoo/window.rb:L851` |
-| `.camera=(cam)` | 描画に使用するカメラを設定します（`nil` でカメラ解除）。 | `lib/zenoo/window.rb:L867` |
-| `.without_camera` | カメラを一時的に無効化して UI などを画面ピクセル座標で描画 | `lib/zenoo/window.rb:L876` |
-| `.flush` | 現在までに予約された描画コマンドと、以降の描画コマンドのあいだに Z ソートの区切り（パス境界）を設けます。 | `lib/zenoo/window.rb:L888` |
-| `.camera_enabled?` | 現在描画に対してカメラが有効に適用されているかどうかを返します。 | `lib/zenoo/window.rb:L895` |
-| `.to_world(sx, sy)` | 画面座標 -> ワールド座標変換 (マウス位置など) | `lib/zenoo/window.rb:L905` |
-| `.to_screen(wx, wy)` | ワールド座標 -> 画面座標変換 | `lib/zenoo/window.rb:L919` |
-| `.current_clip` | 現在有効なクリッピング矩形 `[x, y, w, h]` を取得します（未設定時は `nil`）。 | `lib/zenoo/window.rb:L947` |
-| `.clip(x, y, w, h, local: false, z: nil)` | 指定した矩形範囲内に描画を限定するクリッピングブロックを実行します（ネスト対応・親領域との交差で自動クリップ）。 | `lib/zenoo/window.rb:L1028` |
-| `.draw_rect(x, y, w, h, color: nil, alpha: 255, radius: 0.0, border_color: nil, border_width: nil, shadow_blur: 0.0, shadow_color: nil, angle: 0.0, pivot: nil, image: nil, blend: :alpha, camera: true, z: 0.0)` | SDF 角丸矩形描画 (アンチエイリアス・枠線・ドロップシャドウ・回転・画像マッピング対応) | `lib/zenoo/window.rb:L1070` |
-| `.draw_circle(x, y, r, ry = nil, color: nil, alpha: 255, border_color: nil, border_width: nil, shadow_blur: 0.0, shadow_color: nil, angle: 0.0, image: nil, blend: :alpha, camera: true, z: 0.0)` | SDF 円 / 楕円描画 (解析的アンチエイリアス・回転・画像マッピング・枠線・ドロップシャドウ対応) | `lib/zenoo/window.rb:L1201` |
-| `.draw(x, y, image, width: nil, height: nil, anchor: :center, pivot: :center, color: :white, angle: 0.0, scale: nil, scale_x: 1.0, scale_y: 1.0, alpha: 255, blend: nil, shader: nil, uniforms: nil, image_override: nil, camera: true, z: 0.0)` | 画像またはメッシュを描画します | `lib/zenoo/window.rb:L1288` |
-| `.draw_triangle(x1, y1, x2, y2, x3, y3, color: :white, alpha: 255, blend: :alpha, camera: true, z: 0.0)` | 三角形描画 (GPUポリゴンラスタライズ描画) | `lib/zenoo/window.rb:L1592` |
-| `.draw_line(x1, y1, x2, y2, color: :white, alpha: 255, width: 1.0, cap: :butt, border_color: nil, border_width: nil, shadow_blur: 0.0, shadow_color: nil, blend: :alpha, camera: true, z: 0.0)` | SDF 線分描画 (解析的アンチエイリアス・端点形状・枠線・影対応) | `lib/zenoo/window.rb:L1650` |
-| `.text_width(text, font: nil, size: 24)` | テキスト描画幅の計算 | `lib/zenoo/window.rb:L1856` |
-| `.text_size(text, font: nil, size: 24, line_spacing: nil)` | テキスト描画サイズの計算 [width, height] (複数行対応) | `lib/zenoo/window.rb:L1869` |
-| `.text_height(text, font: nil, size: 24, line_spacing: nil)` | テキスト描画高さの計算 (複数行対応) | `lib/zenoo/window.rb:L1882` |
-| `.draw_text(x, y, text, font: nil, size: 24, color: :white, alpha: 255, align: :left, valign: :top, line_spacing: nil, weight: 0.0, outline_width: 0.0, outline_color: :black, shadow_blur: 0.0, shadow_color: nil, shadow_dx: 0.0, shadow_dy: 0.0, sdf: nil, blend: :alpha, camera: true, z: 0.0, &block)` | 高品質 SDF テキスト描画 API (改行・アライメント対応) | `lib/zenoo/window.rb:L1912` |
+| `.width` | 論理（仮想）解像度の幅（ピクセル単位）を返します。 | `lib/zenoo/window.rb:L423` |
+| `.width=(val)` | 論理（仮想）解像度の幅（ピクセル単位）を設定します。 | `lib/zenoo/window.rb:L430` |
+| `.height` | 論理（仮想）解像度の高さ（ピクセル単位）を返します。 | `lib/zenoo/window.rb:L440` |
+| `.height=(val)` | 論理（仮想）解像度の高さ（ピクセル単位）を設定します。 | `lib/zenoo/window.rb:L447` |
+| `.size` | 論理（仮想）解像度のサイズ `[width, height]` を返します。 | `lib/zenoo/window.rb:L457` |
+| `.scale` | 論理解像度に対するウィンドウの拡大倍率を取得します。 | `lib/zenoo/window.rb:L464` |
+| `.scale=(val)` | 論理解像度に対するウィンドウの拡大倍率を設定してウィンドウサイズを変更します。 | `lib/zenoo/window.rb:L471` |
+| `.viewport_scale` | 現在の実ビューポートにおける論理座標からのスケーリング倍率を返します。 | `lib/zenoo/window.rb:L478` |
+| `.dpi_scale` | モニターの DPI スケール倍率を返します。 | `lib/zenoo/window.rb:L485` |
+| `.scale_mode` | 現在のスケーリングモード（`:fit`, `:integer`, `:resize`）を返します。 | `lib/zenoo/window.rb:L492` |
+| `.scale_mode=(val)` | ウィンドウリサイズ時のスケーリングモードを設定します。 | `lib/zenoo/window.rb:L499` |
+| `.window_size` | OS 上の実際のウィンドウサイズ `[width, height]` を取得します。 | `lib/zenoo/window.rb:L506` |
+| `.window_size=(size)` | OS 上の実際のウィンドウサイズを設定します。 | `lib/zenoo/window.rb:L513` |
+| `.title` | 現在のウィンドウタイトル文字列を取得します。 | `lib/zenoo/window.rb:L520` |
+| `.title=(val)` | ウィンドウのタイトルバーに表示する文字列を設定します。 | `lib/zenoo/window.rb:L527` |
+| `.window_position` | デスクトップ上のウィンドウ左上座標 `[x, y]` を取得します。 | `lib/zenoo/window.rb:L535` |
+| `.window_position=(pos)` | デスクトップ上のウィンドウ左上座標を設定します。 | `lib/zenoo/window.rb:L542` |
+| `.focused?` | ウィンドウが現在フォーカス（入力フォーカス）を持っているかどうかを返します。 | `lib/zenoo/window.rb:L551` |
+| `.minimized?` | ウィンドウが最小化（アイコン化）されているかどうかを返します。 | `lib/zenoo/window.rb:L558` |
+| `.maximized?` | ウィンドウが最大化されているかどうかを返します。 | `lib/zenoo/window.rb:L565` |
+| `.toggle_fullscreen` | フルスクリーンモードとウィンドウモードを切り替えます。 | `lib/zenoo/window.rb:L572` |
+| `.fullscreen?` | 現在フルスクリーンモードかどうかを返します。 | `lib/zenoo/window.rb:L579` |
+| `.fullscreen=(val)` | フルスクリーンモードの有効・無効を設定します。 | `lib/zenoo/window.rb:L586` |
+| `.hovered?` | マウスカーソルがウィンドウのクライアント領域上にあるかどうかを返します。 | `lib/zenoo/window.rb:L593` |
+| `.resizing?` | OS 上でウィンドウの移動またはリサイズをドラッグ中かどうかを返します（Windows 等）。 | `lib/zenoo/window.rb:L600` |
+| `.live_resize` | ウィンドウの移動・リサイズドラッグ中も `Window.loop` を実行し続けるかどうかを返します（デフォルト: `true`）。 | `lib/zenoo/window.rb:L607` |
+| `.live_resize=(val)` | ウィンドウの移動・リサイズドラッグ中も `Window.loop` を実行し続けるかどうかを設定します（デフォルト: `true`）。 | `lib/zenoo/window.rb:L615` |
+| `.delta_time` | 直前フレームからの経過時間（秒単位）を返します。 | `lib/zenoo/window.rb:L622` |
+| `.fps` | 実測された現在のフレームレート（FPS）を返します。 | `lib/zenoo/window.rb:L629` |
+| `.target_fps=(val)` | 目標フレームレート（FPS）を設定します（`0` または `nil` で上限解除）。 | `lib/zenoo/window.rb:L636` |
+| `.target_fps` | 現在設定されている目標フレームレート（FPS）を返します。 | `lib/zenoo/window.rb:L644` |
+| `.vsync` | 垂直同期（VSync）が有効かどうかを返します。 | `lib/zenoo/window.rb:L665` |
+| `.vsync=(val)` | 垂直同期（VSync）の有効・無効を切り替えます。 | `lib/zenoo/window.rb:L672` |
+| `.msaa` | メイン画面の MSAA（マルチサンプルアンチエイリアス）サンプル数を返します。 | `lib/zenoo/window.rb:L679` |
+| `.msaa=(val)` | メイン画面の MSAA サンプル数を設定します（通常は `Window.loop` の `msaa:` 引数で起動前に指定します）。 | `lib/zenoo/window.rb:L686` |
+| `.cursor_visible` | マウスカーソルが表示状態かどうかを返します。 | `lib/zenoo/window.rb:L710` |
+| `.cursor_visible=(val)` | マウスカーソルの表示・非表示を設定します。 | `lib/zenoo/window.rb:L717` |
+| `.cursor` | 現在設定されているマウスカーソル形状を返します。 | `lib/zenoo/window.rb:L724` |
+| `.cursor=(shape)` | マウスカーソルの形状を変更します。 | `lib/zenoo/window.rb:L731` |
+| `.default_sprite_shader` | デフォルトのスプライト描画用シェーダーを取得します。 | `lib/zenoo/window.rb:L758` |
+| `.flat_primitive_shader` | 単色プリミティブ描画用シェーダーを取得します。 | `lib/zenoo/window.rb:L765` |
+| `.gradient_primitive_shader` | グラデーション付きプリミティブ描画用シェーダーを取得します。 | `lib/zenoo/window.rb:L772` |
+| `.textured_primitive_shader` | テクスチャ付きプリミティブ描画用シェーダーを取得します。 | `lib/zenoo/window.rb:L779` |
+| `.card_shader` | `Window.draw_rect` / `Window.draw_circle` 等で使用される SDF 図形カード描画用シェーダーを取得します。 | `lib/zenoo/window.rb:L786` |
+| `.active_camera` | 現在描画に実際に適用されているカメラを取得します（`Window.without_camera` ブロック内では `nil` を返します）。 | `lib/zenoo/window.rb:L827` |
+| `.camera(cam = CAMERA_ARG_OMITTED, &block)` | カメラ設定 (Zenoo::Camera) | `lib/zenoo/window.rb:L857` |
+| `.camera=(cam)` | 描画に使用するカメラを設定します（`nil` でカメラ解除）。 | `lib/zenoo/window.rb:L873` |
+| `.without_camera` | カメラを一時的に無効化して UI などを画面ピクセル座標で描画 | `lib/zenoo/window.rb:L882` |
+| `.flush` | 現在までに予約された描画コマンドと、以降の描画コマンドのあいだに Z ソートの区切り（パス境界）を設けます。 | `lib/zenoo/window.rb:L894` |
+| `.camera_enabled?` | 現在描画に対してカメラが有効に適用されているかどうかを返します。 | `lib/zenoo/window.rb:L901` |
+| `.to_world(sx, sy)` | 画面座標 -> ワールド座標変換 (マウス位置など) | `lib/zenoo/window.rb:L911` |
+| `.to_screen(wx, wy)` | ワールド座標 -> 画面座標変換 | `lib/zenoo/window.rb:L925` |
+| `.current_clip` | 現在有効なクリッピング矩形 `[x, y, w, h]` を取得します（未設定時は `nil`）。 | `lib/zenoo/window.rb:L953` |
+| `.clip(x, y, w, h, local: false, z: 0.0)` | 指定した矩形範囲内に描画を限定するクリッピングブロックを実行します（ネスト対応・親領域との交差で自動クリップ）。 | `lib/zenoo/window.rb:L1033` |
+| `.draw_rect(x, y, w, h, color: nil, alpha: 255, radius: 0.0, border_color: nil, border_width: nil, shadow_blur: 0.0, shadow_color: nil, angle: 0.0, pivot: nil, image: nil, blend: :alpha, camera: true, z: 0.0)` | SDF 角丸矩形描画 (アンチエイリアス・枠線・ドロップシャドウ・回転・画像マッピング対応) | `lib/zenoo/window.rb:L1075` |
+| `.draw_circle(x, y, r, ry = nil, color: nil, alpha: 255, border_color: nil, border_width: nil, shadow_blur: 0.0, shadow_color: nil, angle: 0.0, image: nil, blend: :alpha, camera: true, z: 0.0)` | SDF 円 / 楕円描画 (解析的アンチエイリアス・回転・画像マッピング・枠線・ドロップシャドウ対応) | `lib/zenoo/window.rb:L1206` |
+| `.draw(x, y, image, width: nil, height: nil, anchor: :center, pivot: :center, color: nil, angle: 0.0, scale: nil, scale_x: 1.0, scale_y: 1.0, alpha: 255, blend: nil, shader: nil, uniforms: nil, image_override: nil, camera: true, z: 0.0)` | 画像またはメッシュを描画します | `lib/zenoo/window.rb:L1293` |
+| `.draw_triangle(x1, y1, x2, y2, x3, y3, color: :white, alpha: 255, blend: :alpha, camera: true, z: 0.0)` | 三角形描画 (GPUポリゴンラスタライズ描画) | `lib/zenoo/window.rb:L1597` |
+| `.draw_line(x1, y1, x2, y2, color: :white, alpha: 255, width: 1.0, cap: :butt, border_color: nil, border_width: nil, shadow_blur: 0.0, shadow_color: nil, blend: :alpha, camera: true, z: 0.0)` | SDF 線分描画 (解析的アンチエイリアス・端点形状・枠線・影対応) | `lib/zenoo/window.rb:L1655` |
+| `.draw_text(x, y, text, font: nil, size: 24, color: :white, alpha: 255, align: :left, valign: :top, line_spacing: nil, weight: 0.0, outline_width: 0.0, outline_color: :black, shadow_blur: 0.0, shadow_color: nil, shadow_dx: 0.0, shadow_dy: 0.0, sdf: nil, blend: :alpha, camera: true, z: 0.0, &block)` | 高品質 SDF テキスト描画 API (改行・アライメント対応) | `lib/zenoo/window.rb:L1879` |
 
 ## `Zenoo::Window::CharContext`
 
 | メソッド | 概要 | 定義 |
 | :--- | :--- | :--- |
-| `#char` | 描画対象の 1 文字 (`String`) | `lib/zenoo/window.rb:L1766` |
-| `#char=(v)` | 描画対象の文字を設定します | `lib/zenoo/window.rb:L1767` |
-| `#index` | 文字列全体の文字インデックス（0始まり） | `lib/zenoo/window.rb:L1768` |
-| `#index=(v)` | 文字インデックスを設定します | `lib/zenoo/window.rb:L1769` |
-| `#line_index` | 行番号インデックス（0始まり） | `lib/zenoo/window.rb:L1770` |
-| `#line_index=(v)` | 行番号インデックスを設定します | `lib/zenoo/window.rb:L1771` |
-| `#x` | 文字の描画 X 座標（ピクセル） | `lib/zenoo/window.rb:L1772` |
-| `#x=(v)` | 文字の描画 X 座標を設定します | `lib/zenoo/window.rb:L1773` |
-| `#y` | 文字の描画 Y 座標（ピクセル） | `lib/zenoo/window.rb:L1774` |
-| `#y=(v)` | 文字の描画 Y 座標を設定します | `lib/zenoo/window.rb:L1775` |
-| `#w` | 文字の幅（ピクセル） | `lib/zenoo/window.rb:L1776` |
-| `#w=(v)` | 文字の幅を設定します | `lib/zenoo/window.rb:L1777` |
-| `#h` | 文字の高さ（ピクセル） | `lib/zenoo/window.rb:L1778` |
-| `#h=(v)` | 文字の高さを設定します | `lib/zenoo/window.rb:L1779` |
-| `#visible` | この文字を描画するかどうか (`Boolean`) | `lib/zenoo/window.rb:L1780` |
-| `#visible=(v)` | この文字を描画するかどうかを設定します | `lib/zenoo/window.rb:L1781` |
-| `#outline_width` | 縁取り幅（ピクセル） | `lib/zenoo/window.rb:L1782` |
-| `#outline_width=(v)` | 縁取り幅を設定します | `lib/zenoo/window.rb:L1783` |
-| `#weight` | フォントの太さ補正値 (`-1.0..1.0` 程度、デフォルト: `0.0`) | `lib/zenoo/window.rb:L1784` |
-| `#weight=(v)` | フォントの太さ補正値を設定します | `lib/zenoo/window.rb:L1785` |
-| `#color` | この文字の描画色を取得します（初期値は `0..255` の `[r, g, b, a]`）。 | `lib/zenoo/window.rb:L1790` |
-| `#color=(val)` | この文字の描画色を設定します。 | `lib/zenoo/window.rb:L1797` |
-| `#outline_color` | この文字の縁取り色を取得します（初期値は `0..255` の `[r, g, b, a]`）。 | `lib/zenoo/window.rb:L1804` |
-| `#outline_color=(val)` | この文字の縁取り色を設定します。 | `lib/zenoo/window.rb:L1811` |
-| `#scale` | この文字の拡大倍率を取得します（デフォルト: `1.0`）。 | `lib/zenoo/window.rb:L1818` |
-| `#scale=(val)` | この文字の拡大倍率を設定します。 | `lib/zenoo/window.rb:L1825` |
+| `#char` | 描画対象の 1 文字 (`String`) | `lib/zenoo/window.rb:L1771` |
+| `#char=(v)` | 描画対象の文字を設定します | `lib/zenoo/window.rb:L1772` |
+| `#index` | 文字列全体の文字インデックス（0始まり） | `lib/zenoo/window.rb:L1773` |
+| `#index=(v)` | 文字インデックスを設定します | `lib/zenoo/window.rb:L1774` |
+| `#line_index` | 行番号インデックス（0始まり） | `lib/zenoo/window.rb:L1775` |
+| `#line_index=(v)` | 行番号インデックスを設定します | `lib/zenoo/window.rb:L1776` |
+| `#x` | 文字の描画 X 座標（ピクセル） | `lib/zenoo/window.rb:L1777` |
+| `#x=(v)` | 文字の描画 X 座標を設定します | `lib/zenoo/window.rb:L1778` |
+| `#y` | 文字の描画 Y 座標（ピクセル） | `lib/zenoo/window.rb:L1779` |
+| `#y=(v)` | 文字の描画 Y 座標を設定します | `lib/zenoo/window.rb:L1780` |
+| `#w` | 文字の幅（ピクセル） | `lib/zenoo/window.rb:L1781` |
+| `#w=(v)` | 文字の幅を設定します | `lib/zenoo/window.rb:L1782` |
+| `#h` | 文字の高さ（ピクセル） | `lib/zenoo/window.rb:L1783` |
+| `#h=(v)` | 文字の高さを設定します | `lib/zenoo/window.rb:L1784` |
+| `#visible` | この文字を描画するかどうか (`Boolean`) | `lib/zenoo/window.rb:L1785` |
+| `#visible=(v)` | この文字を描画するかどうかを設定します | `lib/zenoo/window.rb:L1786` |
+| `#outline_width` | 縁取り幅（ピクセル） | `lib/zenoo/window.rb:L1787` |
+| `#outline_width=(v)` | 縁取り幅を設定します | `lib/zenoo/window.rb:L1788` |
+| `#weight` | フォントの太さ補正値 (`-1.0..1.0` 程度、デフォルト: `0.0`) | `lib/zenoo/window.rb:L1789` |
+| `#weight=(v)` | フォントの太さ補正値を設定します | `lib/zenoo/window.rb:L1790` |
+| `#color` | この文字の描画色を取得します（初期値は `0..255` の `[r, g, b, a]`）。 | `lib/zenoo/window.rb:L1795` |
+| `#color=(val)` | この文字の描画色を設定します。 | `lib/zenoo/window.rb:L1802` |
+| `#outline_color` | この文字の縁取り色を取得します（初期値は `0..255` の `[r, g, b, a]`）。 | `lib/zenoo/window.rb:L1809` |
+| `#outline_color=(val)` | この文字の縁取り色を設定します。 | `lib/zenoo/window.rb:L1816` |
+| `#scale` | この文字の拡大倍率を取得します（デフォルト: `1.0`）。 | `lib/zenoo/window.rb:L1823` |
+| `#scale=(val)` | この文字の拡大倍率を設定します。 | `lib/zenoo/window.rb:L1830` |

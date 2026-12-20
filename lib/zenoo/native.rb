@@ -105,72 +105,81 @@ module Zenoo
       Native::C.zen_ffi_destroy_handle(p, Native::KIND_IMAGE)
     end
 
-    # 新しい `Image` を生成する（ファイルパス指定、幅・高さ指定、またはオプション付き生成）。
+    # 内部用: ネイティブポインタから直接 `Image` インスタンスを構築する
+    # @api private
+    def self.__from_raw_ptr(ptr)
+      raise RuntimeError, "Failed to create Image" unless ptr
+
+      img = allocate
+      img.__bind_ptr(ptr)
+      img
+    end
+
+    # 内部用: テクスチャフィルタ指定シンボルを C 定数 ID へ変換する
+    # @api private
+    def self.__parse_texture_filter(val)
+      return 0 if val == :nearest
+      return 1 if val == :linear
+
+      raise ArgumentError, "Unknown texture filter: #{val.inspect}"
+    end
+
+    # 指定サイズの空 `Image` を生成する。
+    # ファイルから読み込む場合は `Image.load(path, filter: nil)` を使用してください。
     #
+    # - `width` (`Integer`): 画像の幅（ピクセル、1 以上）
+    # - `height` (`Integer`): 画像の高さ（ピクセル、1 以上）
+    # - `color` (`Color`, `Symbol`, `Array<Integer>`, `String`, `nil`): 初期塗りつぶし色（省略時は未初期化 / 透明）
+    # - `filter:` (`Symbol`, `nil`): テクスチャ補間フィルタ（`:nearest` または `:linear`）
+    # - `msaa:` (`Integer`, `Boolean`, `nil`): MSAA サンプル数（`true` は 4、`false` / `nil` / `0` は無効）
     # - 戻り値: `Image`
-    def initialize(*args)
-      argc = args.length
-      if argc == 2 && args[0].equal?(Native::RAW_PTR)
-        raise RuntimeError, "Failed to create Image" unless args[1]
+    def initialize(width, height, color = nil, filter: nil, msaa: nil)
+      w = width.to_i
+      h = height.to_i
+      raise ArgumentError, "Image dimensions must be positive (#{w}x#{h})" if w <= 0 || h <= 0
 
-        __bind_ptr(args[1])
-        return
-      end
+      flt_id = filter.nil? ? nil : Image.__parse_texture_filter(filter)
+      samples = if msaa.nil? || msaa == false
+                  0
+                elsif msaa == true
+                  4
+                else
+                  s = msaa.to_i
+                  raise ArgumentError, "MSAA samples must be non-negative (got #{msaa.inspect})" if s < 0
+                  s
+                end
 
-      ptr = nil
-      if argc >= 1 && args[0].is_a?(String)
-        path = args[0]
-        ptr = Native::C.zen_image_load(path)
-        raise RuntimeError, "Failed to load image: #{path}" unless ptr
-
-        if argc >= 2
-          flt = args[1]
-          Native::C.zen_image_set_filter(ptr, flt == :nearest ? 0 : 1) if flt == :nearest || flt == :linear
-        end
-      elsif argc == 2
-        w = args[0].to_i
-        h = args[1].to_i
-        raise ArgumentError, "Image dimensions must be positive (#{w}x#{h})" if w <= 0 || h <= 0
-
-        ptr = Native::C.zen_image_create(w, h)
-        raise RuntimeError, "Failed to create Image (#{w}x#{h})" unless ptr
-      elsif argc == 3
-        w = args[0].to_i
-        h = args[1].to_i
-        raise ArgumentError, "Image dimensions must be positive (#{w}x#{h})" if w <= 0 || h <= 0
-
-        opt = args[2]
-        if opt.is_a?(Integer) && opt > 0
-          ptr = Native::C.zen_image_create_msaa(w, h, opt)
-          raise RuntimeError, "Failed to create MSAA Image (#{w}x#{h}, #{opt}x)" unless ptr
+      ptr = if samples > 0
+              Native::C.zen_image_create_msaa(w, h, samples)
+            else
+              Native::C.zen_image_create(w, h)
+            end
+      if ptr.nil?
+        if samples > 0
+          raise RuntimeError, "Failed to create MSAA Image (#{w}x#{h}, #{samples}x)"
         else
-          ptr = Native::C.zen_image_create(w, h)
-          raise RuntimeError, "Failed to create Image (#{w}x#{h})" unless ptr
-
-          Native::C.zen_image_set_filter(ptr, 0) if opt == :nearest
+          raise RuntimeError, "Failed to create Image (#{w}x#{h})"
         end
-      elsif argc == 4 && args[2] == -1
-        w = args[0].to_i
-        h = args[1].to_i
-        fmt = args[3].to_i
-        raise ArgumentError, "Image dimensions must be positive (#{w}x#{h})" if w <= 0 || h <= 0
-
-        ptr = Native::C.zen_image_create_format(w, h, fmt)
-        raise RuntimeError, "Failed to create Image format=#{fmt} (#{w}x#{h})" unless ptr
-      else
-        raise ArgumentError, "wrong arguments for Image.new (given #{argc})"
       end
 
+      Native::C.zen_image_set_filter(ptr, flt_id) unless flt_id.nil?
       __bind_ptr(ptr)
+      clear(color) unless color.nil?
     end
 
     # 画像ファイルを読み込んで `Image` を生成する。
     #
     # - `path` (`String`): 画像ファイルパス
-    # - `filter` (`Symbol | nil`): 省略可（`:nearest` または `:linear`）
+    # - `filter:` (`Symbol`, `nil`): テクスチャ補間フィルタ（`:nearest` または `:linear`）
     # - 戻り値: `Image`
-    def self.load(path, filter = nil)
-      filter ? new(path.to_s, filter) : new(path.to_s)
+    def self.load(path, filter: nil)
+      flt_id = filter.nil? ? nil : __parse_texture_filter(filter)
+      p_str = path.to_s
+      ptr = Native::C.zen_image_load(p_str)
+      raise RuntimeError, "Failed to load image: #{p_str}" unless ptr
+
+      Native::C.zen_image_set_filter(ptr, flt_id) unless flt_id.nil?
+      __from_raw_ptr(ptr)
     end
 
     # RGBA ピクセル配列のバイナリ文字列から `Image` を生成します。
@@ -185,6 +194,7 @@ module Zenoo
       h = height.to_i
       raise ArgumentError, "Image dimensions must be positive (#{w}x#{h})" if w <= 0 || h <= 0
       raise ArgumentError, "Expected binary String for pixels" unless pixels.is_a?(String)
+      flt_id = filter.nil? ? nil : __parse_texture_filter(filter)
 
       required = w * h * 4
       if pixels.bytesize < required
@@ -194,16 +204,22 @@ module Zenoo
       ptr = Native::C.zen_ffi_image_create_from_pixels(w, h, pixels)
       raise RuntimeError, "Failed to create Image from pixels (#{w}x#{h})" unless ptr
 
-      if filter == :nearest || filter == :linear
-        Native::C.zen_image_set_filter(ptr, filter == :nearest ? 0 : 1)
-      end
-      new(Native::RAW_PTR, ptr)
+      Native::C.zen_image_set_filter(ptr, flt_id) unless flt_id.nil?
+      __from_raw_ptr(ptr)
     end
 
     # 内部用: ピクセルフォーマットを指定して `Image` を生成する
     # @api private
     def self.create_format(w, h, format)
-      new(w.to_i, h.to_i, -1, format.to_i)
+      wi = w.to_i
+      hi = h.to_i
+      fmt = format.to_i
+      raise ArgumentError, "Image dimensions must be positive (#{wi}x#{hi})" if wi <= 0 || hi <= 0
+
+      ptr = Native::C.zen_image_create_format(wi, hi, fmt)
+      raise RuntimeError, "Failed to create Image format=#{fmt} (#{wi}x#{hi})" unless ptr
+
+      __from_raw_ptr(ptr)
     end
 
     # 内部用: R8（1 チャンネル 8bit）フォーマットの `Image` を生成する
@@ -219,7 +235,10 @@ module Zenoo
     # - `samples` (`Integer`): MSAA サンプル数（デフォルト `4`）
     # - 戻り値: `Image`
     def self.create_msaa(w, h, samples = 4)
-      new(w.to_i, h.to_i, samples.to_i)
+      s = samples.to_i
+      raise ArgumentError, "MSAA samples must be positive (got #{samples.inspect})" if s <= 0
+
+      new(w, h, msaa: s)
     end
 
     # 描画先レンダーターゲットをデフォルトのウィンドウバックバッファに戻します。
@@ -249,7 +268,7 @@ module Zenoo
     #
     # - `val` (`Symbol`): `:nearest` または `:linear`
     def self.default_texture_filter=(val)
-      Native::C.zen_set_default_texture_filter(val == :nearest ? 0 : 1)
+      Native::C.zen_set_default_texture_filter(__parse_texture_filter(val))
     end
 
     # 画像の論理幅をピクセル単位で返します。
@@ -326,7 +345,7 @@ module Zenoo
     #
     # - `val` (`Symbol`): `:nearest`（ドット絵向け）または `:linear`（滑らか補間）
     def texture_filter=(val)
-      Native::C.zen_image_set_filter(@ptr, val == :nearest ? 0 : 1)
+      Native::C.zen_image_set_filter(@ptr, Image.__parse_texture_filter(val))
     end
 
     # 別の `Image` が保持する GPU テクスチャ実体でこの画像のテクスチャを置き換えます。
@@ -364,25 +383,40 @@ module Zenoo
     #
     # - `sx` (`Integer`): 切り出し開始 X 座標
     # - `sy` (`Integer`): 切り出し開始 Y 座標
-    # - `sw` (`Integer`): 切り出し幅
-    # - `sh` (`Integer`): 切り出し高さ
-    # - 戻り値: `Image | nil`
+    # - `sw` (`Integer`): 切り出し幅（1 以上）
+    # - `sh` (`Integer`): 切り出し高さ（1 以上）
+    # - 戻り値: `Image`
     def sub_image(sx, sy, sw, sh)
-      sub_ptr = Native::C.zen_image_sub_image(@ptr, sx.to_i, sy.to_i, sw.to_i, sh.to_i)
-      sub_ptr ? Image.new(Native::RAW_PTR, sub_ptr) : nil
+      x = sx.to_i
+      y = sy.to_i
+      w = sw.to_i
+      h = sh.to_i
+      raise ArgumentError, "sub_image dimensions must be positive (#{w}x#{h})" if w <= 0 || h <= 0
+      if x < 0 || y < 0 || x + w > @width || y + h > @height
+        raise ArgumentError, "sub_image rect (#{x}, #{y}, #{w}x#{h}) out of bounds (#{@width}x#{@height})"
+      end
+
+      sub_ptr = Native::C.zen_image_sub_image(@ptr, x, y, w, h)
+      raise RuntimeError, "Failed to create sub_image (#{x}, #{y}, #{w}x#{h})" unless sub_ptr
+
+      Image.__from_raw_ptr(sub_ptr)
+    end
+
+    # 内部用: サブ画像が共有する親テクスチャ全体を指す `Image` ビューを返す
+    # @api private
+    def __full_texture_image
+      return self unless sub_image?
+
+      sub_ptr = Native::C.zen_image_sub_image(@ptr, -@x, -@y, @texture_width, @texture_height)
+      raise RuntimeError, "Failed to create full texture view" unless sub_ptr
+
+      Image.__from_raw_ptr(sub_ptr)
     end
 
     # 内部用: 指定座標のパック済み 32bit ピクセル値 (ABGR) を取得する
     # @api private
     def raw_get_pixel(px, py)
       Native::C.zen_image_get_pixel(@ptr, px.to_i, py.to_i)
-    end
-
-    # 内部用: 指定座標にパック済み 32bit ピクセル値 (ABGR) を設定する
-    # @api private
-    def raw_set_pixel(px, py, packed_color)
-      Native::C.zen_image_set_pixel(@ptr, px.to_i, py.to_i, packed_color.to_i & 0xFFFFFFFF)
-      nil
     end
 
     # 内部用: 指定座標に RGBA 各成分 (0..255) でピクセルを設定する
@@ -430,7 +464,7 @@ module Zenoo
       c_ptr = Native::C.zen_image_clone(@ptr)
       raise RuntimeError, "Failed to clone Image" unless c_ptr
 
-      Image.new(Native::RAW_PTR, c_ptr)
+      Image.__from_raw_ptr(c_ptr)
     end
 
     # 画像を PNG 等の画像ファイルへ保存します。
@@ -694,16 +728,12 @@ module Zenoo
         C.zen_set_window_scale(val.to_f)
       end
 
-      def self.window_scale=(val)
-        C.zen_set_window_scale(val.to_f)
-      end
-
       def self.scale
-        C.zen_get_scale
+        C.zen_get_window_scale
       end
 
-      def self.window_scale
-        C.zen_get_window_scale
+      def self.viewport_scale
+        C.zen_get_scale
       end
 
       def self.dpi_scale
@@ -1397,7 +1427,7 @@ module Zenoo
         C.zen_sound_get_sample_rate(@ptr)
       end
 
-      def length_pcm
+      def length_samples
         C.zen_ffi_sound_get_length_pcm(@ptr)
       end
 
@@ -1406,8 +1436,8 @@ module Zenoo
         nil
       end
 
-      def set_loop_points_pcm(start_pcm = 0, end_pcm = 0)
-        C.zen_ffi_sound_set_loop_points_pcm(@ptr, start_pcm.to_i, end_pcm.to_i)
+      def set_loop_points_samples(start_sample = 0, end_sample = 0)
+        C.zen_ffi_sound_set_loop_points_pcm(@ptr, start_sample.to_i, end_sample.to_i)
         nil
       end
 
@@ -1427,20 +1457,20 @@ module Zenoo
         C.zen_ffi_sound_set_loop_end_sec(@ptr, end_sec.to_f)
       end
 
-      def loop_start_pcm
+      def loop_start_sample
         C.zen_ffi_sound_get_loop_start_pcm(@ptr)
       end
 
-      def loop_start_pcm=(start_pcm)
-        C.zen_ffi_sound_set_loop_start_pcm(@ptr, start_pcm.to_i)
+      def loop_start_sample=(start_sample)
+        C.zen_ffi_sound_set_loop_start_pcm(@ptr, start_sample.to_i)
       end
 
-      def loop_end_pcm
+      def loop_end_sample
         C.zen_ffi_sound_get_loop_end_pcm(@ptr)
       end
 
-      def loop_end_pcm=(end_pcm)
-        C.zen_ffi_sound_set_loop_end_pcm(@ptr, end_pcm.to_i)
+      def loop_end_sample=(end_sample)
+        C.zen_ffi_sound_set_loop_end_pcm(@ptr, end_sample.to_i)
       end
 
       def has_loop_points?

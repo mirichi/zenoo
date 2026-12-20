@@ -43,8 +43,8 @@ Source of Truth: `lib/zenoo/sprite.rb`, `lib/zenoo/ext/animator.rb`
 | `#collider_offset_y` | コライダー配置基準点からの Y オフセット（px）を返します。 | `lib/zenoo/sprite.rb:L151` |
 | `#collider_offset_y=(v)` | コライダー配置基準点からの Y オフセット（px）を設定します。 | `lib/zenoo/sprite.rb:L156` |
 | `#initialize(x = 0.0, y = 0.0, image = nil, width: nil, height: nil, anchor: :center, pivot: :center, z: 0.0, blend: nil, shader: nil, uniforms: nil, camera: true)` | 新しい `Sprite` インスタンスを初期化します。 | `lib/zenoo/sprite.rb:L197` |
-| `#vanish!` | ライフサイクル管理 (消滅) | `lib/zenoo/sprite.rb:L247` |
-| `#vanished?` | `vanish!` によって消滅済みとしてマークされているかどうかを返します。 | `lib/zenoo/sprite.rb:L261` |
+| `#vanish` | ライフサイクル管理 (消滅) | `lib/zenoo/sprite.rb:L247` |
+| `#vanished?` | `vanish` によって消滅済みとしてマークされているかどうかを返します。 | `lib/zenoo/sprite.rb:L261` |
 | `#update` | フレーム更新 (継承先でオーバーライド。super で描画オフセットがリセットされ、拡張フックが自動実行されます) | `lib/zenoo/sprite.rb:L266` |
 | `#x=(v)` | X 座標を設定し、コライダー位置のキャッシュを無効化します。 | `lib/zenoo/sprite.rb:L275` |
 | `#y=(v)` | Y 座標を設定し、コライダー位置のキャッシュを無効化します。 | `lib/zenoo/sprite.rb:L285` |
@@ -83,10 +83,10 @@ Source of Truth: `lib/zenoo/sprite.rb`, `lib/zenoo/ext/animator.rb`
 | `#add_animation(name, images, wait: 4, loop: true, offset_x: 0.0, offset_y: 0.0)` | アニメーションを登録 | `lib/zenoo/ext/animator.rb:L173` |
 | `#animation_offset_x` | 現在のアニメーションの描画オフセット X | `lib/zenoo/ext/animator.rb:L181` |
 | `#animation_offset_y` | 現在のアニメーションの描画オフセット Y | `lib/zenoo/ext/animator.rb:L188` |
-| `#play(name, reset: false, keep_frame: false)` | アニメーションを再生 | `lib/zenoo/ext/animator.rb:L200` |
+| `#play_animation(name, reset: false, keep_frame: false)` | アニメーションを再生 | `lib/zenoo/ext/animator.rb:L200` |
 | `#stop_animation` | アニメーションを停止し、アニメーション状態を解除 | `lib/zenoo/ext/animator.rb:L208` |
 | `#animation` | 現在再生中のアニメーション名 (再生されていない場合は nil) | `lib/zenoo/ext/animator.rb:L216` |
-| `#playing?(name = nil)` | アニメーションが再生中かどうか判定 (name を指定した場合はそのアニメーションか判定) | `lib/zenoo/ext/animator.rb:L224` |
+| `#playing_animation?(name = nil)` | アニメーションが再生中かどうか判定 (name を指定した場合はそのアニメーションか判定) | `lib/zenoo/ext/animator.rb:L224` |
 | `#animation_finished?` | loop: false のアニメーションが最後のコマまで再生完了したかどうか | `lib/zenoo/ext/animator.rb:L236` |
 | `#animation_frame_index` | 現在のコマ番号 (0 オリジン) | `lib/zenoo/ext/animator.rb:L243` |
 | `#update_animation` | 1フレーム分のアニメーション更新処理（手動呼び出し時） | `lib/zenoo/ext/animator.rb:L248` |

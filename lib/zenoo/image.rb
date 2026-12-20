@@ -17,16 +17,20 @@ class Zenoo::Image
   # - `tile_height:` (`Integer`, `nil`): 1タイルあたりの高さ（ピクセル単位、`tile_width:` とセットで指定）
   # - 戻り値: `Array<Image>` 分割された `sub_image` の配列（行優先順）
   def slice_tiles(xcount = 1, ycount = 1, tile_width: nil, tile_height: nil)
+    if !tile_width.nil? != !tile_height.nil?
+      raise ArgumentError, "tile_width and tile_height must be specified together"
+    end
+
     if tile_width && tile_height
       tw = tile_width.to_i
       th = tile_height.to_i
-      return [] if tw <= 0 || th <= 0
+      raise ArgumentError, "tile_width and tile_height must be positive (#{tw}x#{th})" if tw <= 0 || th <= 0
       xc = width / tw
       yc = height / th
     else
       xc = (xcount || 1).to_i
       yc = (ycount || 1).to_i
-      return [] if xc <= 0 || yc <= 0
+      raise ArgumentError, "xcount and ycount must be positive (#{xc}x#{yc})" if xc <= 0 || yc <= 0
       tw = width / xc
       th = height / yc
     end
@@ -135,11 +139,7 @@ class Zenoo::Image
   # - 戻り値: `Image` (`self`)
   def clear(color = :clear)
     Zenoo::Image.render_to(self) do
-      if sub_image?
-        Zenoo::Window.draw_rect(0.0, 0.0, width.to_f, height.to_f, color: color, blend: :none)
-      else
-        Zenoo::Window.clear(color)
-      end
+      Zenoo::Window.clear(color)
     end
     self
   end

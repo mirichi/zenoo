@@ -690,7 +690,7 @@ void      zen_batch_push_target(ZenImage* target);
 void      zen_batch_pop_target(void);
 void      zen_batch_set_active_gl_target(ZenImage* target);
 ZenImage* zen_batch_get_active_gl_target(void);
-void      zen_batch_push_clip(float x, float y, float w, float h, int has_z, float z);
+void      zen_batch_push_clip(float x, float y, float w, float h, float z);
 void      zen_batch_pop_clip(void);
 void      zen_batch_clear_clips(void);
 int       zen_batch_has_pending_draws(ZenImage* image);

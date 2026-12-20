@@ -203,7 +203,7 @@ module ZenooBugTest
 
     vanished_other = Sprite.new(100, 100)
     vanished_other.set_collider(:rect, width: 20, height: 20)
-    vanished_other.vanish!
+    vanished_other.vanish
     r.assert_equal(false, sp2.collide?(vanished_other), "Sprite#collide? returns false for vanished Sprite")
 
     # 4. Standalone Sprite#penetration pushes self away from opponent
@@ -297,7 +297,7 @@ module ZenooBugTest
     r.assert(direct_pen.none? { |a, b, _| a.equal?(b) }, "Direct penetration_all skips self-pairs")
 
     # SAP path (>= 64):
-    objs[0].vanish!
+    objs[0].vanish
     sap_pairs = Collision.check_all(objs, objs)
     r.assert(sap_pairs.none? { |a, b| a.equal?(b) || a.equal?(objs[0]) || b.equal?(objs[0]) }, "SAP check_all skips self-pairs and vanished items")
     sap_pen = Collision.penetration_all(objs, objs)
@@ -1009,13 +1009,13 @@ module ZenooBugTest
     end
     Input.cancel_touches
 
-    # 10. UI::Widget#vanish! detaches child from parent.children
+    # 10. UI::Widget#vanish detaches child from parent.children
     p_sp = UI::Widget.new(0, 0)
     c_sp = UI::Widget.new(10, 0, parent: p_sp)
     r.assert_equal(1, p_sp.children.length, "Parent UI::Widget holds added child")
-    c_sp.vanish!
+    c_sp.vanish
     r.assert_equal(true, c_sp.vanished?, "Child UI::Widget marks vanished")
-    r.assert_equal(0, p_sp.children.length, "Child UI::Widget vanish! detaches from parent children")
+    r.assert_equal(0, p_sp.children.length, "Child UI::Widget vanish detaches from parent children")
 
     # 11. Collision.penetration Point vs Polygon / Ellipse / Non-uniform Rect + check_all/penetration_all/spatial
     pt_poly = Collision::Point.new(100, 100)
@@ -1140,7 +1140,7 @@ module ZenooBugTest
     anim_sp.height = 20
     anim_sp.set_collider(:circle, radius: 5)
     anim_sp.add_animation(:walk, [nil, nil], wait: 1, offset_x: [10.0, 25.0], offset_y: [5.0, -5.0])
-    anim_sp.play(:walk)
+    anim_sp.play_animation(:walk)
     r.assert_in_delta(100.0, anim_sp.collider.center_x, 0.001, "Animator offset_x does not shift collider center_x on play")
     r.assert_in_delta(100.0, anim_sp.collider.center_y, 0.001, "Animator offset_y does not shift collider center_y on play")
     anim_sp.update_animation
@@ -1416,14 +1416,14 @@ module ZenooBugTest
     anim_sp2 = Sprite.new(50, 60, nil, width: 20, height: 20)
     anim_sp2.set_collider(:circle, radius: 10)
     anim_sp2.add_animation(:move, [Object.new], wait: 1, offset_x: 25.0, offset_y: -15.0)
-    anim_sp2.play(:move)
+    anim_sp2.play_animation(:move)
     r.assert_in_delta(50.0, anim_sp2.collider.center_x, 0.01, "Animator offset_x does not move collider center_x")
     r.assert_in_delta(60.0, anim_sp2.collider.center_y, 0.01, "Animator offset_y does not move collider center_y")
 
     par_v = UI::Widget.new(0, 0)
     second_updated = false
     ch_v1 = UI::Widget.new(0, 0, parent: par_v)
-    ch_v1.define_singleton_method(:update) { vanish! }
+    ch_v1.define_singleton_method(:update) { vanish }
     ch_v2 = UI::Widget.new(0, 0, parent: par_v)
     ch_v2.define_singleton_method(:update) { second_updated = true }
     par_v.update
@@ -1482,8 +1482,8 @@ module ZenooBugTest
     r.assert_equal(false, h_child.world_visible?, "Child UI::Widget world_visible? is false when root visible=false")
     r.assert_equal(false, h_grand.world_visible?, "Grandchild UI::Widget world_visible? is false when root visible=false")
     h_root.visible = true
-    h_child.vanish!
-    r.assert_equal(false, h_grand.world_visible?, "Grandchild UI::Widget world_visible? becomes false after parent vanish!")
+    h_child.vanish
+    r.assert_equal(false, h_grand.world_visible?, "Grandchild UI::Widget world_visible? becomes false after parent vanish")
     r.assert_equal(nil, h_root.blend, "UI::Widget#blend defaults to nil (inherit / root :alpha)")
     r.assert_equal(:add, h_grand.blend, "Explicit child UI::Widget blend overrides default")
     h_grand.blend = nil
@@ -1980,7 +1980,8 @@ module ZenooBugTest
             sp_par.set_collider(:circle, radius: 12)
             sp_van = Sprite.new(0, 0)
             sp_van.set_collider(:point)
-            sp_van.vanish!
+            sp_van.vanish
+            r.assert_equal(false, sp_van.respond_to?(:vanish!), "Sprite#vanish! is removed")
 
             sp_par.draw_collider
             r.assert_equal(1, draw_calls.length, "draw_collider draws self")
@@ -2386,8 +2387,13 @@ module ZenooBugTest
     r.assert_in_delta(0.0, do_sp.draw_offset_x, 0.001, "Sprite#update clears draw_offset_x to 0.0")
     r.assert_in_delta(0.0, do_sp.draw_offset_y, 0.001, "Sprite#update clears draw_offset_y to 0.0")
     do_sp.add_animation(:bob, [nil, nil], wait: 1, offset_x: [5.0, 9.0], offset_y: [2.0, -3.0])
-    do_sp.play(:bob)
-    r.assert_in_delta(5.0, do_sp.draw_offset_x, 0.001, "Animator#play applies initial offset_x to draw_offset_x")
+    do_sp.play_animation(:bob)
+    r.assert_in_delta(5.0, do_sp.draw_offset_x, 0.001, "Animator#play_animation applies initial offset_x to draw_offset_x")
+    r.assert_equal(true, do_sp.playing_animation?, "Sprite#playing_animation? returns true while playing")
+    r.assert_equal(true, do_sp.playing_animation?(:bob), "Sprite#playing_animation?(:bob) returns true for active animation")
+    r.assert_equal(false, do_sp.playing_animation?(:other), "Sprite#playing_animation?(:other) returns false for inactive animation")
+    r.assert_equal(false, do_sp.respond_to?(:play), "Sprite#play alias is removed")
+    r.assert_equal(false, do_sp.respond_to?(:playing?), "Sprite#playing? alias is removed")
     do_sp.update
     r.assert_in_delta(9.0, do_sp.draw_offset_x, 0.001, "Animator hook applies frame offset_x after update reset")
     r.assert_in_delta(-3.0, do_sp.draw_offset_y, 0.001, "Animator hook applies frame offset_y after update reset")
@@ -2395,6 +2401,7 @@ module ZenooBugTest
     r.assert_in_delta(12.0, do_sp.draw_offset_x, 0.001, "User draw_offset_x += composes with Animator offset")
     do_sp.stop_animation
     r.assert_in_delta(3.0, do_sp.draw_offset_x, 0.001, "Animator#stop_animation removes only its applied offset")
+    r.assert_equal(false, do_sp.playing_animation?, "Sprite#playing_animation? returns false after stop_animation")
 
     # 3c. Sprite subclass user ivars do not collide with @__zen_* internals
     sub_cls = Class.new(Sprite) do
@@ -2472,6 +2479,29 @@ module ZenooBugTest
 
     all_hits = deep_part.penetrations(wall_sp)
     r.assert_equal(1, all_hits.length, "Sprite#penetrations returns 1 hit for standalone sprite")
+
+    # 5. API consistency regressions: Sound looping/samples, Tilemap color default, Window.text_* removal
+    wav_path = File.expand_path("../assets/sounds/sample.wav", __dir__)
+    snd_loop = Sound.load(wav_path, looping: true, loop_start_sample: 10, loop_end_sample: 100)
+    r.assert_equal(true, snd_loop.looping?, "Sound.load(looping: true) enables looping")
+    r.assert(snd_loop.length_samples > 0, "Sound#length_samples returns positive sample count")
+    r.assert_equal(10, snd_loop.loop_start_sample, "Sound.load(loop_start_sample:) sets loop start")
+    r.assert_equal(100, snd_loop.loop_end_sample, "Sound.load(loop_end_sample:) sets loop end")
+    snd_loop.set_loop_points_samples(20, 80)
+    r.assert_equal(20, snd_loop.loop_start_sample, "Sound#set_loop_points_samples updates loop_start_sample")
+    r.assert_equal(80, snd_loop.loop_end_sample, "Sound#set_loop_points_samples updates loop_end_sample")
+    r.assert_equal(false, snd_loop.respond_to?(:length_pcm), "Sound#length_pcm is removed")
+    r.assert_equal(false, snd_loop.respond_to?(:set_loop_points_pcm), "Sound#set_loop_points_pcm is removed")
+    snd_loop.dispose
+
+    tm_def = Tilemap.new([], tile_width: 16, tile_height: 16)
+    r.assert_equal(nil, tm_def.color, "Tilemap#color defaults to nil (no tint)")
+    tm_layer = tm_def.add_layer(:bg, [[0]])
+    r.assert_equal(nil, tm_layer.color, "Tilemap::Layer#color defaults to nil (no tint)")
+
+    r.assert_equal(false, Window.respond_to?(:text_width), "Window.text_width is removed")
+    r.assert_equal(false, Window.respond_to?(:text_size), "Window.text_size is removed")
+    r.assert_equal(false, Window.respond_to?(:text_height), "Window.text_height is removed")
 
     r.summary
   end

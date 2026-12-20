@@ -88,9 +88,9 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     pt0 = grid.get_point(0, 0)
     check.call((pt0[0] - 12.0).abs < 0.01 && (pt0[1] + 8.0).abs < 0.01, "Mesh#set_offset 3-arg works on grid mesh (got #{pt0[0]}, #{pt0[1]})")
     check.call((pt0[7] - 1.0).abs < 0.05, "Mesh#set_offset(alpha: 1.0) treats 1.0 as 1/255 without auto-detection (got alpha=#{pt0[7]})")
-    check.call(!grid.respond_to?(:[]) && !grid.respond_to?(:reset_deform!), "Mesh#[] and Mesh#reset_deform! aliases are removed")
-    grid.reset!
-    check.call((grid.get_point(0, 0)[0] - 0.0).abs < 0.01, "Mesh#reset! restores base vertex position")
+    check.call(!grid.respond_to?(:[]) && !grid.respond_to?(:reset_deform!) && !grid.respond_to?(:reset!), "Mesh#[] / Mesh#reset_deform! / Mesh#reset! aliases are removed")
+    grid.reset
+    check.call((grid.get_point(0, 0)[0] - 0.0).abs < 0.01, "Mesh#reset restores base vertex position")
 
     # 2. Mesh.polygon negative coordinates UV normalization & 8-float [x,y,u,v,r,g,b,alpha] 0..255 consistency
     neg_poly = Mesh.polygon([[-50, -50, 0.0, 0.0, 200, 100, 50, 1], [50, -50], [50, 50], [-50, 50]])
@@ -414,7 +414,7 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     sm.draw
     check.call(sm.instance_variable_get(:@bind_tl_x) != 120.0, "SkinnedMesh preserves original bind origin separate from moved x/y")
 
-    # 22b. ParticleSystem owner rotation, alpha, vanish! & apply_preset
+    # 22b. ParticleSystem owner rotation, alpha, vanish & apply_preset
     ps_rot = ParticleSystem.new(40, 60)
     ps_rot.alpha = 128
     pe_child = ps_rot.add_emitter(
@@ -440,7 +440,7 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     Backend.flush_pending_images
     px_em_rot = pe_h_img.get_pixel(40, 110)
     check.call(px_em_rot.r.between?(100, 155), "ParticleSystem propagates owner rotation (90 deg) and alpha (~128) to emitter via update/draw (got #{px_em_rot.to_a.inspect})")
-    ps_rot.vanish!
+    ps_rot.vanish
     check.call(pe_child.vanished?, "ParticleEmitter#vanished? becomes true when owning ParticleSystem vanishes")
 
     ps_child = ParticleSystem.preset(:fire, 5, 5)
@@ -450,7 +450,7 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     check.call(ps_child.emitters.length == 1 && !ps_child.emitters.include?(old_first_em), "ParticleSystem#apply_preset replaces old emitters")
     ps_child.update
     ps_child.draw
-    ps_child.vanish!
+    ps_child.vanish
     check.call(ps_child.vanished? && ps_child.emitters[0].vanished?, "ParticleSystem and child emitters vanish with parent")
 
     # 22c. SkinnedMesh < Sprite (standalone alpha & bone-driven translation without double-transform)
@@ -482,8 +482,8 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     Image.render_to(sk_fbo) { sk_skin.draw }
     Backend.flush_pending_images
     check.call(sk_fbo.get_pixel(80, 20).r == 0, "SkinnedMesh < Sprite skips draw when visible=false")
-    sk_skin.vanish!
-    check.call(sk_skin.vanished?, "SkinnedMesh#vanished? becomes true after vanish!")
+    sk_skin.vanish
+    check.call(sk_skin.vanished?, "SkinnedMesh#vanished? becomes true after vanish")
 
     # 23. VertexBuffer#count= 0, InstanceBuffer.new(count: 0) -> update, Mesh#dup & VertexBuffer composition
     raw_mesh.count = 0
@@ -623,19 +623,19 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     ao_sp.scale_x = 2.0
     ao_sp.angle = 90.0
     ao_sp.add_animation(:shift, [ao_dot], wait: 1, offset_x: 10.0, offset_y: 0.0)
-    ao_sp.play(:shift)
+    ao_sp.play_animation(:shift)
 
     ao_parent = Sprite.new(32, 32, ao_dot, camera: false)
     ao_parent.scale_y = 2.0
     ao_parent.angle = 90.0
     ao_parent.add_animation(:shift, [ao_dot], wait: 1, offset_x: 0.0, offset_y: 10.0)
-    ao_parent.play(:shift)
+    ao_parent.play_animation(:shift)
 
     ao_mesh = Mesh.grid(ao_dot, cols: 1, rows: 1)
     ao_mesh_sp = Sprite.new(32, 32, ao_mesh, camera: false)
     ao_mesh_sp.angle = 180.0
     ao_mesh_sp.add_animation(:shift, [ao_mesh], wait: 1, offset_x: 10.0, offset_y: 0.0)
-    ao_mesh_sp.play(:shift)
+    ao_mesh_sp.play_animation(:shift)
 
     Image.render_to(ao_dst) do
       ao_sp.draw
@@ -875,34 +875,51 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
     check.call(px_dir.r > 200 && px_dir.g < 20 && px_sub.g > 200 && px_sub.r < 20,
                "Direct child.draw and UI::Widget subclass def draw propagate ancestor properties (dir=#{px_dir.to_a.inspect}, sub=#{px_sub.to_a.inspect})")
 
-    # 31. Window.clip preserves global Z order by default (z: nil) and isolates when z: is explicit
-    c_nil_img = Image.new(32, 32)
-    c_nil_img.clear([0, 0, 0, 255])
-    Image.render_to(c_nil_img) do
+    # 31. Window.clip always isolates internal Z sort & flush (default z: 0.0)
+    c_iso_def_img = Image.new(32, 32)
+    c_iso_def_img.clear([0, 0, 0, 255])
+    Image.render_to(c_iso_def_img) do
       Window.draw_rect(0, 0, 32, 32, color: :blue, z: 10.0)
       Window.clip(4, 4, 24, 24) do
         Window.draw_rect(0, 0, 12, 32, color: :green, z: 5.0)
-        Window.draw_rect(12, 0, 20, 32, color: :red, z: 20.0)
+        Window.draw_rect(12, 0, 20, 32, color: :red, z: 50.0)
       end
       Window.clip(2, 2, 28, 28) do
         Window.clip(8, 8, 12, 12) do
-          Window.draw_rect(0, 0, 32, 32, color: :yellow, z: 30.0)
+          Window.draw_rect(0, 0, 32, 32, color: :yellow, z: 100.0)
         end
       end
     end
     Backend.flush_pending_images
-    px_cn_out  = c_nil_img.get_pixel(30, 16)
-    px_cn_low  = c_nil_img.get_pixel(6, 16)
-    px_cn_high = c_nil_img.get_pixel(22, 12)
-    px_cn_nest = c_nil_img.get_pixel(12, 12)
+    px_cn_out  = c_iso_def_img.get_pixel(30, 16)
+    px_cn_low  = c_iso_def_img.get_pixel(6, 16)
+    px_cn_high = c_iso_def_img.get_pixel(22, 12)
+    px_cn_nest = c_iso_def_img.get_pixel(12, 12)
     check.call(px_cn_out.b > 200 && px_cn_out.r < 20,
                "Default Window.clip clips draws outside rect (got=#{px_cn_out.to_a.inspect})")
     check.call(px_cn_low.b > 200 && px_cn_low.g < 20,
-               "Default Window.clip (z: nil) keeps lower-Z clipped draw behind higher-Z outer draw (got=#{px_cn_low.to_a.inspect})")
-    check.call(px_cn_high.r > 200 && px_cn_high.b < 20,
-               "Default Window.clip (z: nil) keeps higher-Z clipped draw in front of outer draw (got=#{px_cn_high.to_a.inspect})")
-    check.call(px_cn_nest.r > 200 && px_cn_nest.g > 200 && px_cn_nest.b < 20,
-               "Nested default Window.clip intersects scissor and preserves global Z (got=#{px_cn_nest.to_a.inspect})")
+               "Default Window.clip (z: 0.0) isolates clipped draw behind outer z: 10.0 draw (got=#{px_cn_low.to_a.inspect})")
+    check.call(px_cn_high.b > 200 && px_cn_high.r < 20,
+               "Default Window.clip (z: 0.0) keeps inner z: 50.0 draw isolated behind outer z: 10.0 draw (got=#{px_cn_high.to_a.inspect})")
+    check.call(px_cn_nest.b > 200 && px_cn_nest.r < 20,
+               "Nested default Window.clip (z: 0.0) stays isolated behind outer z: 10.0 draw (got=#{px_cn_nest.to_a.inspect})")
+
+    # Default Window.clip isolates Window.flush so parent before/after Z sort is not split
+    c_flush_def_img = Image.new(32, 32)
+    c_flush_def_img.clear([0, 0, 0, 255])
+    Image.render_to(c_flush_def_img) do
+      Window.draw_rect(0, 0, 32, 32, color: :blue, z: 10.0)
+      Window.clip(4, 4, 24, 24) do
+        Window.draw_rect(0, 0, 32, 32, color: :red, z: 100.0)
+        Window.flush
+        Window.draw_rect(0, 0, 32, 32, color: :green, z: -10.0)
+      end
+      Window.draw_rect(0, 0, 32, 32, color: :yellow, z: 5.0)
+    end
+    Backend.flush_pending_images
+    px_cfd = c_flush_def_img.get_pixel(12, 12)
+    check.call(px_cfd.b > 200 && px_cfd.r < 20 && px_cfd.g < 20,
+               "Window.flush inside default Window.clip (z: 0.0) does not split outer Z sort (got=#{px_cfd.to_a.inspect})")
 
     c_iso_img = Image.new(32, 32)
     c_iso_img.clear([0, 0, 0, 255])
@@ -1329,5 +1346,103 @@ Window.loop(640, 480, "Zenoo GFX Bug Verification") do
       cv.fill
     end
     check.call(true, "Non-SPRITE Mesh transform and multi-stop Canvas gradient render cleanly")
+
+    # 21. Image API consistency: color init, filter validation, lazy set_pixel sync, sub_image/slice_tiles validation, Window.clear on sub_image
+    red_img = Image.new(16, 16, :red)
+    rc = red_img.get_pixel(8, 8)
+    check.call(rc.r == 255 && rc.g == 0 && rc.b == 0 && rc.a == 255, "Image.new(16, 16, :red) initializes pixels to red")
+
+    nearest_img = Image.new(16, 16, filter: :nearest)
+    check.call(nearest_img.texture_filter == :nearest, "Image.new(16, 16, filter: :nearest) sets nearest filter")
+    check.call(!nearest_img.respond_to?(:raw_set_pixel), "Image#raw_set_pixel is removed")
+
+    bad_flt_new = false
+    begin
+      Image.new(8, 8, filter: :bad)
+    rescue ArgumentError
+      bad_flt_new = true
+    end
+    check.call(bad_flt_new, "Image.new raises ArgumentError on unknown filter")
+
+    bad_flt_set = false
+    begin
+      nearest_img.texture_filter = :bad
+    rescue ArgumentError
+      bad_flt_set = true
+    end
+    check.call(bad_flt_set, "Image#texture_filter= raises ArgumentError on unknown filter")
+
+    bad_flt_def = false
+    begin
+      Image.default_texture_filter = :bad
+    rescue ArgumentError
+      bad_flt_def = true
+    end
+    check.call(bad_flt_def, "Image.default_texture_filter= raises ArgumentError on unknown filter")
+
+    # Lazy set_pixel auto-sync without manual sync call
+    lazy_src = Image.new(4, 4, :black)
+    lazy_src.set_pixel(1, 1, :green)
+    lazy_dst = Image.new(4, 4, :black)
+    Image.render_to(lazy_dst) do
+      Window.clear(:black)
+      Window.draw(0, 0, lazy_src, anchor: :top_left)
+    end
+    Backend.flush_pending_images
+    lc = lazy_dst.get_pixel(1, 1)
+    check.call(lc.g > 200 && lc.r < 50 && lc.b < 50, "Image#set_pixel auto-syncs lazily before draw (got #{lc.r},#{lc.g},#{lc.b})")
+
+    # sub_image validation
+    sub_zero_raised = false
+    begin
+      red_img.sub_image(0, 0, 0, 4)
+    rescue ArgumentError
+      sub_zero_raised = true
+    end
+    check.call(sub_zero_raised, "Image#sub_image raises ArgumentError on non-positive size")
+
+    sub_oob_raised = false
+    begin
+      red_img.sub_image(12, 0, 8, 4)
+    rescue ArgumentError
+      sub_oob_raised = true
+    end
+    check.call(sub_oob_raised, "Image#sub_image raises ArgumentError on out-of-bounds rect")
+
+    # slice_tiles validation
+    slice_half_raised = false
+    begin
+      red_img.slice_tiles(tile_width: 8)
+    rescue ArgumentError
+      slice_half_raised = true
+    end
+    check.call(slice_half_raised, "Image#slice_tiles raises ArgumentError when only tile_width given")
+
+    slice_zero_raised = false
+    begin
+      red_img.slice_tiles(0, 1)
+    rescue ArgumentError
+      slice_zero_raised = true
+    end
+    check.call(slice_zero_raised, "Image#slice_tiles raises ArgumentError on non-positive counts")
+
+    # Window.clear on sub_image preserves outside pixels and respects flush barrier for negative z
+    sub_clear_host = Image.new(16, 16, :blue)
+    sub_clear_view = sub_clear_host.sub_image(4, 4, 8, 8)
+    Image.render_to(sub_clear_view) do
+      Window.clear(:green)
+      Window.draw_rect(0, 0, 2, 2, color: :red, z: -5.0)
+    end
+    Backend.flush_pending_images
+    sc_out = sub_clear_host.get_pixel(0, 0)
+    sc_bg  = sub_clear_host.get_pixel(10, 10)
+    sc_fg  = sub_clear_host.get_pixel(5, 5)
+    check.call(sc_out.b == 255 && sc_out.r == 0 && sc_out.g == 0, "Window.clear on sub_image preserves outside pixels")
+    check.call(sc_bg.g > 100 && sc_bg.r < 50 && sc_bg.b < 50, "Window.clear on sub_image fills sub region with green")
+    check.call(sc_fg.r == 255 && sc_fg.g == 0 && sc_fg.b == 0, "Window.clear on sub_image flushes barrier before negative-z draw")
+
+    # Native::Window scale names match Window
+    check.call(Native::Window.respond_to?(:scale) && Native::Window.respond_to?(:viewport_scale) && !Native::Window.respond_to?(:window_scale),
+               "Native::Window uses scale / viewport_scale matching Window")
   end
 end

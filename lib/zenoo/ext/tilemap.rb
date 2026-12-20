@@ -156,7 +156,7 @@ module Zenoo
       end
 
       # @api private
-      def reset!
+      def reset
         @current_frame = 0
         @timer = 0
         @changed = false
@@ -204,7 +204,7 @@ module Zenoo
       # - `height:` (`Float`, `nil`): このレイヤーの基準高さ
       # - `visible:` (`Boolean`): 表示 / 非表示（デフォルト: `true`）
       # - `alpha:` (`Integer`): 不透明度（`0 〜 255`、デフォルト: 255）
-      # - `color:` (`Color`, `Symbol`, `Array<Integer>`): 乗算カラー（デフォルト: `:white`）
+      # - `color:` (`Color`, `Symbol`, `Array<Integer>`, `nil`): 乗算カラー（デフォルト: `nil` = ティントなし）
       # - `blend:` (`Symbol`): ブレンドモード（`:alpha`, `:add` 等、デフォルト: `:alpha`）
       def initialize(tilemap, name, data,
                      z: 0.0,
@@ -214,7 +214,7 @@ module Zenoo
                      height: nil,
                      visible: true,
                      alpha: 255,
-                     color: :white,
+                     color: nil,
                      blend: :alpha)
         @tilemap = tilemap
         @name = name
@@ -384,7 +384,7 @@ module Zenoo
         eff_draw_y = draw_y - elev_offset
 
         eff_alpha = (@alpha * @tilemap.alpha) / 255
-        eff_color = (@color == :white || @color.nil?) ? @tilemap.color : @color
+        eff_color = @color.nil? ? @tilemap.color : @color
 
         # ----------------------------------------------------------------------
         # 画面可視範囲 (Frustum Culling) の算出
@@ -894,7 +894,7 @@ module Zenoo
     # - `scale_y:` (`Numeric`): 縦拡大倍率（デフォルト: 1.0）
     # - `camera:` (`Boolean`): カメラ追従有無（デフォルト: `true`）
     # - `alpha:` (`Integer`): 不透明度（`0 〜 255`、デフォルト: 255）
-    # - `color:` (`Color`, `Symbol`, `Array<Integer>`): 乗算カラー（デフォルト: `:white`）
+    # - `color:` (`Color`, `Symbol`, `Array<Integer>`, `nil`): 乗算カラー（デフォルト: `nil` = ティントなし）
     # - 戻り値: `Tilemap`
     def self.from_array(data, tiles,
                         tile_width: nil,
@@ -908,7 +908,7 @@ module Zenoo
                         scale_y: 1.0,
                         camera: true,
                         alpha: 255,
-                        color: :white)
+                        color: nil)
       map = new(
         tiles,
         tile_width: tile_width,
@@ -972,7 +972,7 @@ module Zenoo
     # - `scale_y:` (`Float`): 垂直拡大率（デフォルト: 1.0）
     # - `camera:` (`Boolean`): カメラ変換の追従有無（デフォルト: `true`）
     # - `alpha:` (`Integer`): 不透明度（`0 〜 255`、デフォルト: 255）
-    # - `color:` (`Color`, `Symbol`, `Array<Integer>`): 乗算カラー（デフォルト: `:white`）
+    # - `color:` (`Color`, `Symbol`, `Array<Integer>`, `nil`): 乗算カラー（デフォルト: `nil` = ティントなし）
     def initialize(tiles,
                    tile_width: nil,
                    tile_height: nil,
@@ -985,7 +985,7 @@ module Zenoo
                    scale_y: 1.0,
                    camera: true,
                    alpha: 255,
-                   color: :white)
+                   color: nil)
       @tiles = tiles || []
       @x = x.to_f
       @y = y.to_f
@@ -1118,7 +1118,7 @@ module Zenoo
     # - `height:` (`Float`, `nil`): このレイヤーの基準高さ
     # - `visible:` (`Boolean`): 表示 / 非表示（デフォルト: `true`）
     # - `alpha:` (`Integer`): 不透明度（`0 〜 255`、デフォルト: 255）
-    # - `color:` (`Color`, `Symbol`, `Array<Integer>`): 乗算カラー（デフォルト: `:white`）
+    # - `color:` (`Color`, `Symbol`, `Array<Integer>`, `nil`): 乗算カラー（デフォルト: `nil` = ティントなし）
     # - `blend:` (`Symbol`): ブレンドモード（デフォルト: `:alpha`）
     # - 戻り値: `Tilemap::Layer`
     def add_layer(name, data = nil,
@@ -1129,7 +1129,7 @@ module Zenoo
                   height: nil,
                   visible: true,
                   alpha: 255,
-                  color: :white,
+                  color: nil,
                   blend: :alpha)
       sym = name ? name.to_sym : :"layer_#{@layers.size}"
       grid = data
@@ -1843,7 +1843,7 @@ module Zenoo
     def build_base_texture_image(first_tile)
       return nil unless first_tile
       if first_tile.sub_image?
-        first_tile.sub_image(-first_tile.x, -first_tile.y, first_tile.texture_width, first_tile.texture_height)
+        first_tile.__full_texture_image
       else
         first_tile
       end

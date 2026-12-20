@@ -46,7 +46,7 @@ sprite_shader = Sprite.new(435, 560, img, anchor: :center, pivot: :center, blend
 sample_texts = [
   "Single line text",
   "Zenoo 2D Game Engine\nMulti-line text measurement test!",
-  "Line 1: High-precision SDF Font\nLine 2: Automatic line height\nLine 3: Window.text_size bounding box!",
+  "Line 1: High-precision SDF Font\nLine 2: Automatic line height\nLine 3: Font.text_size bounding box!",
   "日本語テキスト\n2行目の日本語\n3行目：高精度な枠線フィッティング"
 ]
 text_idx = 1
@@ -225,10 +225,10 @@ Window.loop(1200, 700, title_presets[0]) do
   Window.draw_text(395, 590, ":shader (Holo)", size: 13, color: Color.new(255, 170, 220))
 
   # ====================================================================
-  # パネル 4: Window.text_size / text_height (バウンディングボックス検証)
+  # パネル 4: Font.text_size / text_height (バウンディングボックス検証)
   # ====================================================================
   Window.draw_rect(600, 380, 570, 290, color: Color.new(28, 34, 46), radius: 8.0)
-  Window.draw_text(615, 395, "■ 4. Window.text_size & Bounding Box", size: 18, color: Color.new(100, 200, 255))
+  Window.draw_text(615, 395, "■ 4. Font.text_size & Bounding Box", size: 18, color: Color.new(100, 200, 255))
   Window.draw_text(615, 420, "Measures multi-line text dimensions. Box fits text precisely:", size: 13, color: Color.new(180, 190, 205))
 
   # テキスト切り替えボタン
@@ -241,8 +241,8 @@ Window.loop(1200, 700, title_presets[0]) do
 
   cur_sample = sample_texts[text_idx]
   target_size = 20.0
-  # Window.text_size で幅と高さを事前計算！
-  tw, th = Window.text_size(cur_sample, size: target_size)
+  # Font.text_size で幅と高さを事前計算！
+  tw, th = Font.text_size(cur_sample, target_size)
 
   # テキスト描画位置
   tx = 625.0

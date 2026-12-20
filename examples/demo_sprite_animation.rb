@@ -496,7 +496,7 @@ class SlashEffect < Zenoo::Sprite
     t = @timer.to_f / LIFE
     self.alpha = (255.0 * t).clamp(0, 255).to_i
     self.scale = 1.0 + (1.0 - t) * 0.18
-    vanish! if @timer <= 0
+    vanish if @timer <= 0
   end
 end
 
@@ -639,7 +639,7 @@ class SlimeEnemy < Zenoo::Sprite
 
     if @dying
       self.alpha = (255.0 * (1.0 - (elapsed - 26) / 12.0)).clamp(0, 255).to_i if elapsed >= 26
-      vanish! if @hit_timer <= 0
+      vanish if @hit_timer <= 0
     end
 
     return [ROUND_SX, ROUND_SY] if elapsed < BOUNCE_END
@@ -754,7 +754,7 @@ class IsoPlayer < Zenoo::Sprite
     @slash_mesh = SlashEffect.create_mesh
 
     load_animations
-    play(IDLE_ANIMS[@dir_y])
+    play_animation(IDLE_ANIMS[@dir_y])
 
     set_collider(:circle, radius_x: 11.0, radius_y: 8.0, at: :bottom_center, offset_y: -8.0)
     self.z = y
@@ -826,7 +826,7 @@ class IsoPlayer < Zenoo::Sprite
 
     @effects&.push(SlashEffect.new(self, Math.atan2(@atk_ny, @atk_nx) * 180.0 / Math::PI, @slash_mesh))
     check_slash_hit
-    play(ATTACK_ANIMS[@dir_y])
+    play_animation(ATTACK_ANIMS[@dir_y])
   end
 
   def update
@@ -1020,14 +1020,14 @@ class IsoPlayer < Zenoo::Sprite
       if @altitude > @ground_h && @jump_dx
         dx, dy = @jump_dx, @jump_dy
       else
-        play(IDLE_ANIMS[@dir_y])
+        play_animation(IDLE_ANIMS[@dir_y])
         return
       end
     end
 
     update_direction(dx, dy)
     remember_move_dir(dx, dy)
-    play(WALK_ANIMS[@dir_y], keep_frame: true)
+    play_animation(WALK_ANIMS[@dir_y], keep_frame: true)
 
     self.x += dx * SPEED
     self.y += dy * SPEED * Y_RATIO
@@ -1044,7 +1044,7 @@ class IsoPlayer < Zenoo::Sprite
 
     if animation_finished?
       @attacking = false
-      play(IDLE_ANIMS[@dir_y])
+      play_animation(IDLE_ANIMS[@dir_y])
     end
   end
 

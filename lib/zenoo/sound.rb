@@ -227,7 +227,7 @@ module Zenoo
       # - `path` (`String`): 音声ファイルのパス（WAV / MP3 / OGG 等）
       # - `bus:` (`Symbol`): 出力先オーディオバス（`:se`, `:bgm`, `:voice` 等）
       # - `stream:` (`Boolean`): `true` の場合はストリーミング再生（BGM 向け）
-      # - `loop:` (`Boolean`): ループ再生を有効にするか
+      # - `looping:` (`Boolean`, `nil`): ループ再生を有効にするか
       # - `loop_start:` (`Float`, `nil`): ループ開始位置（秒）
       # - `loop_end:` (`Float`, `nil`): ループ終了位置（秒）
       # - `loop_start_sample:` (`Integer`, `nil`): ループ開始位置（PCM サンプル数）
@@ -237,17 +237,17 @@ module Zenoo
       # - `dedup_frame:` (`Boolean`): 同一フレーム内の重複再生を抑制するか
       # - `polyphony_behavior:` (`Symbol`): 上限到達時の挙動（`:stop_oldest` または `:drop`）
       # - 戻り値: `Zenoo::Sound`
-      def load(path, bus: :se, stream: false, loop: nil,
+      def load(path, bus: :se, stream: false, looping: nil,
                loop_start: nil, loop_end: nil,
                loop_start_sample: nil, loop_end_sample: nil,
                max_polyphony: nil, min_interval: 0.0, dedup_frame: true,
                polyphony_behavior: :stop_oldest)
         sound = new(path, stream: stream)
         sound.bus = bus
-        sound.looping = loop unless loop.nil?
+        sound.looping = looping unless looping.nil?
 
         if loop_start_sample || loop_end_sample
-          sound.set_loop_points_pcm(loop_start_sample || 0, loop_end_sample || 0)
+          sound.set_loop_points_samples(loop_start_sample || 0, loop_end_sample || 0)
         elsif loop_start || loop_end
           sound.set_loop_points(loop_start || 0.0, loop_end || 0.0)
         end
@@ -724,8 +724,8 @@ module Zenoo
     # サウンドの全長 (PCMサンプル数)
     #
     # - 戻り値: `Integer`
-    def length_pcm
-      @native.length_pcm
+    def length_samples
+      @native.length_samples
     end
 
     # ==========================================
@@ -749,15 +749,15 @@ module Zenoo
 
     # ループ区間を PCM サンプル単位で設定する
     #
-    # - `start_pcm` (`Integer`): ループ開始位置（サンプル数）
-    # - `end_pcm` (`Integer`): ループ終了位置（サンプル数、`0` で終端）
+    # - `start_sample` (`Integer`): ループ開始位置（サンプル数）
+    # - `end_sample` (`Integer`): ループ終了位置（サンプル数、`0` で終端）
     # - 戻り値: `self`
-    def set_loop_points_pcm(start_pcm = 0, end_pcm = 0)
-      s_frame = start_pcm.to_i
-      e_frame = end_pcm.to_i
+    def set_loop_points_samples(start_sample = 0, end_sample = 0)
+      s_frame = start_sample.to_i
+      e_frame = end_sample.to_i
       i = 0
       while i < @voices.length
-        @voices[i].set_loop_points_pcm(s_frame, e_frame)
+        @voices[i].set_loop_points_samples(s_frame, e_frame)
         i += 1
       end
       self
@@ -807,17 +807,17 @@ module Zenoo
     #
     # - 戻り値: `Integer`
     def loop_start_sample
-      @native.loop_start_pcm
+      @native.loop_start_sample
     end
 
     # ループ開始位置（PCM サンプル数）を設定する
     #
-    # - `pcm` (`Integer`): サンプル位置
-    def loop_start_sample=(pcm)
-      val = pcm.to_i
+    # - `sample` (`Integer`): サンプル位置
+    def loop_start_sample=(sample)
+      val = sample.to_i
       i = 0
       while i < @voices.length
-        @voices[i].loop_start_pcm = val
+        @voices[i].loop_start_sample = val
         i += 1
       end
       val
@@ -827,17 +827,17 @@ module Zenoo
     #
     # - 戻り値: `Integer`
     def loop_end_sample
-      @native.loop_end_pcm
+      @native.loop_end_sample
     end
 
     # ループ終了位置（PCM サンプル数）を設定する
     #
-    # - `pcm` (`Integer`): サンプル位置
-    def loop_end_sample=(pcm)
-      val = pcm.to_i
+    # - `sample` (`Integer`): サンプル位置
+    def loop_end_sample=(sample)
+      val = sample.to_i
       i = 0
       while i < @voices.length
-        @voices[i].loop_end_pcm = val
+        @voices[i].loop_end_sample = val
         i += 1
       end
       val
@@ -941,7 +941,7 @@ module Zenoo
       nv.pan = @native.pan
       nv.looping = @native.looping?
       if @native.has_loop_points?
-        nv.set_loop_points_pcm(@native.loop_start_pcm, @native.loop_end_pcm)
+        nv.set_loop_points_samples(@native.loop_start_sample, @native.loop_end_sample)
       end
       nv
     end

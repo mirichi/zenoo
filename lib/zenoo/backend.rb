@@ -336,14 +336,10 @@ module Zenoo
       @clip_rects.last
     end
 
-    def self.push_clip(rect, z = nil)
+    def self.push_clip(rect, z = 0.0)
       r = [rect[0].to_f, rect[1].to_f, rect[2].to_f, rect[3].to_f]
       @clip_rects.push(r)
-      if z.nil?
-        Native::C.zen_batch_push_clip(r[0], r[1], r[2], r[3], 0, 0.0)
-      else
-        Native::C.zen_batch_push_clip(r[0], r[1], r[2], r[3], 1, z.to_f)
-      end
+      Native::C.zen_batch_push_clip(r[0], r[1], r[2], r[3], z ? z.to_f : 0.0)
       @clip_rects
     end
 

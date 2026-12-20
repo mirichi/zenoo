@@ -122,7 +122,7 @@ Source of Truth: `lib/zenoo/ext/particle.rb`
 | `#alive_count` | 配下の全エミッターの合計生存パーティクル数を返す | `lib/zenoo/ext/particle.rb:L1232` |
 | `#max_particles` | 配下の全エミッターの合計最大パーティクル数を返す | `lib/zenoo/ext/particle.rb:L1246` |
 | `#update(frames = 1.0)` | 配下の全エミッターを更新する | `lib/zenoo/ext/particle.rb:L1261` |
-| `#vanish!` | 配下の全エミッターを消滅させる | `lib/zenoo/ext/particle.rb:L1276` |
+| `#vanish` | 配下の全エミッターを消滅させる | `lib/zenoo/ext/particle.rb:L1276` |
 | `#draw(x: nil, y: nil, z: nil, camera: nil)` | 配下の全エミッターを順に描画する | `lib/zenoo/ext/particle.rb:L1295` |
 | `.preset(name, x = 640.0, y = 360.0)` | 組み込みプリセットからマルチレイヤー `ParticleSystem` を生成する | `lib/zenoo/ext/particle.rb:L1338` |
 | `#apply_preset(name)` | 指定名の組み込みプリセット設定を自身へ適用する | `lib/zenoo/ext/particle.rb:L1348` |

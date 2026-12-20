@@ -336,6 +336,9 @@ void zen_set_render_target(ZenImage* target) {
 
     s_current_render_target = target;
     if (target) {
+        if (target->gpu_dirty) {
+            zen_image_sync_to_gpu(target);
+        }
         target->cpu_dirty = 1;
     }
 
@@ -632,6 +635,9 @@ void zen_shader_set_mat4(ZenShader* shader, const char* name, const float* mat4)
 
 void zen_shader_set_texture(ZenShader* shader, const char* name, int unit, ZenImage* image) {
     if (!shader || unit < 0 || unit > 15) return;
+    if (image && image->gpu_dirty) {
+        zen_image_sync_to_gpu(image);
+    }
     glUseProgram(shader->program_id);
     GLuint tex_id = (image && image->texture) ? image->texture->id : s_white_texture;
     glActiveTexture(GL_TEXTURE0 + unit);
@@ -676,6 +682,9 @@ void zen_draw_buffer(int topology,
     }
 
     // 2. テクスチャの準備
+    if (texture && texture->gpu_dirty) {
+        zen_image_sync_to_gpu(texture);
+    }
     GLuint tex_id = (texture && texture->texture) ? texture->texture->id : s_white_texture;
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, tex_id);
@@ -930,6 +939,9 @@ void zen_draw_mesh_instanced(ZenMesh* geom_mesh,
     }
 
     // 2. テクスチャのバインド
+    if (texture && texture->gpu_dirty) {
+        zen_image_sync_to_gpu(texture);
+    }
     GLuint tex_id = (texture && texture->texture) ? texture->texture->id : s_white_texture;
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, tex_id);

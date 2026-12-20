@@ -306,7 +306,7 @@ module Zenoo
     end
 
     # ボーンを消滅させ、Tween 停止および子ボーンへの再帰消滅を行います
-    def vanish!
+    def vanish
       return if @vanished
       if (p = @parent)
         p.remove_child(self)

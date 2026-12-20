@@ -34,7 +34,7 @@ Source of Truth: `lib/zenoo/sound.rb`, `lib/zenoo/ext/sound_effect.rb`
 | `#dedup_frame` | 同一フレーム内の重複再生を抑制するかどうか (`Boolean`) | `lib/zenoo/sound.rb:L214` |
 | `#dedup_frame=(v)` | 同一フレーム内の重複再生を抑制するかどうかを設定します | `lib/zenoo/sound.rb:L215` |
 | `#stream?` | ストリーミング再生モードかどうかを返す | `lib/zenoo/sound.rb:L220` |
-| `.load(path, bus: :se, stream: false, loop: nil, loop_start: nil, loop_end: nil, loop_start_sample: nil, loop_end_sample: nil, max_polyphony: nil, min_interval: 0.0, dedup_frame: true, polyphony_behavior: :stop_oldest)` | ファイルからサウンドをロード (stream: true でストリーミング再生) | `lib/zenoo/sound.rb:L240` |
+| `.load(path, bus: :se, stream: false, looping: nil, loop_start: nil, loop_end: nil, loop_start_sample: nil, loop_end_sample: nil, max_polyphony: nil, min_interval: 0.0, dedup_frame: true, polyphony_behavior: :stop_oldest)` | ファイルからサウンドをロード (stream: true でストリーミング再生) | `lib/zenoo/sound.rb:L240` |
 | `.play(path, volume: 1.0, bus: :se, stream: false, max_polyphony: 3, min_interval: 0.03, dedup_frame: true, polyphony_behavior: :stop_oldest)` | ワンショット再生用の簡易メソッド (重複抑制・同時発音数制御付き) | `lib/zenoo/sound.rb:L274` |
 | `.from_pcm(samples, channels: 1, sample_rate: 44100, bus: :se, max_polyphony: nil)` | PCMサンプル配列またはバイナリ文字列から Sound インスタンスを生成 | `lib/zenoo/sound.rb:L290` |
 | `#initialize(path = nil, stream: false, native: nil)` | サウンドインスタンスを生成する（通常は `Sound.load` や `Sound.from_pcm` を使用） | `lib/zenoo/sound.rb:L307` |
@@ -62,17 +62,17 @@ Source of Truth: `lib/zenoo/sound.rb`, `lib/zenoo/ext/sound_effect.rb`
 | `#time=(seconds)` | 現在の再生位置（秒数）を指定位置へシークする | `lib/zenoo/sound.rb:L706` |
 | `#length` | サウンドの全長 (秒数) | `lib/zenoo/sound.rb:L713` |
 | `#sample_rate` | サンプリングレート (Hz) | `lib/zenoo/sound.rb:L720` |
-| `#length_pcm` | サウンドの全長 (PCMサンプル数) | `lib/zenoo/sound.rb:L727` |
+| `#length_samples` | サウンドの全長 (PCMサンプル数) | `lib/zenoo/sound.rb:L727` |
 | `#set_loop_points(start = 0.0, end_point = 0.0)` | ループ区間を秒単位で設定する（イントロ付き BGM 等） | `lib/zenoo/sound.rb:L739` |
-| `#set_loop_points_pcm(start_pcm = 0, end_pcm = 0)` | ループ区間を PCM サンプル単位で設定する | `lib/zenoo/sound.rb:L755` |
+| `#set_loop_points_samples(start_sample = 0, end_sample = 0)` | ループ区間を PCM サンプル単位で設定する | `lib/zenoo/sound.rb:L755` |
 | `#loop_start` | ループ開始位置（秒）を返す | `lib/zenoo/sound.rb:L769` |
 | `#loop_start=(sec)` | ループ開始位置（秒）を設定する | `lib/zenoo/sound.rb:L776` |
 | `#loop_end` | ループ終了位置（秒）を返す | `lib/zenoo/sound.rb:L789` |
 | `#loop_end=(sec)` | ループ終了位置（秒）を設定する | `lib/zenoo/sound.rb:L796` |
 | `#loop_start_sample` | ループ開始位置（PCM サンプル数）を返す | `lib/zenoo/sound.rb:L809` |
-| `#loop_start_sample=(pcm)` | ループ開始位置（PCM サンプル数）を設定する | `lib/zenoo/sound.rb:L816` |
+| `#loop_start_sample=(sample)` | ループ開始位置（PCM サンプル数）を設定する | `lib/zenoo/sound.rb:L816` |
 | `#loop_end_sample` | ループ終了位置（PCM サンプル数）を返す | `lib/zenoo/sound.rb:L829` |
-| `#loop_end_sample=(pcm)` | ループ終了位置（PCM サンプル数）を設定する | `lib/zenoo/sound.rb:L836` |
+| `#loop_end_sample=(sample)` | ループ終了位置（PCM サンプル数）を設定する | `lib/zenoo/sound.rb:L836` |
 | `#has_loop_points?` | ループポイントが設定されているかを返す | `lib/zenoo/sound.rb:L849` |
 | `#clear_loop_points` | 設定済みのループポイントをクリアする | `lib/zenoo/sound.rb:L856` |
 

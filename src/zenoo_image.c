@@ -253,6 +253,12 @@ ZenImage* zen_image_create_from_pixels(int width, int height, const uint32_t* pi
 
 ZenImage* zen_image_sub_image(ZenImage* parent, int x, int y, int width, int height) {
     if (!parent || !parent->texture || width <= 0 || height <= 0) return NULL;
+    int px = parent->x + x;
+    int py = parent->y + y;
+    if (px < 0 || py < 0 || px + width > parent->texture->width || py + height > parent->texture->height) return NULL;
+    if (parent->gpu_dirty) {
+        zen_image_sync_to_gpu(parent);
+    }
 
     ZenImage* img = (ZenImage*)zen__alloc(sizeof(ZenImage));
     if (!img) return NULL;

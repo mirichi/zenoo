@@ -9,7 +9,7 @@ Source of Truth: `lib/zenoo/ext/tilemap.rb`
 | メソッド | 概要 | 定義 |
 | :--- | :--- | :--- |
 | `.tile(tile_id, flip_h: false, flip_v: false, rotate: 0, root_offset: nil)` | タイル番号に反転・回転・根元オフセットをパックした整数値を生成するヘルパー | `lib/zenoo/ext/tilemap.rb:L77` |
-| `.from_array(data, tiles, tile_width: nil, tile_height: nil, x: 0.0, y: 0.0, z: 0.0, y_sort: false, solid: false, scale_x: 1.0, scale_y: 1.0, camera: true, alpha: 255, color: :white)` | 単一レイヤーのタイルマップを 2次元配列から即座に生成するファクトリメソッド | `lib/zenoo/ext/tilemap.rb:L899` |
+| `.from_array(data, tiles, tile_width: nil, tile_height: nil, x: 0.0, y: 0.0, z: 0.0, y_sort: false, solid: false, scale_x: 1.0, scale_y: 1.0, camera: true, alpha: 255, color: nil)` | 単一レイヤーのタイルマップを 2次元配列から即座に生成するファクトリメソッド | `lib/zenoo/ext/tilemap.rb:L899` |
 | `#x` | マップ基準のワールド X 座標 | `lib/zenoo/ext/tilemap.rb:L929` |
 | `#x=(v)` | マップ基準のワールド X 座標を設定します | `lib/zenoo/ext/tilemap.rb:L930` |
 | `#y` | マップ基準のワールド Y 座標 | `lib/zenoo/ext/tilemap.rb:L931` |
@@ -32,12 +32,12 @@ Source of Truth: `lib/zenoo/ext/tilemap.rb`
 | `#cols` | マップ列数 | `lib/zenoo/ext/tilemap.rb:L948` |
 | `#rows` | マップ行数 | `lib/zenoo/ext/tilemap.rb:L949` |
 | `#layers` | レイヤーハッシュ (`{ name => Layer }`) | `lib/zenoo/ext/tilemap.rb:L950` |
-| `#initialize(tiles, tile_width: nil, tile_height: nil, cols: 0, rows: 0, x: 0.0, y: 0.0, z: 0.0, scale_x: 1.0, scale_y: 1.0, camera: true, alpha: 255, color: :white)` | タイルマップを初期化 | `lib/zenoo/ext/tilemap.rb:L976` |
+| `#initialize(tiles, tile_width: nil, tile_height: nil, cols: 0, rows: 0, x: 0.0, y: 0.0, z: 0.0, scale_x: 1.0, scale_y: 1.0, camera: true, alpha: 255, color: nil)` | タイルマップを初期化 | `lib/zenoo/ext/tilemap.rb:L976` |
 | `#tiles=(new_tiles)` | タイル画像配列の差し替え | `lib/zenoo/ext/tilemap.rb:L1022` |
 | `#set_tile(tile_id, root_offset: nil, solid: nil, height: nil)` | タイル番号に対する属性 (根元オフセット・通行不可フラグ・高さ) を設定 | `lib/zenoo/ext/tilemap.rb:L1041` |
 | `#define_column(tile_ids, solid: true)` | 縦に並ぶ柱や木などの立体物タイル番号配列 (上から下へ) を一括定義 | `lib/zenoo/ext/tilemap.rb:L1069` |
 | `#tile_solid?(tile_id)` | 指定したタイルIDが通行不可 (solid) かどうか判定 | `lib/zenoo/ext/tilemap.rb:L1105` |
-| `#add_layer(name, data = nil, z: 0.0, y_sort: false, z_offset: 0.0, solid: false, height: nil, visible: true, alpha: 255, color: :white, blend: :alpha)` | 新しいレイヤーを追加して返す | `lib/zenoo/ext/tilemap.rb:L1124` |
+| `#add_layer(name, data = nil, z: 0.0, y_sort: false, z_offset: 0.0, solid: false, height: nil, visible: true, alpha: 255, color: nil, blend: :alpha)` | 新しいレイヤーを追加して返す | `lib/zenoo/ext/tilemap.rb:L1124` |
 | `#layer(name_or_index)` | レイヤー名 (Symbol/String) またはインデックス番号で Layer を取得 | `lib/zenoo/ext/tilemap.rb:L1178` |
 | `#remove_layer(name_or_index)` | レイヤー名 (Symbol/String) またはインデックス番号で Layer を削除 | `lib/zenoo/ext/tilemap.rb:L1191` |
 | `#data` | 単一レイヤー互換: 先頭レイヤーの 2次元マップ配列を取得 | `lib/zenoo/ext/tilemap.rb:L1209` |
@@ -101,7 +101,7 @@ Source of Truth: `lib/zenoo/ext/tilemap.rb`
 | `#color=(v)` | 乗算カラーを設定します | `lib/zenoo/ext/tilemap.rb:L191` |
 | `#blend` | 描画ブレンドモード (`:alpha`, `:add` 等) | `lib/zenoo/ext/tilemap.rb:L192` |
 | `#blend=(v)` | 描画ブレンドモードを設定します | `lib/zenoo/ext/tilemap.rb:L193` |
-| `#initialize(tilemap, name, data, z: 0.0, y_sort: false, z_offset: 0.0, solid: false, height: nil, visible: true, alpha: 255, color: :white, blend: :alpha)` | レイヤーを初期化 | `lib/zenoo/ext/tilemap.rb:L209` |
+| `#initialize(tilemap, name, data, z: 0.0, y_sort: false, z_offset: 0.0, solid: false, height: nil, visible: true, alpha: 255, color: nil, blend: :alpha)` | レイヤーを初期化 | `lib/zenoo/ext/tilemap.rb:L209` |
 | `#data` | 2次元マップ配列を取得 | `lib/zenoo/ext/tilemap.rb:L256` |
 | `#data=(new_data)` | 2次元マップ配列を差し替え | `lib/zenoo/ext/tilemap.rb:L263` |
 | `#[](col, row)` | 指定したマス (col, row) の純粋なタイルID (0..65535) を取得 | `lib/zenoo/ext/tilemap.rb:L323` |

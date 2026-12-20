@@ -70,7 +70,7 @@ Source of Truth: `lib/zenoo/mesh.rb`, `lib/zenoo/ext/mesh_shapes.rb`, `lib/zenoo
 | `#vertex_count` | 頂点バッファ内の総頂点数 | `lib/zenoo/mesh.rb:L96` |
 | `#index_count` | インデックス配列の要素数 | `lib/zenoo/mesh.rb:L97` |
 | `#vertices` | 現在の頂点配列（各要素 8 floats） | `lib/zenoo/mesh.rb:L100` |
-| `#base_vertices` | 初期状態の基準頂点配列（`reset!` 用） | `lib/zenoo/mesh.rb:L101` |
+| `#base_vertices` | 初期状態の基準頂点配列（`reset` 用） | `lib/zenoo/mesh.rb:L101` |
 | `#indices` | インデックス配列 (`Array<Integer>`) | `lib/zenoo/mesh.rb:L102` |
 | `#data` | GPU 転送用のパック済みバイナリ文字列 (`String`) | `lib/zenoo/mesh.rb:L103` |
 | `#count` | 描画対象の有効頂点数 | `lib/zenoo/mesh.rb:L104` |
@@ -86,7 +86,7 @@ Source of Truth: `lib/zenoo/mesh.rb`, `lib/zenoo/ext/mesh_shapes.rb`, `lib/zenoo
 | `#set_vertex(index, x, y, u = nil, v = nil, alpha = nil, color: nil)` | 通し番号 (index) の頂点を直接設定 | `lib/zenoo/mesh.rb:L469` |
 | `#get_vertex(index)` | 通し番号 (index) の頂点情報 [x, y, u, v, r, g, b, alpha] を取得 (色・アルファは 0〜255) | `lib/zenoo/mesh.rb:L494` |
 | `#set_corners(*args, alphas: nil, colors: nil)` | 4隅の座標 (左上, 右上, 右下, 左下) を指定してメッシュ全体をバイリニア補間変形 | `lib/zenoo/mesh.rb:L519` |
-| `#reset!` | すべての頂点を生成時の初期状態にリセット | `lib/zenoo/mesh.rb:L580` |
+| `#reset` | すべての頂点を生成時の初期状態にリセット | `lib/zenoo/mesh.rb:L580` |
 | `#mark_dirty!` | `vertices` 配列を直接書き換えた際に GPU 再転送フラグを立てる | `lib/zenoo/mesh.rb:L594` |
 | `#draw(x = nil, y = nil, anchor: :top_left, pivot: :center, color: :white, angle: 0.0, scale: nil, scale_x: 1.0, scale_y: 1.0, alpha: 255, blend: nil, shader: nil, image: nil, uniforms: nil, camera: true, z: 0.0)` | 単体描画 (Window.draw と完全に同じ仕組みで描画) | `lib/zenoo/mesh.rb:L653` |
 | `.ring(image_or_radius, slices: 24, rings: 2, inner_radius: 0.0, start_angle: 0.0, end_angle: 360.0, uv_mode: :planar, width: nil, height: nil, image: nil, color: :white, shader: nil, uniforms: nil, blend: :alpha)` | 放射・リング（円形・扇形・ドーナツ）分割メッシュを生成 | `lib/zenoo/ext/mesh_shapes.rb:L32` |
@@ -187,7 +187,7 @@ Source of Truth: `lib/zenoo/mesh.rb`, `lib/zenoo/ext/mesh_shapes.rb`, `lib/zenoo
 | `#world_angle=(deg)` | 親ボーンの回転分を自動相殺してワールド角度（度数法）を直接設定します | `lib/zenoo/ext/bone.rb:L266` |
 | `#apply_to(target)` | このボーンのワールド姿勢（位置・角度・スケール）を任意の対象オブジェクト（`Sprite` 等）へ反映します | `lib/zenoo/ext/bone.rb:L282` |
 | `#update` | Tween および子ボーン階層を更新します | `lib/zenoo/ext/bone.rb:L293` |
-| `#vanish!` | ボーンを消滅させ、Tween 停止および子ボーンへの再帰消滅を行います | `lib/zenoo/ext/bone.rb:L309` |
+| `#vanish` | ボーンを消滅させ、Tween 停止および子ボーンへの再帰消滅を行います | `lib/zenoo/ext/bone.rb:L309` |
 | `#vanished?` |  | `lib/zenoo/ext/bone.rb:L333` |
 | `#tip_world_pos` | ボーン先端のワールド座標 (length が設定されている場合、または子ボーンがある場合) | `lib/zenoo/ext/bone.rb:L340` |
 | `#tip_world_x` | ボーン先端のワールド X 座標を返す | `lib/zenoo/ext/bone.rb:L357` |

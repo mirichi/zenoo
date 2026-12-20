@@ -87,7 +87,7 @@ class Bullet < Sprite
     self.y += @vy
     @life -= 1
     if @life <= 0 || x < 0.0 || x > WORLD_W || y < 0.0 || y > WORLD_H
-      vanish!
+      vanish
       return
     end
     super
@@ -213,8 +213,8 @@ class PlayScene < GameScene
 
     # 弾と敵の当たり判定 (sprite_list はただの Array なので Sprite.check にそのまま渡せる)
     Sprite.check(@bullets, @enemies) do |bullet, enemy|
-      bullet.vanish!
-      enemy.vanish!
+      bullet.vanish
+      enemy.vanish
       @score += 100
       camera.shake(4.0, 7)
       update_hud_text
@@ -222,7 +222,7 @@ class PlayScene < GameScene
 
     # プレイヤーと敵の当たり判定
     Sprite.check(@player, @enemies) do |_player, enemy|
-      enemy.vanish!
+      enemy.vanish
       @hp -= 1
       camera.shake(14.0, 15)
       update_hud_text
