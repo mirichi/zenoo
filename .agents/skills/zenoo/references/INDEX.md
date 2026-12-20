@@ -5,24 +5,24 @@
 
 | モジュール / カテゴリ | Require | 名前空間 | 抽出シンボル数 |
 | :--- | :--- | :--- | ---: |
-| [Window](window.md) | コア (`require 'zenoo'`) | Zenoo::Window, Zenoo::Window::CharContext | 104 |
-| [Sprite](sprite.md) | コア (`require 'zenoo'`) | Zenoo::Sprite | 96 |
-| [Input](input.md) | コア (`require 'zenoo'`) | Zenoo::Touch, Zenoo::Input | 86 |
-| [Collision](collision.md) | コア (`require 'zenoo'`) | Zenoo::Collision::Hit, Zenoo::Collision::Shape, Zenoo::Collision::Circle, Zenoo::Collision::Point, Zenoo::Collision::Rect, Zenoo::Collision::Polygon, Zenoo::Collision | 104 |
-| [Physics](physics.md) | `require 'zenoo/physics'` | Zenoo::Physics::Response, Zenoo::Physics::PairResponse, Zenoo::Physics, Zenoo::PhysicsSprite | 73 |
+| [Window](window.md) | コア (`require 'zenoo'`) | Zenoo::Window, Zenoo::Window::CharContext | 110 |
+| [Sprite](sprite.md) | Sprite はコア同梱。コマアニメーション (`add_animation` / `play` 等) は `require 'zenoo/ext/animator'` | Zenoo::Sprite | 82 |
+| [Input](input.md) | コア (`require 'zenoo'`) | Zenoo::Touch, Zenoo::Input | 87 |
+| [Collision](collision.md) | 基本形状・交差判定 (`check` / `check_all`) はコア同梱。押し出し/MTV (`Hit` / `penetration` / `push_out_of`) は `require 'zenoo/ext/penetration'`、2D 空間ハッシュ (`SpatialWorkspace` / `*_spatial`) は `require 'zenoo/ext/spatial_hash'` | Zenoo::Collision::Shape, Zenoo::Collision::Circle, Zenoo::Collision::Point, Zenoo::Collision::Rect, Zenoo::Collision::Polygon, Zenoo::Collision, Zenoo::Collision::Hit, Zenoo::Sprite | 98 |
+| [Physics](physics.md) | `require 'zenoo/ext/physics'` | Zenoo::Physics::Response, Zenoo::Physics::PairResponse, Zenoo::Physics, Zenoo::PhysicsSprite | 75 |
 | [Camera](camera.md) | コア (`require 'zenoo'`) | Zenoo::Camera | 37 |
 | [Image / TextureAtlas](image.md) | コア (`require 'zenoo'`) | Zenoo::Image | 33 |
-| [Audio / Sound](sound.md) | コア (`require 'zenoo'`) | Zenoo::Audio, Zenoo::Sound, Zenoo::SoundEffect | 66 |
-| [Integrated Synthesizer (YM2151 FM / PSG / PCM / MML)](synth.md) | `require 'zenoo/synth'` | Zenoo::Synth, Zenoo::Synth::Player, Zenoo::Synth::MML, Zenoo::Synth::OperatorPatch, Zenoo::Synth::FMPatch, Zenoo::Synth::PSGPatch, Zenoo::Synth::PCMPatch, Zenoo::Synth::Presets | 216 |
-| [Tween / Easing](tween.md) | コア (`require 'zenoo'`) | Zenoo::Tween, Zenoo::Tweenable, Zenoo::Easing | 27 |
-| [Tilemap](tilemap.md) | コア (`require 'zenoo'`) | Zenoo::Tilemap, Zenoo::Tilemap::Animation, Zenoo::Tilemap::Layer | 88 |
-| [Particle](particle.md) | `require 'zenoo/particle'` | Zenoo::ParticleEmitter, Zenoo::ParticleSystem | 109 |
-| [Canvas](canvas.md) | コア (`require 'zenoo'`) | Zenoo::Canvas, Zenoo::Canvas::LinearGradient, Zenoo::Canvas::RadialGradient | 62 |
-| [Mesh / SkinnedMesh / Bone](mesh.md) | Mesh / InstanceBuffer はコア同梱。Bone は `require 'zenoo/bone'`、SkinnedMesh は `require 'zenoo/skinned_mesh'` | Zenoo::Mesh::VertexCursor, Zenoo::Mesh, Zenoo::InstanceBuffer, Zenoo::SkinnedMesh, Zenoo::Bone | 134 |
+| [Audio / Sound](sound.md) | Audio / Sound はコア同梱。動的波形合成 (`SoundEffect`) は `require 'zenoo/ext/sound_effect'` | Zenoo::Audio, Zenoo::Sound, Zenoo::SoundEffect | 68 |
+| [Integrated Synthesizer (YM2151 FM / PSG / PCM / MML)](synth.md) | `require 'zenoo/ext/synth'` | Zenoo::Synth, Zenoo::Synth::Player, Zenoo::Synth::MML, Zenoo::Synth::OperatorPatch, Zenoo::Synth::FMPatch, Zenoo::Synth::PSGPatch, Zenoo::Synth::PCMPatch, Zenoo::Synth::Presets | 216 |
+| [Tween / Easing](tween.md) | Tween / Tweenable は `require 'zenoo/ext/tween'`、Easing 単体は `require 'zenoo/ext/easing'` | Zenoo::Tween::ParallelBuilder, Zenoo::Tween, Zenoo::Tweenable, Zenoo::Easing | 34 |
+| [Tilemap](tilemap.md) | `require 'zenoo/ext/tilemap'` | Zenoo::Tilemap, Zenoo::Tilemap::Animation, Zenoo::Tilemap::Layer | 90 |
+| [Particle](particle.md) | `require 'zenoo/ext/particle'` | Zenoo::ParticleEmitter, Zenoo::ParticleSystem | 113 |
+| [Canvas](canvas.md) | `require 'zenoo/ext/canvas'` | Zenoo::Canvas, Zenoo::Canvas::LinearGradient, Zenoo::Canvas::RadialGradient, Zenoo::Mesh, Zenoo::Window, Zenoo::Native::Mesh | 66 |
+| [Mesh / Ribbon / InstanceBuffer / Bone / SkinnedMesh](mesh.md) | Mesh はコア同梱。応用形状 (`Mesh.ring` / `polygon`) は `require 'zenoo/ext/mesh_shapes'`、軌跡リボン (`Ribbon`) は `require 'zenoo/ext/ribbon'`、`InstanceBuffer` は `require 'zenoo/ext/instance_buffer'`、`Bone` は `require 'zenoo/ext/bone'`、`SkinnedMesh` は `require 'zenoo/ext/skinned_mesh'` | Zenoo::Mesh::VertexCursor, Zenoo::Mesh, Zenoo::Ribbon, Zenoo::InstanceBuffer, Zenoo::Bone, Zenoo::SkinnedMesh | 186 |
 | [Font](font.md) | コア (`require 'zenoo'`) | Zenoo::Font | 17 |
 | [Color](color.md) | コア (`require 'zenoo'`) | Zenoo::Color | 21 |
-| [Scene](scene.md) | `require 'zenoo/scene'` | Zenoo::Scene, Zenoo::GameScene | 31 |
+| [Scene](scene.md) | `require 'zenoo/ext/scene'` | Zenoo::Scene, Zenoo::GameScene | 31 |
 | [Shader](shader.md) | コア (`require 'zenoo'`) | Zenoo::Shader | 9 |
-| [VirtualPad](virtual_pad.md) | `require 'zenoo/virtual_pad'` | Zenoo::VirtualPad::Stick, Zenoo::VirtualPad::Button, Zenoo::VirtualPad::GestureZone, Zenoo::VirtualPad | 103 |
-| [UI (Retained Mode)](ui.md) | `require 'zenoo/ui'` | Zenoo::UI, Zenoo::UI::Widget, Zenoo::UI::Clickable, Zenoo::UI::Draggable, Zenoo::UI::Focusable, Zenoo::UI::Scrollable, Zenoo::UI::Stage, Zenoo::UI::Box, Zenoo::UI::VBox, Zenoo::UI::HBox, Zenoo::UI::ScrollView, Zenoo::UI::Panel, Zenoo::UI::Window, Zenoo::UI::Divider, Zenoo::UI::Spacer, Zenoo::UI::ImageBox, Zenoo::UI::Label, Zenoo::UI::Button, Zenoo::UI::ToggleBase, Zenoo::UI::Switch, Zenoo::UI::RadioButton, Zenoo::UI::ProgressBar, Zenoo::UI::SliderBase, Zenoo::UI::Slider, Zenoo::UI::StackedSlider, Zenoo::UI::Spinner, Zenoo::UI::Dropdown, Zenoo::UI::TextBox, Zenoo::UI::Tabs, Zenoo::UI::Table, Zenoo::UI::ProfileGraph, Zenoo::UI::Builder, Zenoo::UI::Theme | 304 |
-| [Profiler / Browser](profiler.md) | Browser はコア同梱。Profiler は `require 'zenoo/profiler'` | Zenoo::Profiler, Zenoo::Browser | 31 |
+| [VirtualPad](virtual_pad.md) | `require 'zenoo/ext/virtual_pad'` | Zenoo::VirtualPad::Stick, Zenoo::VirtualPad::Button, Zenoo::VirtualPad::GestureZone, Zenoo::VirtualPad, Zenoo::Input | 111 |
+| [UI (Retained Mode)](ui.md) | `require 'zenoo/ext/ui'` | Zenoo::UI, Zenoo::UI::Widget, Zenoo::UI::Clickable, Zenoo::UI::Draggable, Zenoo::UI::Focusable, Zenoo::UI::Scrollable, Zenoo::UI::Stage, Zenoo::UI::Box, Zenoo::UI::VBox, Zenoo::UI::HBox, Zenoo::UI::ScrollView, Zenoo::UI::Panel, Zenoo::UI::Window, Zenoo::UI::Divider, Zenoo::UI::Spacer, Zenoo::UI::ImageBox, Zenoo::UI::Label, Zenoo::UI::Button, Zenoo::UI::ToggleBase, Zenoo::UI::Switch, Zenoo::UI::RadioButton, Zenoo::UI::ProgressBar, Zenoo::UI::SliderBase, Zenoo::UI::Slider, Zenoo::UI::StackedSlider, Zenoo::UI::Spinner, Zenoo::UI::Dropdown, Zenoo::UI::TextBox, Zenoo::UI::Tabs, Zenoo::UI::Table, Zenoo::UI::ProfileGraph, Zenoo::UI::Builder, Zenoo::UI::Theme | 334 |
+| [Profiler / Browser](profiler.md) | Browser はコア同梱。Profiler は `require 'zenoo/ext/profiler'` | Zenoo::Browser, Zenoo::Profiler | 31 |

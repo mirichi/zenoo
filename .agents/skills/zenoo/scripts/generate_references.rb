@@ -5,7 +5,7 @@
 # 使い方:
 #   ruby .agents/skills/zenoo/scripts/generate_references.rb
 #
-# lib/zenoo/*.rb を Prism AST で解析し、
+# lib/zenoo/*.rb および lib/zenoo/ext/**/*.rb を Prism AST で解析し、
 # private / protected / 内部命名 (__*, raw_*, @api private) を除いた公開メソッド一覧を出力します。
 
 require "prism"
@@ -18,26 +18,26 @@ REF_DIR = File.join(SKILL_DIR, "references")
 # カテゴリ別出力グループ定義
 GROUPS = [
   { file: "window.md",      title: "Window",              sources: ["lib/zenoo/window.rb"] },
-  { file: "sprite.md",      title: "Sprite",              sources: ["lib/zenoo/sprite.rb"] },
+  { file: "sprite.md",      title: "Sprite",              require_note: "Sprite はコア同梱。コマアニメーション (`add_animation` / `play` 等) は `require 'zenoo/ext/animator'`", sources: ["lib/zenoo/sprite.rb", "lib/zenoo/ext/animator.rb"] },
   { file: "input.md",       title: "Input",               sources: ["lib/zenoo/input.rb"] },
-  { file: "collision.md",   title: "Collision",           sources: ["lib/zenoo/collision.rb"] },
-  { file: "physics.md",     title: "Physics",             require: "zenoo/physics", sources: ["lib/zenoo/physics.rb"] },
+  { file: "collision.md",   title: "Collision",           require_note: "基本形状・交差判定 (`check` / `check_all`) はコア同梱。押し出し/MTV (`Hit` / `penetration` / `push_out_of`) は `require 'zenoo/ext/penetration'`、2D 空間ハッシュ (`SpatialWorkspace` / `*_spatial`) は `require 'zenoo/ext/spatial_hash'`", sources: ["lib/zenoo/collision.rb", "lib/zenoo/ext/penetration.rb", "lib/zenoo/ext/spatial_hash.rb"] },
+  { file: "physics.md",     title: "Physics",             require: "zenoo/ext/physics", sources: ["lib/zenoo/ext/physics.rb"] },
   { file: "camera.md",      title: "Camera",              sources: ["lib/zenoo/camera.rb"] },
   { file: "image.md",       title: "Image / TextureAtlas", sources: ["lib/zenoo/image.rb", "lib/zenoo/native.rb"], only_namespace: "Zenoo::Image" },
-  { file: "sound.md",       title: "Audio / Sound",       sources: ["lib/zenoo/sound.rb", "lib/zenoo/sound_effect.rb"] },
-  { file: "synth.md",       title: "Integrated Synthesizer (YM2151 FM / PSG / PCM / MML)", require: "zenoo/synth", sources: ["lib/zenoo/synth.rb", "lib/zenoo/synth/player.rb", "lib/zenoo/synth/mml.rb", "lib/zenoo/synth/fm_patch.rb", "lib/zenoo/synth/psg_patch.rb", "lib/zenoo/synth/pcm_patch.rb", "lib/zenoo/synth/presets.rb"] },
-  { file: "tween.md",       title: "Tween / Easing",      sources: ["lib/zenoo/tween.rb", "lib/zenoo/easing.rb"] },
-  { file: "tilemap.md",     title: "Tilemap",             sources: ["lib/zenoo/tilemap.rb"] },
-  { file: "particle.md",    title: "Particle",            require: "zenoo/particle", sources: ["lib/zenoo/particle.rb"] },
-  { file: "canvas.md",      title: "Canvas",              sources: ["lib/zenoo/canvas.rb"] },
-  { file: "mesh.md",        title: "Mesh / SkinnedMesh / Bone", require_note: "Mesh / InstanceBuffer はコア同梱。Bone は `require 'zenoo/bone'`、SkinnedMesh は `require 'zenoo/skinned_mesh'`", sources: ["lib/zenoo/mesh.rb", "lib/zenoo/skinned_mesh.rb", "lib/zenoo/bone.rb"] },
+  { file: "sound.md",       title: "Audio / Sound",       require_note: "Audio / Sound はコア同梱。動的波形合成 (`SoundEffect`) は `require 'zenoo/ext/sound_effect'`", sources: ["lib/zenoo/sound.rb", "lib/zenoo/ext/sound_effect.rb"] },
+  { file: "synth.md",       title: "Integrated Synthesizer (YM2151 FM / PSG / PCM / MML)", require: "zenoo/ext/synth", sources: ["lib/zenoo/ext/synth.rb", "lib/zenoo/ext/synth/player.rb", "lib/zenoo/ext/synth/mml.rb", "lib/zenoo/ext/synth/fm_patch.rb", "lib/zenoo/ext/synth/psg_patch.rb", "lib/zenoo/ext/synth/pcm_patch.rb", "lib/zenoo/ext/synth/presets.rb"] },
+  { file: "tween.md",       title: "Tween / Easing",      require_note: "Tween / Tweenable は `require 'zenoo/ext/tween'`、Easing 単体は `require 'zenoo/ext/easing'`", sources: ["lib/zenoo/ext/tween.rb", "lib/zenoo/ext/easing.rb"] },
+  { file: "tilemap.md",     title: "Tilemap",             require: "zenoo/ext/tilemap", sources: ["lib/zenoo/ext/tilemap.rb"] },
+  { file: "particle.md",    title: "Particle",            require: "zenoo/ext/particle", sources: ["lib/zenoo/ext/particle.rb"] },
+  { file: "canvas.md",      title: "Canvas",              require: "zenoo/ext/canvas", sources: ["lib/zenoo/ext/canvas.rb"] },
+  { file: "mesh.md",        title: "Mesh / Ribbon / InstanceBuffer / Bone / SkinnedMesh", require_note: "Mesh はコア同梱。応用形状 (`Mesh.ring` / `polygon`) は `require 'zenoo/ext/mesh_shapes'`、軌跡リボン (`Ribbon`) は `require 'zenoo/ext/ribbon'`、`InstanceBuffer` は `require 'zenoo/ext/instance_buffer'`、`Bone` は `require 'zenoo/ext/bone'`、`SkinnedMesh` は `require 'zenoo/ext/skinned_mesh'`", sources: ["lib/zenoo/mesh.rb", "lib/zenoo/ext/mesh_shapes.rb", "lib/zenoo/ext/ribbon.rb", "lib/zenoo/ext/instance_buffer.rb", "lib/zenoo/ext/bone.rb", "lib/zenoo/ext/skinned_mesh.rb"] },
   { file: "font.md",        title: "Font",                sources: ["lib/zenoo/font.rb"] },
   { file: "color.md",       title: "Color",               sources: ["lib/zenoo/color.rb"] },
-  { file: "scene.md",       title: "Scene",               require: "zenoo/scene", sources: ["lib/zenoo/scene.rb"] },
+  { file: "scene.md",       title: "Scene",               require: "zenoo/ext/scene", sources: ["lib/zenoo/ext/scene.rb"] },
   { file: "shader.md",      title: "Shader",              sources: ["lib/zenoo/shader.rb", "lib/zenoo/native.rb"], only_namespace: "Zenoo::Shader" },
-  { file: "virtual_pad.md", title: "VirtualPad",          require: "zenoo/virtual_pad", sources: ["lib/zenoo/virtual_pad.rb"] },
-  { file: "ui.md",          title: "UI (Retained Mode)",  require: "zenoo/ui", sources: ["lib/zenoo/ui.rb", "lib/zenoo/ui/widget.rb", "lib/zenoo/ui/containers.rb", "lib/zenoo/ui/widgets.rb", "lib/zenoo/ui/builder.rb", "lib/zenoo/ui/theme.rb"] },
-  { file: "profiler.md",    title: "Profiler / Browser",  require_note: "Browser はコア同梱。Profiler は `require 'zenoo/profiler'`", sources: ["lib/zenoo/profiler.rb", "lib/zenoo/browser.rb"] }
+  { file: "virtual_pad.md", title: "VirtualPad",          require: "zenoo/ext/virtual_pad", sources: ["lib/zenoo/ext/virtual_pad.rb"] },
+  { file: "ui.md",          title: "UI (Retained Mode)",  require: "zenoo/ext/ui", sources: ["lib/zenoo/ext/ui.rb", "lib/zenoo/ext/ui/widget.rb", "lib/zenoo/ext/ui/containers.rb", "lib/zenoo/ext/ui/widgets.rb", "lib/zenoo/ext/ui/builder.rb", "lib/zenoo/ext/ui/theme.rb"] },
+  { file: "profiler.md",    title: "Profiler / Browser",  require_note: "Browser はコア同梱。Profiler は `require 'zenoo/ext/profiler'`", sources: ["lib/zenoo/browser.rb", "lib/zenoo/ext/profiler.rb"] }
 ].freeze
 
 class DocExtractor
@@ -272,7 +272,10 @@ GROUPS.each do |group|
 
   group[:sources].each do |rel|
     abs = File.join(ROOT_DIR, rel)
-    next unless File.exist?(abs)
+    unless File.exist?(abs)
+      warn "[WARN] Missing source file: #{rel}"
+      next
+    end
     ext = DocExtractor.new(File.read(abs, encoding: "UTF-8"), rel).extract!
     entries = group[:only_namespace] ? ext.entries.select { |e| e.namespace == group[:only_namespace] } : ext.entries
     all_entries.concat(entries)
