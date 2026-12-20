@@ -118,9 +118,9 @@ inner_gear_mesh = Zenoo::Mesh.canvas(140, 140, blend: :add) do |c|
   c.stroke([255, 220, 130, 230], 2.5)
 end
 
-# 親 Sprite (外輪) に 子 Sprite (内輪) をアタッチ (親の中心を原点 0, 0 として同心円配置)
+# 外輪・内輪を単体 Sprite として同心円配置
 magic_root = Sprite.new(770, 210, outer_ring_mesh, anchor: :center, pivot: :center)
-magic_core = Sprite.new(0, 0, inner_gear_mesh, anchor: :center, pivot: :center, parent: magic_root)
+magic_core = Sprite.new(770, 210, inner_gear_mesh, anchor: :center, pivot: :center)
 
 # --------------------------------------------------------------------
 # ③ ぷるぷる頂点変形するベクター・スライム (鮮やかな多段階グラデーション)
@@ -196,16 +196,18 @@ Window.loop(1024, 640, "Zenoo Canvas-to-Mesh Showcase") do
   Sprite.draw(crystal_sprites)
 
   # ----------------------------------------------------
-  # ② 右上: 多重ベクター魔法陣 (親子 Sprite 階層 + 拡縮してもシャープ)
+  # ② 右上: 多重ベクター魔法陣 (同心円配置の 2 Sprite + 拡縮してもシャープ)
   # ----------------------------------------------------
   magic_root.angle = t * 24.0
   pulse = 1.0 + Math.sin(t * 2.5) * 0.22
   magic_root.scale_x = pulse
   magic_root.scale_y = pulse
-  # 子 Sprite は親の逆回転で回る
-  magic_core.angle = -t * 65.0
-  # 親 magic_root を描画 (子 magic_core も自動で再帰描画される)
+  # 内輪は逆回転で回る (従来の合成角速度 24 - 65 = -41)
+  magic_core.angle = -t * 41.0
+  magic_core.scale_x = pulse
+  magic_core.scale_y = pulse
   magic_root.draw
+  magic_core.draw
 
   # ----------------------------------------------------
   # ③ 右下: 頂点変形 (deform) でぷるぷる揺れるベクター・スライム
@@ -229,7 +231,7 @@ Window.loop(1024, 640, "Zenoo Canvas-to-Mesh Showcase") do
   Window.draw_text(40, 68, "① 120 Vector Crystal Sprites = 1 Draw Call", size: 18, color: :yellow)
   Window.draw_text(40, 92, "   初回のみ Canvas で多角形分割し、毎フレームは GPU インスタンシングのみで描画", size: 14, color: [190, 220, 255])
 
-  Window.draw_text(560, 68, "② Parent-Child Vector Magic Circle", size: 18, color: :yellow)
+  Window.draw_text(560, 68, "② Layered Vector Magic Circle", size: 18, color: :yellow)
   Window.draw_text(560, 92, "   ベクター頂点なので拡大・回転しても線が一切ボケない", size: 14, color: [190, 220, 255])
 
   Window.draw_text(560, 365, "③ Mesh#deform on Vector Art", size: 18, color: :yellow)
