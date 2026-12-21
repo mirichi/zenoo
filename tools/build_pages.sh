@@ -102,6 +102,7 @@ DEMOS=(
     "sprite_animation|Diagonal Sprite & Multi-Layer Tilemap|sprite_animation|examples/demo_sprite_animation.rb|examples/web/shell_sprite_animation.html"
     "procedural_runner|Procedural Runner & Sword IK Demo|procedural_runner|examples/demo_procedural_runner.rb|examples/web/shell_procedural_runner.html"
     "neon_abyss|NEON ABYSS: Luminous Leviathan & 2D GI|neon_abyss|examples/demo_neon_abyss.rb|examples/web/shell_neon_abyss.html"
+    "jelly_tetris|Jelly Tetris Soft-Body Puzzle|jelly_tetris|examples/game_jelly_tetris.rb|examples/web/shell_jelly_tetris.html"
 )
 
 # ターゲット検証 (all または定義済みターゲットか)
@@ -312,4 +313,5 @@ echo " SFX Gen    : ${DOCS_DIR}/sound_generator/index.html"
 echo " ParticleEd : ${DOCS_DIR}/particle_editor/index.html"
 echo " ProcRunner : ${DOCS_DIR}/procedural_runner/index.html"
 echo " NeonAbyss  : ${DOCS_DIR}/neon_abyss/index.html"
+echo " JellyTetr  : ${DOCS_DIR}/jelly_tetris/index.html"
 echo "=========================================================="
