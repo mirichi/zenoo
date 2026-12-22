@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-module JellyTetris
-  # ゼリーテトリス描画レンダラー（動的メッシュ・艶エッジ・ガラス水槽・充填ゲージ・UI）
+module JellySlice
+  # ゼリースライス描画レンダラー（動的メッシュ・艶エッジ・ガラス水槽・充填ゲージ・UI）
   class Renderer
     def initialize
       @camera = Camera.new(
@@ -303,19 +303,19 @@ module JellyTetris
     end
 
     def draw_left_panel(game)
-      px = 34.0
+      px = 30.0
       pw = 240.0
 
       # タイトル
       Window.draw_text(px, 60.0, "JELLY", size: 36, color: [95, 235, 255, 255], outline_width: 3.0, outline_color: [12, 35, 65, 255])
-      Window.draw_text(px + 2.0, 96.0, "TETRIS", size: 34, color: [255, 195, 95, 255], outline_width: 3.0, outline_color: [65, 30, 12, 255])
+      Window.draw_text(px + 2.0, 96.0, "SLICE", size: 34, color: [255, 195, 95, 255], outline_width: 3.0, outline_color: [65, 30, 12, 255])
       Window.draw_text(px + 2.0, 136.0, "SOFT-BODY PUZZLE", size: 13, color: [165, 190, 230, 220])
 
       # HOLD ボックス
       draw_panel_box(px, 174.0, pw, 122.0, "HOLD  [C / SHIFT]")
       if game.hold_kind
         dim = game.hold_used ? 120 : 255
-        draw_mini_piece(game.hold_kind, px + pw * 0.5, 246.0, 20.0, dim)
+        draw_mini_piece(game.hold_kind, game.hold_color, px + pw * 0.5, 246.0, 20.0, dim)
       else
         Window.draw_text(px + pw * 0.5, 242.0, "EMPTY", size: 14, align: :center, color: [110, 130, 165, 160])
       end
@@ -356,18 +356,19 @@ module JellyTetris
     end
 
     def draw_right_panel(game)
-      px = BOARD_X + BOARD_W + 46.0
+      px = BOARD_X + BOARD_W + 36.0
       pw = 240.0
 
       # NEXT ボックス
       draw_panel_box(px, 64.0, pw, 276.0, "NEXT")
       nq = game.next_queue
+      nc = game.next_colors
       ni = 0
       while ni < 3 && ni < nq.length
         kind = nq[ni]
         sc = ni == 0 ? 22.0 : 17.0
         cy = 132.0 + ni * 80.0
-        draw_mini_piece(kind, px + pw * 0.5, cy, sc, 255)
+        draw_mini_piece(kind, nc[ni], px + pw * 0.5, cy, sc, 255)
         ni += 1
       end
 
@@ -414,10 +415,10 @@ module JellyTetris
       Window.draw_text(x + 14.0, y + 9.0, title, size: 12, color: [145, 185, 235, 225])
     end
 
-    def draw_mini_piece(kind, center_x, center_y, cell_sz, alpha)
+    def draw_mini_piece(kind, color_idx, center_x, center_y, cell_sz, alpha)
       data  = SHAPES[kind]
       cells = data[:cells]
-      c     = data[:color]
+      c     = JELLY_COLORS[color_idx.to_i]
 
       min_x = 99; min_y = 99; max_x = -99; max_y = -99
       i = 0
@@ -430,21 +431,26 @@ module JellyTetris
         i += 1
       end
 
-      ox = center_x - (min_x + max_x + 1) * 0.5 * cell_sz
-      oy = center_y - (min_y + max_y + 1) * 0.5 * cell_sz
+      span_x = max_x - min_x + 1
+      span_y = max_y - min_y + 1
+      max_span = span_x > span_y ? span_x : span_y
+      sz = max_span >= 3 ? (cell_sz * 0.78) : cell_sz
+
+      ox = center_x - (min_x + max_x + 1) * 0.5 * sz
+      oy = center_y - (min_y + max_y + 1) * 0.5 * sz
 
       i = 0
       while i < cells.length
-        rx = ox + cells[i][0] * cell_sz
-        ry = oy + cells[i][1] * cell_sz
+        rx = ox + cells[i][0] * sz
+        ry = oy + cells[i][1] * sz
         Window.draw_rect(
-          rx + 1.0, ry + 1.0, cell_sz - 2.0, cell_sz - 2.0,
+          rx + 1.0, ry + 1.0, sz - 2.0, sz - 2.0,
           radius: 5.0,
           color: [c[0], c[1], c[2], alpha],
           border_color: [255, 255, 255, (alpha * 0.55).to_i],
           border_width: 1.5
         )
-        Window.draw_circle(rx + cell_sz * 0.32, ry + cell_sz * 0.32, cell_sz * 0.14, color: [255, 255, 255, (alpha * 0.65).to_i])
+        Window.draw_circle(rx + sz * 0.32, ry + sz * 0.32, sz * 0.14, color: [255, 255, 255, (alpha * 0.65).to_i])
         i += 1
       end
     end

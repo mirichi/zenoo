@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-module JellyTetris
+module JellySlice
   # XPBD（位置ベース軟体物理）ソルバ — Spinel AOT 完全型最適化版
   class JellyWorld
     WALL_LEFT       = BOARD_X + SKIN_RADIUS

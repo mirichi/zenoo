@@ -24,7 +24,7 @@ DOCS_MAP = {
   "shell_game.html" => "game",
   "shell_gui.html" => "gui",
   "shell_image.html" => "image",
-  "shell_jelly_tetris.html" => "jelly_tetris",
+  "shell_jelly_slice.html" => "jelly_slice",
   "shell_mesh_deform.html" => "mesh_deform",
   "shell_neon_abyss.html" => "neon_abyss",
   "shell_particle_editor.html" => "particle_editor",
@@ -138,11 +138,11 @@ DEMOS = {
     src: "https://github.com/mirichi/zenoo/blob/master/examples/demo_draw_image.rb",
     menu: false
   },
-  "shell_jelly_tetris.html" => {
-    title: "Jelly Tetris — Soft-Body Puzzle (Spinel Wasm)",
-    heading: "JELLY TETRIS — SOFT-BODY PUZZLE",
+  "shell_jelly_slice.html" => {
+    title: "Jelly Slice — Soft-Body Puzzle (Spinel Wasm)",
+    heading: "JELLY SLICE — SOFT-BODY PUZZLE",
     desc: "Pure Ruby XPBD 軟体物理 × 動的 Zenoo::Mesh 変形 × ラインスライス分裂 | Powered by Spinel AOT &amp; WebGL 2.0",
-    src: "https://github.com/mirichi/zenoo/blob/master/examples/game_jelly_tetris.rb",
+    src: "https://github.com/mirichi/zenoo/blob/master/examples/game_jelly_slice.rb",
     menu: false
   },
   "shell_mesh_deform.html" => {

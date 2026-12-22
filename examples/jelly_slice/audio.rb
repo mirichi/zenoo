@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-module JellyTetris
+module JellySlice
   # 手続き生成効果音バンク（外部音声ファイル不要）
   class SoundBank
     COMBO_FREQS = [

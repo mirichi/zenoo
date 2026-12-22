@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-module JellyTetris
-  # ゼリーテトリスのゲーム状態・入力・ライン判定・スライス分裂を管理
+module JellySlice
+  # ゼリースライスのゲーム状態・入力・ライン判定・スライス分裂を管理
   class GameState
     def mode; @mode; end
     def bodies; @bodies; end
@@ -17,8 +17,10 @@ module JellyTetris
     def lines; @lines; end
     def combo; @combo; end
     def hold_kind; @hold_kind; end
+    def hold_color; @hold_color; end
     def hold_used; @hold_used; end
     def next_queue; @next_queue; end
+    def next_colors; @next_colors; end
 
     def line_fill; @line_fill; end
     def line_hold; @line_hold; end
@@ -64,8 +66,11 @@ module JellyTetris
       @active_body    = nil
       @next_id        = 1
       @bag            = []
+      @color_bag      = Array.new(0, 0)
       @next_queue     = []
+      @next_colors    = Array.new(0, 0)
       @hold_kind      = nil
+      @hold_color     = 0
       @hold_used      = false
 
       @score          = 0
@@ -272,14 +277,14 @@ module JellyTetris
     end
 
     def handle_ui_tap(tx, ty)
-      # 左パネル HOLD 枠 (x: 34..274, y: 174..296)
-      if tx >= 34.0 && tx <= 274.0 && ty >= 174.0 && ty <= 296.0
+      # 左パネル HOLD 枠 (x: 30..270, y: 174..296)
+      if tx >= 30.0 && tx <= 270.0 && ty >= 174.0 && ty <= 296.0
         do_hold
         return true
       end
 
       # 左パネル 硬さプリセットボタン [1] / [2] / [3]
-      if tx >= 48.0 && tx <= 260.0
+      if tx >= 44.0 && tx <= 256.0
         idx = 0
         while idx < PRESETS.length
           by0 = 348.0 + idx * 32.0
@@ -476,7 +481,8 @@ module JellyTetris
     def do_hold
       return if @hold_used || !@active_body
 
-      old_kind = @active_body.kind
+      old_kind  = @active_body.kind
+      old_color = @active_body.color_index
       @bodies.delete(@active_body)
       @active_body = nil
       @lock_timer  = 0
@@ -485,11 +491,14 @@ module JellyTetris
       @audio.play(:hold)
 
       if @hold_kind
-        swap_kind = @hold_kind
-        @hold_kind = old_kind
-        spawn_piece(swap_kind)
+        swap_kind  = @hold_kind
+        swap_color = @hold_color
+        @hold_kind  = old_kind
+        @hold_color = old_color
+        spawn_piece(swap_kind, swap_color)
       else
-        @hold_kind = old_kind
+        @hold_kind  = old_kind
+        @hold_color = old_color
         spawn_next_piece
       end
     end
@@ -507,24 +516,41 @@ module JellyTetris
             i -= 1
           end
         end
+        if @color_bag.empty?
+          ci = 0
+          while ci < JELLY_COLORS.length
+            @color_bag << ci
+            ci += 1
+          end
+          i = @color_bag.length - 1
+          while i > 0
+            j = rand(i + 1)
+            tmp = @color_bag[i]
+            @color_bag[i] = @color_bag[j]
+            @color_bag[j] = tmp
+            i -= 1
+          end
+        end
         @next_queue << @bag.pop
+        @next_colors << @color_bag.pop
       end
     end
 
     def spawn_next_piece
       refill_next_queue
       kind = @next_queue.shift
+      cidx = @next_colors.shift
       refill_next_queue
-      spawn_piece(kind)
+      spawn_piece(kind, cidx)
     end
 
-    def spawn_piece(kind)
+    def spawn_piece(kind, color_index)
       sx = BOARD_X + BOARD_W * 0.5
       sy = BOARD_Y + CELL_SIZE * 0.9
-      body = JellyBody.create_tetromino(@next_id, kind, sx, sy, @jelly_texture)
+      body = JellyBody.create_piece(@next_id, kind, color_index, sx, sy, @jelly_texture)
 
       margin = 4.0
-      min_allowed_y = BOARD_Y - CELL_SIZE * 1.1
+      min_allowed_y = BOARD_Y - CELL_SIZE * 1.4
       blocked = false
 
       while overlaps_any_locked?(body, margin)
@@ -819,7 +845,7 @@ module JellyTetris
                 @events << { type: :burst, x: px_map[gkey].to_f, y: py_map[gkey].to_f, color: b.color, count: 5 }
               end
             elsif c_qx.length >= 2
-              nb = JellyBody.from_subcells(@next_id, b.kind, b.color, c_qx, c_qy, px_map, py_map, vx_map, vy_map, @jelly_texture)
+              nb = JellyBody.from_subcells(@next_id, b.kind, b.color_index, b.color, c_qx, c_qy, px_map, py_map, vx_map, vy_map, @jelly_texture)
               @next_id += 1
               nb.flash_timer = 14
               new_bodies << nb

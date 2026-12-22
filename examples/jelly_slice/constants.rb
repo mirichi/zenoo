@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-module JellyTetris
+module JellySlice
   # 軟体物理プリセット（Spinel AOT で sp_float 推論させるため Hash ではなく専用クラス）
   class JellyPreset
     def key; @key; end
@@ -32,17 +32,17 @@ module JellyTetris
   SCREEN_W = 960
   SCREEN_H = 720
 
-  BOARD_COLS = 10
-  BOARD_ROWS = 18
-  CELL_SIZE  = 34.0
-  BOARD_W    = BOARD_COLS * CELL_SIZE # 340.0
-  BOARD_H    = BOARD_ROWS * CELL_SIZE # 612.0
-  BOARD_X    = 310.0
-  BOARD_Y    = 64.0
+  BOARD_COLS = 9
+  BOARD_ROWS = 15
+  CELL_SIZE  = 40.0
+  BOARD_W    = BOARD_COLS * CELL_SIZE # 360.0
+  BOARD_H    = BOARD_ROWS * CELL_SIZE # 600.0
+  BOARD_X    = 300.0
+  BOARD_Y    = 68.0
   DANGER_Y   = BOARD_Y + CELL_SIZE * 2.0
 
   SUBDIV    = 2
-  SUB_SIZE  = CELL_SIZE / SUBDIV.to_f # 17.0
+  SUB_SIZE  = CELL_SIZE / SUBDIV.to_f # 20.0
 
   DT_FRAME         = 1.0 / 60.0
   SUBSTEPS         = 4
@@ -93,44 +93,54 @@ module JellyTetris
   LOCK_FRAMES_MAX        = 110
   DANGER_FRAMES_LIMIT    = 90
 
-  # 7種テトリミノ定義（フルーツゼリーカラー 0..255）
-  SHAPE_KINDS = [:I, :O, :T, :S, :Z, :J, :L]
+  # 5色トロピカル・フルーツゼリーパレット（0..255、形状とは独立してランダム割り当て）
+  JELLY_COLORS = [
+    [255, 110, 165], # PEACH
+    [60,  235, 185], # MINT
+    [255, 200, 65],  # MANGO
+    [175, 115, 255], # BERRY
+    [70,  200, 255]  # SODA
+  ]
+
+  # オリジナル9種ゼリーピース定義（4マス基本7形＋3マス小L＋5マスU字アーチ）
+  SHAPE_KINDS = [:bar, :cube, :tee, :skew_r, :skew_l, :hook_l, :hook_r, :corner, :arch]
 
   SHAPES = {
-    I: {
+    bar: {
       cells: [[0, 0], [1, 0], [2, 0], [3, 0]],
-      color: [55, 225, 255],
-      name: "SODA"
+      name: "BAR"
     },
-    O: {
+    cube: {
       cells: [[0, 0], [1, 0], [0, 1], [1, 1]],
-      color: [255, 220, 60],
-      name: "LEMON"
+      name: "CUBE"
     },
-    T: {
+    tee: {
       cells: [[1, 0], [0, 1], [1, 1], [2, 1]],
-      color: [200, 95, 255],
-      name: "GRAPE"
+      name: "TEE"
     },
-    S: {
+    skew_r: {
       cells: [[1, 0], [2, 0], [0, 1], [1, 1]],
-      color: [80, 235, 130],
-      name: "MELON"
+      name: "ZIG"
     },
-    Z: {
+    skew_l: {
       cells: [[0, 0], [1, 0], [1, 1], [2, 1]],
-      color: [255, 85, 115],
-      name: "BERRY"
+      name: "ZAG"
     },
-    J: {
+    hook_l: {
       cells: [[0, 0], [0, 1], [1, 1], [2, 1]],
-      color: [85, 145, 255],
-      name: "BLUE"
+      name: "LEFT"
     },
-    L: {
+    hook_r: {
       cells: [[2, 0], [0, 1], [1, 1], [2, 1]],
-      color: [255, 155, 55],
-      name: "ORANGE"
+      name: "RIGHT"
+    },
+    corner: {
+      cells: [[0, 0], [0, 1], [1, 1]],
+      name: "CORNER"
+    },
+    arch: {
+      cells: [[0, 0], [2, 0], [0, 1], [1, 1], [2, 1]],
+      name: "ARCH"
     }
   }
 end

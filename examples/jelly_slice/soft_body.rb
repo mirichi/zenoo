@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-module JellyTetris
+module JellySlice
   # ゼリー軟体ボディ（Spinel AOT で全配列が FloatArray / IntArray になる厳密型構成）
   class JellyBody
     KEY_OFFSET = 500
@@ -9,6 +9,7 @@ module JellyTetris
 
     def id; @id; end
     def kind; @kind; end
+    def color_index; @color_index; end
     def color; @color; end
     def edge_color; @edge_color; end
     def active_edge_color; @active_edge_color; end
@@ -81,10 +82,11 @@ module JellyTetris
       (gx + KEY_OFFSET) * KEY_STRIDE + (gy + KEY_OFFSET)
     end
 
-    def self.create_tetromino(id, kind, center_x, center_y, texture)
+    def self.create_piece(id, kind, color_index, center_x, center_y, texture)
       def_data = SHAPES[kind]
       cells    = def_data[:cells]
-      color    = def_data[:color]
+      cidx     = color_index.to_i
+      color    = JELLY_COLORS[cidx]
 
       sub_qx = Array.new(0, 0)
       sub_qy = Array.new(0, 0)
@@ -122,17 +124,18 @@ module JellyTetris
       origin_x = center_x.to_f - shape_cx * SUB_SIZE
       origin_y = center_y.to_f - shape_cy * SUB_SIZE
 
-      JellyBody.new(id, kind, color, sub_qx, sub_qy, origin_x, origin_y, nil, nil, nil, nil, texture)
+      JellyBody.new(id, kind, cidx, color, sub_qx, sub_qy, origin_x, origin_y, nil, nil, nil, nil, texture)
     end
 
-    def self.from_subcells(id, kind, color, sub_qx, sub_qy, px_map, py_map, vx_map, vy_map, texture)
-      JellyBody.new(id, kind, color, sub_qx, sub_qy, 0.0, 0.0, px_map, py_map, vx_map, vy_map, texture)
+    def self.from_subcells(id, kind, color_index, color, sub_qx, sub_qy, px_map, py_map, vx_map, vy_map, texture)
+      JellyBody.new(id, kind, color_index, color, sub_qx, sub_qy, 0.0, 0.0, px_map, py_map, vx_map, vy_map, texture)
     end
 
-    def initialize(id, kind, color, sub_qx, sub_qy, origin_x, origin_y,
+    def initialize(id, kind, color_index, color, sub_qx, sub_qy, origin_x, origin_y,
                    px_map, py_map, vx_map, vy_map, texture)
       @id            = id.to_i
       @kind          = kind
+      @color_index   = color_index.to_i
       cr_i           = color[0].to_i
       cg_i           = color[1].to_i
       cb_i           = color[2].to_i
