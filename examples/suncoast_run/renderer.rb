@@ -77,11 +77,12 @@ module SuncoastRun
       horizon_y_px = compute_road_projection(game, course, stage_id, chosen_side)
       horizon_uv = horizon_y_px / SCREEN_H.to_f
 
-      # 自車表示位置 (振動・シェイク込み)
+      # 自車表示位置 (振動・シェイク・坂道ピッチ込み)
       shake_x = (game.shake_amount > 0.1) ? Math.sin(game.frame * 2.4) * game.shake_amount : 0.0
       shake_y = (game.shake_amount > 0.1) ? Math.cos(game.frame * 3.1) * game.shake_amount * 0.7 : 0.0
+      slope_off_y = clamp_f(game.road_slope * 22.0, -8.0, 8.0)
       p_scr_x = SCREEN_W * 0.5 + game.steer_visual * 16.0 + shake_x
-      p_scr_y = SCREEN_H - 58.0 + game.bounce_y + shake_y
+      p_scr_y = SCREEN_H - 58.0 + game.bounce_y + shake_y - slope_off_y
 
       # 2. [Pass 1] メインシーン FBO へ描画
       Zenoo::Image.render_to(@scene_fbo) do
@@ -117,14 +118,14 @@ module SuncoastRun
         )
 
         # 2b. 道路 + 路肩 + 砂浜・波・海 (1ドローコール)
-        cp_world_z = CHECKPOINT_SEG * SEG_LEN
+        cp_world_z = game.total_z + (CHECKPOINT_SEG * SEG_LEN - game.z)
         @road_mesh.draw(
           0, 0,
           blend: :none,
           z: 10.0,
           uniforms: {
             u_time:         time,
-            u_cam_z:        game.z,
+            u_cam_z:        game.total_z,
             u_seg_len:      SEG_LEN,
             u_road_style:   pal[:road_style],
             u_coast_mode:   pal[:coast_mode],
@@ -236,7 +237,36 @@ module SuncoastRun
         )
       end
 
+      # スリップストリーム / ブースト時の高速スピードライン
+      if game.mode == :racing && (game.slipstream_amount > 0.15 || game.boost_timer > 0.0)
+        draw_speed_lines(game)
+      end
+
       draw_hud(game, audio)
+    end
+
+    def draw_speed_lines(game)
+      boost_on = game.boost_timer > 0.0
+      strength = boost_on ? 0.95 : game.slipstream_amount
+      col = boost_on ? [255, 232, 128] : [168, 238, 255]
+      alpha = (strength * 140.0).to_i
+      alpha = 0 if alpha < 0
+      alpha = 180 if alpha > 180
+      cx = SCREEN_W * 0.5
+      cy = SCREEN_H * 0.44
+      i = 0
+      while i < 12
+        phase = ((game.frame * 0.22 + i * 0.37) % 1.0)
+        r_in = 280.0 + phase * 260.0
+        r_out = r_in + 95.0 + strength * 70.0
+        ang = (i * 30.0 + (i.even? ? 12.0 : -8.0)) * DEG_RAD
+        x0 = cx + Math.cos(ang) * r_in
+        y0 = cy + Math.sin(ang) * r_in * 0.62
+        x1 = cx + Math.cos(ang) * r_out
+        y1 = cy + Math.sin(ang) * r_out * 0.62
+        Zenoo::Window.draw_line(x0, y0, x1, y1, color: col, alpha: alpha, width: 2.5, z: 86.0)
+        i += 1
+      end
     end
 
     def fork_diverge(rem)
@@ -290,15 +320,23 @@ module SuncoastRun
                 end
 
         if !is_next && prev_side != 0.0 && seg_idx < FORK_DEPART_SEGS
-          gap = 2.0 * FORK_SPLIT_END + 2.0 * fork_diverge(seg_idx)
-          eff_split = gap * 0.5
-          eff_world_x = x_acc + prev_side * eff_split * ROAD_HALF_W
+          gap_half = FORK_SPLIT_END + fork_diverge(seg_idx)
+          eff_split = gap_half
+          eff_world_x = x_acc + prev_side * gap_half * ROAD_HALF_W
           prop_world_x = x_acc
         elsif is_next && has_fork
           rem = seg_idx - STAGE_SEGS
-          eff_split = FORK_SPLIT_END + fork_diverge(rem)
-          eff_world_x = x_acc
-          prop_world_x = x_acc
+          my_road_offset = chosen_side * FORK_SPLIT_END * ROAD_HALF_W
+          other_side = -chosen_side
+          if rem < FORK_DEPART_SEGS
+            div = fork_diverge(rem)
+            eff_split = FORK_SPLIT_END + div
+            eff_world_x = x_acc + other_side * div * ROAD_HALF_W
+          else
+            eff_split = 0.0
+            eff_world_x = x_acc + my_road_offset
+          end
+          prop_world_x = x_acc + my_road_offset
         else
           eff_split = is_next ? 0.0 : seg.split
           eff_world_x = x_acc
@@ -326,7 +364,7 @@ module SuncoastRun
         @proj_fog[n] = dist_t * dist_t * 0.96
 
         x_acc += dx
-        dx += seg.curve * 4.2 unless is_next && has_fork
+        dx += seg.curve * 4.2
         n += 1
       end
 
@@ -459,6 +497,8 @@ module SuncoastRun
       sun_tint = pal[:sun_tint]
       clip_shader = @shaders.sprite_clip
       prev_side = game.prev_fork_side
+      has_fork = !STAGES[game.stage_id][:left_next].nil?
+      other_side = -game.current_chosen_side
 
       n = MAX_SEGS - 1
       while n >= 1
@@ -482,11 +522,14 @@ module SuncoastRun
           pi = 0
           while pi < props.length
             pr = props[pi]
-            if is_next && sp > 0.1
-              eff_off = (pr.offset < 0.0) ? (pr.offset - sp) : (pr.offset + sp)
-              px = cx + eff_off * hw
+            if is_next && has_fork
+              if (pr.offset * other_side) > 0.0 && seg.index < 36
+                pi += 1
+                next
+              end
+              px = prop_cx + pr.offset * hw
             elsif !is_next && prev_side != 0.0 && seg.index < FORK_DEPART_SEGS
-              if (pr.offset * prev_side) > 0.0 && seg.index < 32
+              if (pr.offset * prev_side) > 0.0 && seg.index < 36
                 pi += 1
                 next
               end
@@ -568,7 +611,11 @@ module SuncoastRun
             car_pct = ((car.z - game.z) - n * SEG_LEN) / SEG_LEN
             car_pct = 0.0 if car_pct < 0.0
             car_pct = 1.0 if car_pct > 1.0
-            car_cx = @proj_prop_cx[n] + (@proj_prop_cx[n + 1] - @proj_prop_cx[n]) * car_pct
+            if has_fork && !is_next && @proj_is_next[n + 1]
+              car_cx = @proj_prop_cx[n]
+            else
+              car_cx = @proj_prop_cx[n] + (@proj_prop_cx[n + 1] - @proj_prop_cx[n]) * car_pct
+            end
             car_hw = @proj_hw[n] + (@proj_hw[n + 1] - @proj_hw[n]) * car_pct
             car_sy = @proj_y[n] + (@proj_y[n + 1] - @proj_y[n]) * car_pct
             car_x = car_cx + car.x * car_hw
@@ -661,7 +708,18 @@ module SuncoastRun
                 end
 
       car_img = @sprites.player_cars[car_idx]
-      car_tilt = 0.0
+      if game.crash_timer > 0.0
+        car_tilt = game.crash_spin_angle
+      else
+        drift_lean = (sv >= 0.0) ? 3.0 : -3.0
+        car_tilt = clamp_f(sv * 1.4 + game.drift_amount * drift_lean, -5.5, 5.5)
+      end
+
+      # クラッシュ復帰後の無敵時間中は軽く明滅
+      blink_alpha = 255
+      if game.hit_invuln > 0.0 && game.crash_timer <= 0.0
+        blink_alpha = ((game.frame % 6) < 3) ? 165 : 255
+      end
 
       sun_t = pal[:sun_tint]
       car_tint = [
@@ -674,25 +732,29 @@ module SuncoastRun
         px, py, car_img,
         width: 246.0, height: 131.0,
         anchor: :bottom_center,
-        pivot: :bottom_center,
+        pivot: :center,
         angle: car_tilt,
         color: car_tint,
+        alpha: blink_alpha,
         z: 60.0
       )
 
       # 4. 風になびく助手席パッセンジャーの髪 (速度に応じて揺れ速度変化)
-      hair_spd = (game.speed_norm > 0.15) ? 5 : 18
-      hair_idx = ((game.frame / hair_spd) % 2)
-      hair_x = px + 26.0 + sv * 6.5
-      hair_y = py - 95.0
-      Zenoo::Window.draw(
-        hair_x, hair_y, @sprites.player_hair[hair_idx],
-        width: 58.0, height: 32.0,
-        anchor: :center,
-        angle: -4.0,
-        color: car_tint,
-        z: 61.0
-      )
+      if game.crash_timer <= 0.0
+        hair_spd = (game.speed_norm > 0.15) ? 5 : 18
+        hair_idx = ((game.frame / hair_spd) % 2)
+        hair_x = px + 26.0 + sv * 6.5
+        hair_y = py - 95.0
+        Zenoo::Window.draw(
+          hair_x, hair_y, @sprites.player_hair[hair_idx],
+          width: 58.0, height: 32.0,
+          anchor: :center,
+          angle: -4.0 + car_tilt * 0.4,
+          color: car_tint,
+          alpha: blink_alpha,
+          z: 61.0
+        )
+      end
 
       # 5. ブレーキランプ / 薄暮テールランプ発光
       brake_alpha = if game.braking
@@ -707,9 +769,9 @@ module SuncoastRun
           px, py, @sprites.player_brake_glow,
           width: 246.0, height: 131.0,
           anchor: :bottom_center,
-          pivot: :bottom_center,
+          pivot: :center,
           angle: car_tilt,
-          alpha: brake_alpha,
+          alpha: (brake_alpha * blink_alpha) / 255,
           blend: :add,
           z: 62.0
         )
@@ -725,20 +787,28 @@ module SuncoastRun
         return
       end
 
-      # 1. 左上: TIME & SCORE
+      # 1. 左上: TIME & SCORE + NEAR MISS COMBO
       time_sec = game.time_left.ceil
       time_sec = 0 if time_sec < 0
       time_col = (game.time_left <= 10.0 && (game.frame % 16) < 8) ? [255, 108, 92, 255] : [255, 232, 118, 255]
 
-      Zenoo::Window.draw_rect(22.0, 18.0, 276.0, 82.0, radius: 10.0,
+      Zenoo::Window.draw_rect(22.0, 18.0, 290.0, 82.0, radius: 10.0,
                               color: [18, 26, 38, 175], border_color: [245, 240, 224, 110], border_width: 2.0, z: 90.0)
       Zenoo::Window.draw_text(38.0, 28.0, "TIME", size: 15, color: [220, 226, 235, 230], z: 91.0)
       Zenoo::Window.draw_text(38.0, 44.0, format("%02d", time_sec), size: 42, color: time_col,
                               outline_width: 2.5, outline_color: [12, 16, 24, 240], z: 91.0)
 
-      Zenoo::Window.draw_text(138.0, 28.0, "SCORE", size: 15, color: [220, 226, 235, 230], z: 91.0)
+      Zenoo::Window.draw_text(138.0, 28.0, format("SCORE  x%.1f", game.stage_score_mult), size: 14, color: [220, 226, 235, 230], z: 91.0)
       Zenoo::Window.draw_text(138.0, 50.0, format("%07d", game.score), size: 28, color: [252, 250, 240, 255],
                               outline_width: 2.0, outline_color: [12, 16, 24, 240], z: 91.0)
+
+      if game.near_miss_combo > 0
+        combo_ratio = clamp_f(game.near_miss_combo_timer / GameState::NEAR_MISS_COMBO_TIME, 0.0, 1.0)
+        Zenoo::Window.draw_rect(22.0, 108.0, 214.0, 34.0, radius: 8.0,
+                                color: [16, 32, 48, 200], border_color: [110, 236, 255, 190], border_width: 1.5, z: 90.0)
+        Zenoo::Window.draw_text(34.0, 114.0, "NEAR MISS x#{game.near_miss_combo}", size: 14, color: [126, 242, 255, 255], z: 91.0)
+        Zenoo::Window.draw_rect(34.0, 132.0, 190.0 * combo_ratio, 4.0, radius: 2.0, color: [110, 238, 255, 255], z: 92.0)
+      end
 
       # 2. 右上: ステージ名 & ピラミッドルートマップ
       st = game.current_stage
@@ -766,24 +836,30 @@ module SuncoastRun
       Zenoo::Window.draw_text(SCREEN_W - 296.0, SCREEN_H - 49.0, "FM: #{track_title}", size: 13, color: [248, 232, 168, 255], z: 91.0)
       Zenoo::Window.draw_text(SCREEN_W - 296.0, SCREEN_H - 32.0, "[1-3] BGM  [G] AT/MT  [M] MUTE  [R] RETRY", size: 11, color: [196, 206, 218, 220], z: 91.0)
 
-      # 5. カウントダウンシグナル
+      # 5. コーナー予告 / 分岐ルート事前案内
+      if game.mode == :racing
+        draw_fork_guide(game) if game.fork_guide_alpha > 0.05
+        draw_curve_warning(game) if game.upcoming_curve.abs >= 2.8 && game.fork_guide_alpha <= 0.1
+      end
+
+      # 6. カウントダウンシグナル
       if game.mode == :countdown
         draw_countdown_signal(game)
       end
 
-      # 6. 通知バナー / エンディングオーバーレイ
+      # 7. 通知バナー / エンディングオーバーレイ
       if game.mode == :goal || game.mode == :time_over
         draw_ending_overlay(game)
       elsif game.notice_timer > 0.0
         Zenoo::Window.draw_text(
-          SCREEN_W * 0.5, 138.0, game.notice_text,
+          SCREEN_W * 0.5, 168.0, game.notice_text,
           size: 34, color: game.notice_color,
           align: :center, valign: :center,
           outline_width: 3.5, outline_color: [14, 18, 28, 240], z: 95.0
         )
         if !game.notice_sub.empty?
           Zenoo::Window.draw_text(
-            SCREEN_W * 0.5, 174.0, game.notice_sub,
+            SCREEN_W * 0.5, 204.0, game.notice_sub,
             size: 18, color: [250, 248, 240, 255],
             align: :center, valign: :center,
             outline_width: 2.0, outline_color: [14, 18, 28, 230], z: 95.0
@@ -792,30 +868,104 @@ module SuncoastRun
       end
     end
 
+    def draw_curve_warning(game)
+      c = game.upcoming_curve
+      is_hairpin = c.abs >= 4.2
+      blink_on = is_hairpin ? ((game.frame % 12) < 8) : ((game.frame % 20) < 14)
+      return unless blink_on
+
+      dir_left = (c < 0.0)
+      cx = SCREEN_W * 0.5
+      cy = 58.0
+      accent = is_hairpin ? [255, 88, 62, 255] : [255, 214, 78, 255]
+      arrow = dir_left ? (is_hairpin ? "<<<" : "<<") : (is_hairpin ? ">>>" : ">>")
+      label = if is_hairpin
+                dir_left ? "HAIRPIN LEFT" : "HAIRPIN RIGHT"
+              else
+                dir_left ? "SHARP LEFT" : "SHARP RIGHT"
+              end
+
+      Zenoo::Window.draw_rect(cx - 128.0, cy - 26.0, 256.0, 52.0, radius: 10.0,
+                              color: [22, 20, 28, 205], border_color: accent, border_width: 2.5, z: 92.0)
+      Zenoo::Window.draw_text(cx, cy - 9.0, arrow, size: 22, color: accent,
+                              align: :center, valign: :center, outline_width: 2.0, outline_color: [12, 12, 16, 240], z: 93.0)
+      Zenoo::Window.draw_text(cx, cy + 12.0, label, size: 13, color: [252, 248, 236, 255],
+                              align: :center, valign: :center, z: 93.0)
+    end
+
+    def draw_fork_guide(game)
+      st = game.current_stage
+      return if st[:left_next].nil?
+
+      a = (game.fork_guide_alpha * 255.0).to_i
+      chosen_left = (game.current_chosen_side < 0.0)
+      cx = SCREEN_W * 0.5
+      top_y = 24.0
+
+      left_next = STAGES[st[:left_next]]
+      right_next = STAGES[st[:right_next]]
+
+      # 左ルート案内
+      l_bg = chosen_left ? [24, 118, 72] : [22, 30, 44]
+      l_bd = chosen_left ? [255, 226, 98] : [160, 175, 195]
+      Zenoo::Window.draw_rect(cx - 262.0, top_y, 248.0, 68.0, radius: 10.0,
+                              color: l_bg, alpha: (a * (chosen_left ? 0.90 : 0.65)).to_i,
+                              border_color: l_bd, border_width: chosen_left ? 3.0 : 1.5, z: 92.0)
+      Zenoo::Window.draw_text(cx - 138.0, top_y + 20.0, "<- #{left_next[:name]}", size: 15,
+                              color: [252, 250, 240], alpha: a, align: :center, valign: :center, z: 93.0)
+      Zenoo::Window.draw_text(cx - 138.0, top_y + 46.0,
+                              format("%s   SCORE x%.1f", st[:left_diff], left_next[:score_mult]),
+                              size: 13, color: [255, 226, 112], alpha: a, align: :center, valign: :center, z: 93.0)
+
+      # 右ルート案内
+      r_bg = !chosen_left ? [24, 118, 72] : [22, 30, 44]
+      r_bd = !chosen_left ? [255, 226, 98] : [160, 175, 195]
+      Zenoo::Window.draw_rect(cx + 14.0, top_y, 248.0, 68.0, radius: 10.0,
+                              color: r_bg, alpha: (a * (!chosen_left ? 0.90 : 0.65)).to_i,
+                              border_color: r_bd, border_width: !chosen_left ? 3.0 : 1.5, z: 92.0)
+      Zenoo::Window.draw_text(cx + 138.0, top_y + 20.0, "#{right_next[:name]} ->", size: 15,
+                              color: [252, 250, 240], alpha: a, align: :center, valign: :center, z: 93.0)
+      Zenoo::Window.draw_text(cx + 138.0, top_y + 46.0,
+                              format("%s   SCORE x%.1f", st[:right_diff], right_next[:score_mult]),
+                              size: 13, color: [255, 226, 112], alpha: a, align: :center, valign: :center, z: 93.0)
+    end
+
     def draw_route_pyramid(cx, top_y, game)
-      # 6ノード座標 (Tier0: 0 / Tier1: 1,2 / Tier2: 3,4,5)
+      # 6ノード座標 (下から上へ進行: Tier0=スタート下段 / Tier1=中段 / Tier2=ゴール上段)
       nodes = [
-        [cx,        top_y],
+        [cx,        top_y + 48.0],
         [cx - 22.0, top_y + 24.0],
         [cx + 22.0, top_y + 24.0],
-        [cx - 44.0, top_y + 48.0],
-        [cx,        top_y + 48.0],
-        [cx + 44.0, top_y + 48.0]
+        [cx - 44.0, top_y],
+        [cx,        top_y],
+        [cx + 44.0, top_y]
       ]
       edges = [[0, 1], [0, 2], [1, 3], [1, 4], [2, 4], [2, 5]]
+      hist = game.route_history
       ei = 0
       while ei < edges.length
         e = edges[ei]
         p0 = nodes[e[0]]
         p1 = nodes[e[1]]
-        Zenoo::Window.draw_line(p0[0], p0[1], p1[0], p1[1], color: [140, 155, 175, 180], width: 2.0, z: 91.0)
+        traversed = false
+        hi = 0
+        while hi < hist.length - 1
+          if hist[hi] == e[0] && hist[hi + 1] == e[1]
+            traversed = true
+            break
+          end
+          hi += 1
+        end
+        line_col = traversed ? [108, 232, 164, 240] : [140, 155, 175, 165]
+        line_w = traversed ? 2.8 : 2.0
+        Zenoo::Window.draw_line(p0[0], p0[1], p1[0], p1[1], color: line_col, width: line_w, z: 91.0)
         ei += 1
       end
 
       ni = 0
       while ni < nodes.length
         p = nodes[ni]
-        visited = game.route_history.include?(ni)
+        visited = hist.include?(ni)
         is_cur = (game.stage_id == ni)
         col = if is_cur
                 [255, 224, 92, 255]
@@ -872,6 +1022,25 @@ module SuncoastRun
       trans_str = game.auto_gear ? "AT" : "MT"
       gear_col = (game.gear == 1) ? [120, 224, 255, 255] : [255, 206, 98, 255]
       Zenoo::Window.draw_text(196.0, SCREEN_H - 58.0, "#{trans_str} : #{gear_str} GEAR", size: 15, color: gear_col, z: 91.0)
+
+      # ブースト / スリップストリーム / ドリフトチャージ バッジ
+      if game.boost_timer > 0.0
+        Zenoo::Window.draw_rect(182.0, SCREEN_H - 144.0, 158.0, 24.0, radius: 6.0,
+                                color: [232, 118, 24, 230], border_color: [255, 244, 182, 240], border_width: 1.5, z: 91.0)
+        Zenoo::Window.draw_text(261.0, SCREEN_H - 132.0, "BOOST!!", size: 13, color: [255, 252, 236, 255],
+                                align: :center, valign: :center, z: 92.0)
+      elsif game.slipstream_amount > 0.15
+        Zenoo::Window.draw_rect(182.0, SCREEN_H - 144.0, 158.0, 24.0, radius: 6.0,
+                                color: [24, 128, 178, 220], border_color: [138, 242, 255, 235], border_width: 1.5, z: 91.0)
+        Zenoo::Window.draw_text(261.0, SCREEN_H - 132.0, "SLIPSTREAM!", size: 13, color: [232, 252, 255, 255],
+                                align: :center, valign: :center, z: 92.0)
+      elsif game.drift_charge > 0.08
+        chg = clamp_f(game.drift_charge / 0.45, 0.0, 1.0)
+        Zenoo::Window.draw_rect(182.0, SCREEN_H - 136.0, 158.0, 14.0, radius: 5.0,
+                                color: [24, 30, 42, 200], border_color: [255, 220, 110, 180], border_width: 1.0, z: 91.0)
+        Zenoo::Window.draw_rect(184.0, SCREEN_H - 134.0, 154.0 * chg, 10.0, radius: 4.0,
+                                color: (chg >= 1.0) ? [255, 234, 88, 255] : [255, 168, 62, 255], z: 92.0)
+      end
     end
 
     def draw_countdown_signal(game)
@@ -916,25 +1085,30 @@ module SuncoastRun
                                 align: :center, valign: :center, z: 93.0)
       end
 
-      # カーステレオ風セレクトパネル
-      Zenoo::Window.draw_rect(cx - 290.0, 254.0, 580.0, 144.0, radius: 14.0,
+      # カーステレオ風セレクトパネル (クリック/タップ対応)
+      Zenoo::Window.draw_rect(cx - 290.0, 254.0, 580.0, 148.0, radius: 14.0,
                               color: [14, 22, 36, 224], border_color: [220, 230, 242, 165], border_width: 2.0, z: 92.0)
 
       cur_track = BGM_TRACKS[audio.bgm_index]
       trans_lbl = game.auto_gear ? "AUTOMATIC (AT)" : "MANUAL 2-SPEED (MT)"
-      Zenoo::Window.draw_text(cx, 278.0, "CAR STEREO FM  [1][2][3]", size: 15, color: [176, 212, 244, 245],
+      Zenoo::Window.draw_rect(TITLE_BGM_RECT[0] + 12.0, TITLE_BGM_RECT[1], TITLE_BGM_RECT[2] - 24.0, TITLE_BGM_RECT[3],
+                              radius: 8.0, color: [24, 38, 62, 170], border_color: [142, 186, 232, 120], border_width: 1.5, z: 92.5)
+      Zenoo::Window.draw_text(cx, 278.0, "CAR STEREO FM  [1][2][3] / CLICK", size: 14, color: [176, 212, 244, 245],
                               align: :center, valign: :center, z: 93.0)
-      Zenoo::Window.draw_text(cx, 308.0, "#{cur_track[:title]}  -  #{cur_track[:sub]}", size: 18, color: [255, 232, 140, 255],
+      Zenoo::Window.draw_text(cx, 306.0, "#{cur_track[:title]}  -  #{cur_track[:sub]}", size: 18, color: [255, 232, 140, 255],
                               align: :center, valign: :center, z: 93.0)
-      Zenoo::Window.draw_text(cx, 342.0, "TRANSMISSION [G]: #{trans_lbl}", size: 17, color: [144, 242, 186, 255],
+
+      Zenoo::Window.draw_rect(TITLE_TRANS_RECT[0] + 12.0, TITLE_TRANS_RECT[1], TITLE_TRANS_RECT[2] - 24.0, TITLE_TRANS_RECT[3],
+                              radius: 8.0, color: [22, 54, 46, 170], border_color: [120, 224, 174, 130], border_width: 1.5, z: 92.5)
+      Zenoo::Window.draw_text(cx, 342.0, "TRANSMISSION [G] / CLICK: #{trans_lbl}", size: 16, color: [144, 242, 186, 255],
                               align: :center, valign: :center, z: 93.0)
-      Zenoo::Window.draw_text(cx, 372.0, "STEER: A/D or ARROWS   ACCEL: W/UP   BRAKE: S/DOWN   SHIFT: SHIFT/X", size: 13,
+      Zenoo::Window.draw_text(cx, 379.0, "STEER: A/D or ARROWS   ACCEL: W/UP   BRAKE: S/DOWN   SHIFT: SHIFT/X", size: 13,
                               color: [215, 222, 232, 230], align: :center, valign: :center, z: 93.0)
 
       if (game.frame % 44) < 32
-        Zenoo::Window.draw_rect(cx - 260.0, 420.0, 520.0, 48.0, radius: 24.0,
-                                color: [14, 22, 36, 185], border_color: [255, 232, 140, 160], border_width: 2.0, z: 93.0)
-        Zenoo::Window.draw_text(cx, 444.0, "PRESS [SPACE] OR [ENTER] TO START", size: 26, color: [255, 252, 236, 255],
+        Zenoo::Window.draw_rect(TITLE_START_RECT[0], TITLE_START_RECT[1] + 6.0, TITLE_START_RECT[2], TITLE_START_RECT[3] - 12.0, radius: 26.0,
+                                color: [14, 22, 36, 198], border_color: [255, 232, 140, 190], border_width: 2.5, z: 93.0)
+        Zenoo::Window.draw_text(cx, 444.0, "PRESS [SPACE] / CLICK TO START", size: 25, color: [255, 252, 236, 255],
                                 align: :center, valign: :center,
                                 outline_width: 3.0, outline_color: [14, 22, 36, 240], z: 94.0)
       end
@@ -945,22 +1119,59 @@ module SuncoastRun
       is_goal = (game.mode == :goal)
       title = is_goal ? "STAGE CLEAR - GOAL!!" : "TIME OVER"
       t_col = is_goal ? [255, 228, 102, 255] : [255, 118, 98, 255]
+      rank = game.result_rank
+      rank_col = case rank
+                 when "S" then [255, 218, 72, 255]
+                 when "A" then [118, 242, 182, 255]
+                 when "B" then [126, 214, 255, 255]
+                 else [232, 206, 178, 255]
+                 end
 
-      Zenoo::Window.draw_rect(cx - 290.0, 130.0, 580.0, 290.0, radius: 16.0,
-                              color: [16, 24, 38, 205], border_color: [248, 242, 224, 165], border_width: 3.0, z: 94.0)
-      Zenoo::Window.draw_text(cx, 174.0, title, size: 42, color: t_col,
+      Zenoo::Window.draw_rect(cx - 330.0, 108.0, 660.0, 344.0, radius: 16.0,
+                              color: [16, 24, 38, 218], border_color: [248, 242, 224, 180], border_width: 3.0, z: 94.0)
+      Zenoo::Window.draw_text(cx, 152.0, title, size: 40, color: t_col,
                               align: :center, valign: :center, outline_width: 3.0, outline_color: [10, 14, 22, 245], z: 95.0)
-      Zenoo::Window.draw_text(cx, 224.0, game.notice_sub, size: 18, color: [242, 246, 252, 255],
+      Zenoo::Window.draw_text(cx, 194.0, game.notice_sub, size: 17, color: [242, 246, 252, 255],
                               align: :center, valign: :center, z: 95.0)
 
-      Zenoo::Window.draw_text(cx, 268.0, format("FINAL SCORE : %07d", game.score), size: 24, color: [255, 244, 198, 255],
-                              align: :center, valign: :center, z: 95.0)
-      Zenoo::Window.draw_text(cx, 304.0, format("DRIVE TIME : %.2f s   DISTANCE : %.1f KM", game.elapsed_time, game.distance_km),
-                              size: 16, color: [212, 226, 242, 245], align: :center, valign: :center, z: 95.0)
-      Zenoo::Window.draw_text(cx, 334.0, "NEAR MISSES : #{game.near_miss_count}   ROUTE : #{game.current_stage[:name]}",
-                              size: 16, color: [148, 236, 188, 245], align: :center, valign: :center, z: 95.0)
+      # ランクバッジ
+      Zenoo::Window.draw_rect(cx - 270.0, 218.0, 112.0, 102.0, radius: 12.0,
+                              color: [24, 34, 52, 235], border_color: rank_col, border_width: 2.5, z: 95.0)
+      Zenoo::Window.draw_text(cx - 214.0, 238.0, "RANK", size: 14, color: [214, 224, 236, 235],
+                              align: :center, valign: :center, z: 96.0)
+      Zenoo::Window.draw_text(cx - 214.0, 282.0, rank, size: 52, color: rank_col,
+                              align: :center, valign: :center, outline_width: 3.0, outline_color: [12, 16, 24, 245], z: 96.0)
 
-      Zenoo::Window.draw_text(cx, 382.0, "[SPACE / R] DRIVE AGAIN    [ESC] TITLE", size: 20, color: [255, 252, 236, 255],
+      # スコア・記録
+      Zenoo::Window.draw_text(cx - 126.0, 236.0, format("FINAL SCORE : %07d", game.score), size: 22, color: [255, 244, 198, 255], z: 95.0)
+      Zenoo::Window.draw_text(cx - 126.0, 268.0, format("BEST SCORE  : %07d", game.best_score), size: 15, color: [132, 242, 186, 245], z: 95.0)
+      Zenoo::Window.draw_text(cx - 126.0, 294.0, format("DRIVE TIME  : %.2f s   DIST : %.1f KM", game.elapsed_time, game.distance_km),
+                              size: 15, color: [212, 226, 242, 245], z: 95.0)
+      Zenoo::Window.draw_text(cx - 126.0, 318.0, "NEAR MISSES : #{game.near_miss_count}",
+                              size: 15, color: [128, 238, 255, 245], z: 95.0)
+
+      # 走破ルート & スプリットタイム
+      route_str = game.route_names.join(" -> ")
+      Zenoo::Window.draw_text(cx, 352.0, route_str, size: 14, color: [252, 234, 164, 245],
+                              align: :center, valign: :center, z: 95.0)
+
+      if !is_goal
+        rem_km = [((CHECKPOINT_SEG * SEG_LEN - game.z) * 0.000045), 0.0].max
+        Zenoo::Window.draw_text(cx, 378.0, format("TO NEXT CHECKPOINT : %.1f KM", rem_km), size: 14, color: [255, 164, 138, 245],
+                                align: :center, valign: :center, z: 95.0)
+      elsif !game.checkpoint_times.empty?
+        splits_txt = ""
+        si = 0
+        while si < game.checkpoint_times.length
+          splits_txt += "   " if si > 0
+          splits_txt += format("ST%d: %.2fs", si + 1, game.checkpoint_times[si])
+          si += 1
+        end
+        Zenoo::Window.draw_text(cx, 378.0, splits_txt, size: 14, color: [168, 236, 198, 245],
+                                align: :center, valign: :center, z: 95.0)
+      end
+
+      Zenoo::Window.draw_text(cx, 418.0, "[SPACE / R / CLICK] DRIVE AGAIN    [ESC] TITLE", size: 19, color: [255, 252, 236, 255],
                               align: :center, valign: :center, z: 95.0)
     end
 

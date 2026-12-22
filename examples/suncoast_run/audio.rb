@@ -21,21 +21,37 @@ module SuncoastRun
       if silent
         @engine_sound = nil
         @screech_sound = nil
+        @se_beep_low = nil
+        @se_beep_high = nil
+        @se_shift = nil
+        @se_nearmiss = nil
+        @se_crash = nil
+        @se_bump = nil
+        @se_extend = nil
+        @se_goal = nil
+        @se_select = nil
+        @se_time_warn_low = nil
+        @se_time_warn_high = nil
+        @se_boost = nil
         return
       end
 
+      @bgm_patches = SuncoastRun.build_bgm_patches
       @engine_sound = build_engine_loop
       @screech_sound = build_screech_loop
 
-      @se_beep_low  = Zenoo::SoundEffect.synthesize(wave: :square, freq: 523.25, sustain: 0.08, decay: 0.12, lpf_cutoff: 3200.0, volume: 0.36)
-      @se_beep_high = Zenoo::SoundEffect.synthesize(wave: :square, freq: 1046.5, sustain: 0.18, decay: 0.28, lpf_cutoff: 5200.0, volume: 0.42)
-      @se_shift     = Zenoo::SoundEffect.synthesize(wave: :noise,  freq: 220.0,  slide: -80.0, attack: 0.002, sustain: 0.02, decay: 0.07, lpf_cutoff: 1800.0, volume: 0.30)
-      @se_nearmiss  = Zenoo::SoundEffect.synthesize(wave: :triangle, freq: 720.0, slide: -380.0, attack: 0.005, sustain: 0.05, decay: 0.12, volume: 0.28)
-      @se_crash     = Zenoo::SoundEffect.synthesize(wave: :noise,  freq: 140.0,  slide: -60.0, attack: 0.002, sustain: 0.12, punch: 0.4, decay: 0.35, lpf_cutoff: 1200.0, volume: 0.55)
-      @se_bump      = Zenoo::SoundEffect.synthesize(wave: :saw,    freq: 165.0,  slide: -95.0, attack: 0.002, sustain: 0.05, decay: 0.16, lpf_cutoff: 900.0,  volume: 0.42)
-      @se_extend    = build_checkpoint_jingle
-      @se_goal      = build_goal_fanfare
-      @se_select    = Zenoo::SoundEffect.synthesize(wave: :triangle, freq: 660.0, arp_mod: 1.5, arp_time: 0.04, sustain: 0.05, decay: 0.12, volume: 0.30)
+      @se_beep_low       = Zenoo::SoundEffect.synthesize(wave: :square,   freq: 523.25, sustain: 0.08, decay: 0.12, lpf_cutoff: 3200.0, volume: 0.36)
+      @se_beep_high      = Zenoo::SoundEffect.synthesize(wave: :square,   freq: 1046.5, sustain: 0.18, decay: 0.28, lpf_cutoff: 5200.0, volume: 0.42)
+      @se_shift          = Zenoo::SoundEffect.synthesize(wave: :noise,    freq: 220.0,  slide: -80.0, attack: 0.002, sustain: 0.02, decay: 0.07, lpf_cutoff: 1800.0, volume: 0.30)
+      @se_nearmiss       = Zenoo::SoundEffect.synthesize(wave: :triangle, freq: 720.0,  slide: -320.0, attack: 0.005, sustain: 0.05, decay: 0.12, volume: 0.30)
+      @se_crash          = Zenoo::SoundEffect.synthesize(wave: :noise,    freq: 140.0,  slide: -60.0, attack: 0.002, sustain: 0.12, punch: 0.4, decay: 0.35, lpf_cutoff: 1200.0, volume: 0.55)
+      @se_bump           = Zenoo::SoundEffect.synthesize(wave: :saw,      freq: 165.0,  slide: -95.0, attack: 0.002, sustain: 0.05, decay: 0.16, lpf_cutoff: 900.0,  volume: 0.42)
+      @se_time_warn_low  = Zenoo::SoundEffect.synthesize(wave: :square,   freq: 659.25, sustain: 0.04, decay: 0.06, lpf_cutoff: 2800.0, volume: 0.22)
+      @se_time_warn_high = Zenoo::SoundEffect.synthesize(wave: :square,   freq: 987.77, sustain: 0.06, decay: 0.09, lpf_cutoff: 3800.0, volume: 0.32)
+      @se_boost          = Zenoo::SoundEffect.synthesize(wave: :saw,      freq: 240.0,  slide: 460.0, attack: 0.01, sustain: 0.10, decay: 0.18, lpf_cutoff: 2600.0, volume: 0.28)
+      @se_extend         = build_checkpoint_jingle
+      @se_goal           = build_goal_fanfare
+      @se_select         = Zenoo::SoundEffect.synthesize(wave: :triangle, freq: 660.0,  arp_mod: 1.5, arp_time: 0.04, sustain: 0.05, decay: 0.12, volume: 0.30)
 
       # 1曲目をロード
       ensure_bgm_loaded(0)
@@ -75,13 +91,22 @@ module SuncoastRun
       end
       @cur_bgm = next_bgm
       if @cur_bgm
-        @cur_bgm.volume = 0.46
+        @cur_bgm.volume = 0.85
         @cur_bgm.play unless @cur_bgm.playing?
       end
     end
 
     def stop_bgm
       @cur_bgm.stop if @cur_bgm
+    end
+
+    # Web Audio 自動再生ブロック対策: ユーザー操作時に BGM が未再生なら開始
+    def ensure_bgm_playing
+      return if @muted
+
+      if @cur_bgm.nil? || !@cur_bgm.playing?
+        play_bgm(@bgm_index)
+      end
     end
 
     # 毎フレームのエンジン音・スキール音更新
@@ -133,8 +158,22 @@ module SuncoastRun
       play_se(@se_shift)
     end
 
-    def play_nearmiss
-      play_se(@se_nearmiss)
+    def play_nearmiss(combo = 1)
+      return if @muted || @se_nearmiss.nil?
+
+      steps = combo - 1
+      steps = 0 if steps < 0
+      steps = 6 if steps > 6
+      @se_nearmiss.pitch = 1.0 + steps * 0.08
+      @se_nearmiss.play
+    end
+
+    def play_time_warn(urgent: false)
+      play_se(urgent ? @se_time_warn_high : @se_time_warn_low)
+    end
+
+    def play_boost
+      play_se(@se_boost)
     end
 
     def play_crash
@@ -169,7 +208,7 @@ module SuncoastRun
       return if @muted || @bgm_cache[idx]
 
       track = BGM_TRACKS[idx]
-      @bgm_cache[idx] = Zenoo::Synth.mml(track[:mml], volume: 0.78, sample_rate: SAMPLE_RATE, bus: :bgm)
+      @bgm_cache[idx] = Zenoo::Synth.mml(track[:mml], patches: @bgm_patches, volume: 0.34, sample_rate: SAMPLE_RATE, bus: :bgm)
     end
 
     # 完全周期一致の 6気筒スポーツカー・ループPCM (0.4秒 = 17640サンプル, 基本周波数 75Hz = 30周期)
@@ -225,14 +264,29 @@ module SuncoastRun
     end
 
     def build_checkpoint_jingle
-      mml = "A t170 @bell pC v14 q7 o5 l16 c e g >c8."
-      pcm, _ls, _le = Zenoo::Synth.render_mml_pcm(mml, volume: 0.72, sample_rate: SAMPLE_RATE)
+      mml = <<~MML
+        FM0: t172 @sega_brass P-24 v14 q7 o5 l16 c e g >c8. <g16 >c4
+        FM1: t172 @sega_brass P24  v12 q7 o4 l16 g >c e g8. e16 g4
+        FM2: t172 @sega_bell  pC   v13 q7 o5 l16 e g >c e8. c16 e4
+        FM3: t172 @sega_slap  pC   v14 q6 o2 l8  c g >c4
+        PCM0: t172 @dr_crash  pC   v12 o4 l2     c
+        PCM1: t172 @dr_snare  pC   v11 o4 l16    r4 r8 c16 c16 c4
+      MML
+      pcm, _ls, _le = Zenoo::Synth.render_mml_pcm(mml, patches: @bgm_patches, volume: 0.38, sample_rate: SAMPLE_RATE)
       Zenoo::Sound.from_pcm(pcm, channels: 2, sample_rate: SAMPLE_RATE, bus: :se, max_polyphony: 2)
     end
 
     def build_goal_fanfare
-      mml = "A t156 @synth_brass pC v14 q7 o5 l8 c8. c16 d e4 g4 >c2"
-      pcm, _ls, _le = Zenoo::Synth.render_mml_pcm(mml, volume: 0.78, sample_rate: SAMPLE_RATE)
+      mml = <<~MML
+        FM0: t154 @sega_brass P-28 v15 q7 o5 l8 c8. c16 d e4 g4 >c2
+        FM1: t154 @sega_brass P28  v13 q7 o4 l8 g8. g16 b >c4 e4 g2
+        FM2: t154 @sega_lead  pC   v13 q8 o5 l8 e8. e16 g >c4 <b4 >c2
+        FM3: t154 @sega_slap  pC   v14 q6 o2 l8 c8. c16 g c4 g4 >c2
+        PCM0: t154 @dr_kick   pC   v15 o4 l8    c8. c16 r8 c4 r8 c2
+        PCM1: t154 @dr_snare  pC   v13 o4 l8    r4 c16 c16 c4 c16 c16 c2
+        PCM2: t154 @dr_crash  pC   v13 o4 l1    c4 r4 c2
+      MML
+      pcm, _ls, _le = Zenoo::Synth.render_mml_pcm(mml, patches: @bgm_patches, volume: 0.38, sample_rate: SAMPLE_RATE)
       Zenoo::Sound.from_pcm(pcm, channels: 2, sample_rate: SAMPLE_RATE, bus: :se, max_polyphony: 1)
     end
   end

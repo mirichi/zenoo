@@ -461,6 +461,21 @@
       color: #0b0d14;
       box-shadow: 0 0 20px rgba(250, 204, 21, 0.45);
     }
+    .card.suncoast_run::before {
+      background: linear-gradient(90deg, #ff7e5f, #feb47b, #38bdf8);
+    }
+    .card.suncoast_run .card-tag {
+      color: #feb47b;
+    }
+    .card.suncoast_run .btn-launch {
+      background: linear-gradient(135deg, #ff7e5f, #feb47b);
+      color: #0b0d14;
+    }
+    .card.suncoast_run .btn-launch:hover {
+      background: linear-gradient(135deg, #feb47b, #38bdf8);
+      color: #0b0d14;
+      box-shadow: 0 0 20px rgba(255, 126, 95, 0.45);
+    }
 
     .card-actions {
       display: flex;
@@ -585,6 +600,28 @@
       <div class="card-actions">
         <a href="jelly_slice/" class="btn-launch">ゲームをプレイ (Play Game) →</a>
         <a href="https://github.com/mirichi/zenoo/blob/master/examples/game_jelly_slice.rb" target="_blank" rel="noopener noreferrer" class="btn-source-card">📄 ソース</a>
+      </div>
+    </div>
+
+    <!-- SUNCOAST RUN Arcade Highway Racer Card -->
+    <div class="card suncoast_run">
+      <div>
+        <div class="card-tag">Arcade Racing Game</div>
+        <h2>SUNCOAST RUN</h2>
+        <p class="desc">
+          海辺のハイウェイを赤いオープンカーで駆け抜ける、クラシックなアウトラン風擬似3Dアーケードレース。Y字ルート分岐で全6エリアを巡り、FMシンセ3曲と疾走シェーダーを満喫できます。
+        </p>
+        <ul class="features">
+          <li>1ドローコール擬似3D道路メッシュ &amp; 丘陵オクルージョン・ブルーム</li>
+          <li>ドリフトブースト・スリップストリーム・ニアミスコンボ・MT完璧シフト</li>
+          <li>Y字ピラミッド分岐（全6ステージ・難易度＆スコア倍率差）</li>
+          <li>YM2151 FMシンセオリジナルBGM 3曲 &amp; 連続エンジン音・スキール音</li>
+          <li>キーボード・ゲームパッド・スマホ用バーチャルパッド対応</li>
+        </ul>
+      </div>
+      <div class="card-actions">
+        <a href="suncoast_run/" class="btn-launch">ゲームをプレイ (Play Game) →</a>
+        <a href="https://github.com/mirichi/zenoo/blob/master/examples/game_suncoast_run.rb" target="_blank" rel="noopener noreferrer" class="btn-source-card">📄 ソース</a>
       </div>
     </div>
 

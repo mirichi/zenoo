@@ -42,6 +42,7 @@ module SuncoastRun
     def stage_id; @stage_id; end
     def route_history; @route_history; end
     def z; @z; end
+    def total_z; @total_z; end
     def player_x; @player_x; end
     def speed; @speed; end
     def kmh; (@speed * KMH_PER_WORLD).round; end
@@ -78,13 +79,46 @@ module SuncoastRun
     def checkpoint_times; @checkpoint_times; end
     def prev_fork_side; @prev_fork_side; end
 
-    MAX_PARTICLES = 48
+    def crash_timer; @crash_timer; end
+    def crash_spin_angle; @crash_spin_angle; end
+    def hit_invuln; @hit_invuln; end
+    def drift_charge; @drift_charge; end
+    def boost_timer; @boost_timer; end
+    def slipstream_amount; @slipstream_amount; end
+    def near_miss_combo; @near_miss_combo; end
+    def near_miss_combo_timer; @near_miss_combo_timer; end
+    def upcoming_curve; @upcoming_curve; end
+    def upcoming_curve_dist; @upcoming_curve_dist; end
+    def fork_guide_alpha; @fork_guide_alpha; end
+    def last_warn_sec; @last_warn_sec; end
+    def stage_score_mult; STAGES[@stage_id][:score_mult]; end
+    def best_rank; @best_rank; end
+    def result_rank; @result_rank; end
+    def road_slope; @road_slope; end
+
+    def route_names
+      names = []
+      i = 0
+      while i < @route_history.length
+        names << STAGES[@route_history[i]][:name]
+        i += 1
+      end
+      names
+    end
+
+    MAX_PARTICLES = 64
+    STORAGE_KEY_BEST = "suncoast_run_best_score"
+    NEAR_MISS_COMBO_MAX = 8
+    NEAR_MISS_COMBO_TIME = 4.5
+    LANES = [-0.68, -0.24, 0.24, 0.68].freeze
 
     def initialize(audio)
       @audio = audio
       @course = CourseData.new
       @auto_gear = true
-      @best_score = 0
+      @best_score = load_best_score
+      @best_rank = "-"
+      @result_rank = "-"
       @frame = 0
 
       @particles = Array.new(MAX_PARTICLES) { SmokeParticle.new }
@@ -103,6 +137,7 @@ module SuncoastRun
       @mode = :title
       init_run_variables
       @z = 22.0 * SEG_LEN
+      @total_z = @z
       @speed = 11800.0
       @gear = 2
       @audio.stop_loops
@@ -114,6 +149,7 @@ module SuncoastRun
       @countdown_timer = 3.2
       @countdown_step = 4
       @z = 4.0 * SEG_LEN
+      @total_z = @z
       @speed = 0.0
       @gear = 1
       @audio.play_bgm(@audio.bgm_index)
@@ -130,11 +166,19 @@ module SuncoastRun
     def update
       @frame += 1
 
-      # グローバル操作 (BGM選択 1-3, M ミュート, T ギア切替)
-      @audio.select_bgm(0) if Zenoo::Input.key_push?(:"1") || Zenoo::Input.key_push?(:kp_1)
-      @audio.select_bgm(1) if Zenoo::Input.key_push?(:"2") || Zenoo::Input.key_push?(:kp_2)
-      @audio.select_bgm(2) if Zenoo::Input.key_push?(:"3") || Zenoo::Input.key_push?(:kp_3)
-      @audio.toggle_mute   if Zenoo::Input.key_push?(:m)
+      # グローバル操作 (BGM選択 1-3, M ミュート)
+      if Zenoo::Input.key_push?(:"1") || Zenoo::Input.key_push?(:kp_1)
+        @audio.select_bgm(0)
+      end
+      if Zenoo::Input.key_push?(:"2") || Zenoo::Input.key_push?(:kp_2)
+        @audio.select_bgm(1)
+      end
+      if Zenoo::Input.key_push?(:"3") || Zenoo::Input.key_push?(:kp_3)
+        @audio.select_bgm(2)
+      end
+      if Zenoo::Input.key_push?(:m)
+        @audio.toggle_mute
+      end
 
       if @mode == :title
         update_title
@@ -149,7 +193,7 @@ module SuncoastRun
       update_palette_blend
       update_particles
       @hit_flash = [@hit_flash - DT * 2.5, 0.0].max
-      @shake_amount = [@shake_amount - DT * 28.0, 0.0].max
+      @shake_amount = [@shake_amount - DT * 30.0, 0.0].max
       @notice_timer = [@notice_timer - DT, 0.0].max
     end
 
@@ -161,75 +205,79 @@ module SuncoastRun
       (@player_x < 0.0) ? -1.0 : 1.0
     end
 
-    # スクリーンショット検証用プリセット配置 (Spinel AOT 安全)
-    def setup_capture_scene(scene_idx)
-      if scene_idx == 1
-        start_countdown
-        @mode = :racing
-        @z = 325.0 * SEG_LEN
-        @player_x = -0.35
-        @speed = 15200.0
-        @gear = 2
-        @rpm_norm = 0.88
-        @steer_visual = -0.3
-      elsif scene_idx == 2
-        @z = 372.0 * SEG_LEN
-        @player_x = -1.15
-        @steer_visual = -0.5
-      elsif scene_idx == 3
-        transition_to_stage(1, -1.0, extend_time: true)
-        @z = 6.0 * SEG_LEN
-        @player_x = 0.0
-        @steer_visual = 0.0
-      elsif scene_idx == 4
-        transition_to_stage(2, 1.0, extend_time: true)
-        @palette_t = 1.0
-        lerp_palette(@cur_palette, STAGES[2], STAGES[2], 1.0)
-        @z = 150.0 * SEG_LEN
-        @player_x = 0.15
-      elsif scene_idx == 5
-        transition_to_stage(5, 1.0, extend_time: true)
-        @palette_t = 1.0
-        lerp_palette(@cur_palette, STAGES[5], STAGES[5], 1.0)
-        @z = 160.0 * SEG_LEN
-        @player_x = 0.0
-        @braking = true
+    private
+
+    def load_best_score
+      saved = Zenoo::Browser.storage_get(STORAGE_KEY_BEST)
+      if !saved.nil? && !saved.empty?
+        val = saved.to_i
+        return val if val > 0
       end
+      0
     end
 
-    private
+    def save_best_score
+      Zenoo::Browser.storage_set(STORAGE_KEY_BEST, @best_score.to_s)
+    end
+
+    def compute_rank(is_goal)
+      if is_goal
+        return "S" if @score >= 110000 || (@stage_id == 5 && @time_left >= 12.0)
+        return "A" if @score >= 82000 || @time_left >= 10.0
+        return "B" if @score >= 58000 || @time_left >= 4.0
+        return "C"
+      else
+        return "B" if @route_history.length >= 3
+        return "C"
+      end
+    end
 
     def init_run_variables
       @stage_id = 0
       @route_history = [0]
       @prev_fork_side = 0.0
       @z = 0.0
+      @total_z = 0.0
       @player_x = 0.0
       @speed = 0.0
       @gear = 1
       @rpm_norm = 0.12
       @steer_visual = 0.0
       @drift_amount = 0.0
+      @drift_charge = 0.0
+      @boost_timer = 0.0
+      @slipstream_amount = 0.0
       @offroad_amount = 0.0
       @braking = false
       @bounce_y = 0.0
       @sky_scroll = 0.0
       @time_left = INITIAL_TIME
+      @last_warn_sec = 99
       @elapsed_time = 0.0
       @stage_lap_time = 0.0
       @score = 0
       @distance_km = 0.0
       @near_miss_count = 0
+      @near_miss_combo = 0
+      @near_miss_combo_timer = 0.0
       @checkpoint_times = []
       @hit_invuln = 0.0
+      @crash_timer = 0.0
+      @crash_spin_angle = 0.0
+      @crash_spin_dir = 1.0
       @hit_flash = 0.0
       @shake_amount = 0.0
+      @upcoming_curve = 0.0
+      @upcoming_curve_dist = 999
+      @fork_guide_alpha = 0.0
+      @road_slope = 0.0
+      @result_rank = "-"
       @notice_text = ""
       @notice_sub = ""
       @notice_timer = 0.0
       @notice_color = [255, 255, 255]
       @player_screen_x = SCREEN_W * 0.5
-      @player_screen_y = SCREEN_H - 96.0
+      @player_screen_y = SCREEN_H - 58.0
       @traffic = @course.spawn_traffic_for_stage(0)
 
       @from_palette = clone_palette(STAGES[0])
@@ -238,25 +286,51 @@ module SuncoastRun
       @palette_t    = 1.0
     end
 
+    def point_in_rect?(px, py, rect)
+      px >= rect[0] && px <= rect[0] + rect[2] && py >= rect[1] && py <= rect[1] + rect[3]
+    end
+
     def update_title
-      # オートデモ走行
       if Zenoo::Input.key_push?(:g)
+        @audio.ensure_bgm_playing
         toggle_transmission
       end
-      if Zenoo::Input.key_push?(:space) || Zenoo::Input.key_push?(:enter) || Zenoo::Input.key_push?(:kp_enter)
+
+      # マウス/タップによるタイトル画面操作 (BGM切替 / AT-MT切替 / スタート)
+      if Zenoo::Input.mouse_push?(:left)
+        mx = Zenoo::Input.mouse_x
+        my = Zenoo::Input.mouse_y
+        @audio.ensure_bgm_playing
+        if point_in_rect?(mx, my, TITLE_BGM_RECT)
+          @audio.select_bgm((@audio.bgm_index + 1) % BGM_TRACKS.length)
+          return
+        elsif point_in_rect?(mx, my, TITLE_TRANS_RECT)
+          toggle_transmission
+          return
+        else
+          @audio.play_select
+          start_countdown
+          return
+        end
+      end
+
+      if input_start_push?
+        @audio.ensure_bgm_playing
         @audio.play_select
         start_countdown
         return
       end
 
-      seg = find_segment(@z)
+      seg = find_segment(@z + PLAYER_Z)
       target_x = (seg.split > 0.05) ? -seg.split : 0.0
-      @player_x += (target_x - @player_x) * 0.04
+      @player_x += (target_x - @player_x) * 0.05
       @speed = 12200.0 + Math.sin(@frame * 0.02) * 1200.0
       @rpm_norm = 0.68
-      @steer_visual = clamp_f(seg.curve * 0.45, -1.5, 1.5)
+      @steer_visual = clamp_f(seg.curve * 0.42, -1.5, 1.5)
       @sky_scroll += (seg.curve * (@speed / MAX_SPEED_HI)) * 0.008
-      @z += @speed * DT
+      dz = @speed * DT
+      @z += dz
+      @total_z += dz
       @prev_fork_side = 0.0 if @prev_fork_side != 0.0 && @z > FORK_DEPART_SEGS * SEG_LEN
       @bounce_y = Math.sin(@frame * 0.65) * 1.6
 
@@ -277,12 +351,15 @@ module SuncoastRun
     end
 
     def update_countdown
-      @audio.stop_loops if @frame == 1
       if Zenoo::Input.key_push?(:g)
         toggle_transmission
       end
       if Zenoo::Input.key_push?(:r)
         start_countdown
+        return
+      end
+      if Zenoo::Input.key_push?(:escape)
+        reset_to_title
         return
       end
 
@@ -302,10 +379,13 @@ module SuncoastRun
         elsif step_now == 0
           @audio.play_countdown(go: true)
           @mode = :racing
-          # 空ぶかしスタートダッシュボーナス
+          # 空ぶかしロケットスタートボーナス
           if throttle
-            @speed = 3800.0
-            spawn_smoke_pair(2)
+            @speed = 4600.0
+            @boost_timer = 0.55
+            spawn_smoke_pair(0)
+            spawn_smoke_pair(0)
+            show_notice("ROCKET START!", "NICE LAUNCH", [255, 224, 96], 0.9)
           end
         end
       end
@@ -327,12 +407,43 @@ module SuncoastRun
       @elapsed_time += DT
       @stage_lap_time += DT
       @time_left -= DT
+      if @time_left <= 10.0 && @time_left > 0.0
+        sec_ceil = @time_left.ceil
+        if sec_ceil < @last_warn_sec
+          @last_warn_sec = sec_ceil
+          @audio.play_time_warn(urgent: sec_ceil <= 3)
+        end
+      end
+
       if @time_left <= 0.0
         @time_left = 0.0
         @mode = :time_over
-        @best_score = @score if @score > @best_score
+        @result_rank = compute_rank(false)
+        if @score > @best_score
+          @best_score = @score
+          @best_rank = @result_rank
+          save_best_score
+        end
         @audio.stop_loops
         show_notice("TIME OVER", "PRESS [SPACE] OR [R] TO RETRY", [255, 110, 90], 99.0)
+        return
+      end
+
+      # 各種タイマー更新
+      @hit_invuln = [@hit_invuln - DT, 0.0].max
+      @boost_timer = [@boost_timer - DT, 0.0].max
+      @slipstream_amount = [@slipstream_amount - DT * 2.2, 0.0].max
+      if @near_miss_combo_timer > 0.0
+        @near_miss_combo_timer -= DT
+        if @near_miss_combo_timer <= 0.0
+          @near_miss_combo = 0
+          @near_miss_combo_timer = 0.0
+        end
+      end
+
+      # スピンクラッシュ中は操作不能で減速＆回転しながら道路中央側へ滑る
+      if @crash_timer > 0.0
+        update_racing_crash
         return
       end
 
@@ -350,13 +461,26 @@ module SuncoastRun
           @gear = 1
         end
       else
-        if Zenoo::Input.key_push?(:shift) || Zenoo::Input.key_push?(:x) || Zenoo::Input.key_push?(:z)
+        if input_shift_push?
+          old_gear = @gear
           @gear = (@gear == 1) ? 2 : 1
           @audio.play_shift
+          # MT パーフェクトシフトボーナス (LO -> HI, 高回転域)
+          if old_gear == 1 && @gear == 2 && @rpm_norm >= 0.84 && @rpm_norm <= 0.99 && @speed > MAX_SPEED_LO * 0.75
+            @boost_timer = 0.65 if @boost_timer < 0.65
+            @audio.play_boost
+            @score += (800 * stage_score_mult).to_i
+            show_notice("PERFECT SHIFT!", "SPEED BOOST", [120, 245, 195], 0.8)
+          end
         end
       end
 
-      seg = find_segment(@z)
+      # 自車位置基準のセグメントと坂道勾配 (分岐終端の4セグメントでも次ステージ split=0.0 を誤参照しない)
+      p_z_cur = @z + PLAYER_Z
+      seg = find_stage_segment(p_z_cur)
+      seg_ahead = find_stage_segment(p_z_cur + SEG_LEN)
+      slope_dy = (seg_ahead.y - seg.y) / SEG_LEN
+      @road_slope = clamp_f(slope_dy, -0.40, 0.40)
       spd_norm = @speed / MAX_SPEED_HI
 
       # 路面からどれくらい外れているか (分岐考慮)
@@ -364,15 +488,38 @@ module SuncoastRun
       is_offroad = lane_dist > 1.05
       @offroad_amount = is_offroad ? clamp_f((lane_dist - 1.05) * 1.4, 0.0, 1.0) : 0.0
 
-      # 加速・減速
-      max_spd = (@gear == 1) ? MAX_SPEED_LO : MAX_SPEED_HI
+      # 加速・減速 (スリップストリーム & ブースト & 勾配考慮)
+      base_max = (@gear == 1) ? MAX_SPEED_LO : MAX_SPEED_HI
+      max_spd = base_max
+      accel_mult = 1.0
+      if !is_offroad
+        # 長い登りで重み、長い下りで伸びを感じられるように実効最高速を調整
+        slope_spd_mod = -@road_slope * 2600.0
+        max_spd = [max_spd + slope_spd_mod, MAX_SPEED_LO * 0.75].max if @gear == 2
+        if @gear == 2
+          if @slipstream_amount > 0.1
+            slip_cap = (MAX_SPEED_HI + (MAX_SPEED_SLIP - MAX_SPEED_HI) * @slipstream_amount) + slope_spd_mod
+            max_spd = slip_cap if slip_cap > max_spd
+            accel_mult += 0.25 * @slipstream_amount
+          end
+          if @boost_timer > 0.0
+            boost_cap = MAX_SPEED_BOOST + slope_spd_mod
+            max_spd = boost_cap if boost_cap > max_spd
+            accel_mult += 0.30
+          end
+        elsif @boost_timer > 0.0
+          accel_mult += 0.28
+        end
+      end
+
       accel = (@gear == 1) ? ACCEL_LO : (ACCEL_HI * (0.48 + 0.52 * [spd_norm, 0.25].max))
+      accel *= accel_mult
       if throttle && !brake
         if @speed < max_spd
           @speed += accel * DT
           @speed = max_spd if @speed > max_spd
         else
-          @speed -= COAST_DECEL * 1.4 * DT
+          @speed -= COAST_DECEL * 1.35 * DT
         end
       elsif brake
         @speed -= BRAKE_DECEL * DT
@@ -380,31 +527,51 @@ module SuncoastRun
         @speed -= COAST_DECEL * DT
       end
 
+      # 坂道による自然な加減速 (上りで微減速、下りで微加速)
+      @speed -= @road_slope * 1850.0 * DT
+
       # オフロード抵抗
       if is_offroad && @speed > OFFROAD_MAX
         @speed -= OFFROAD_DECEL * DT
         @speed = OFFROAD_MAX if @speed < OFFROAD_MAX
       end
       @speed = 0.0 if @speed < 0.0
+      spd_norm = @speed / MAX_SPEED_HI
 
       # RPM 計算
-      gear_top = (@gear == 1) ? MAX_SPEED_LO : MAX_SPEED_HI
+      gear_top = (@gear == 1) ? MAX_SPEED_LO : MAX_SPEED_SLIP
       gear_floor = (@gear == 1) ? 0.0 : (MAX_SPEED_LO * 0.45)
       raw_rpm = (@speed - gear_floor) / [gear_top - gear_floor, 1.0].max
       raw_rpm = clamp_f(raw_rpm, 0.14, 1.0)
       @rpm_norm += (raw_rpm - @rpm_norm) * 0.22
 
-      # ドリフト判定 (高速 + 強ステア + 強カーブ/ブレーキ)
+      # ドリフト判定 & ドリフトブーストチャージ
+      prev_drift = @drift_amount
       drift_trig = (spd_norm > 0.52 && steer_in.abs > 0.4 && (seg.curve.abs > 1.3 || brake))
       target_drift = drift_trig ? clamp_f(steer_in.abs * (0.55 + spd_norm * 0.45), 0.0, 1.0) : 0.0
       @drift_amount += (target_drift - @drift_amount) * 0.16
 
+      if @drift_amount > 0.45 && !is_offroad
+        @drift_charge += DT
+      elsif prev_drift > 0.35 && @drift_amount <= 0.35
+        if @drift_charge >= 0.45 && !is_offroad
+          @boost_timer = 0.85 if @boost_timer < 0.85
+          @audio.play_boost
+          @score += (600 * stage_score_mult).to_i
+          show_notice("DRIFT BOOST!", "CORNER EXIT ACCEL", [255, 218, 86], 0.9)
+        end
+        @drift_charge = 0.0
+      elsif @drift_amount <= 0.25 && @drift_charge > 0.0
+        @drift_charge = [@drift_charge - DT * 1.5, 0.0].max
+      end
+
       # 横移動 (ステア + 遠心力)
       dx = DT * STEER_SPEED * spd_norm
-      steer_grip = 1.0 + @drift_amount * 0.34
+      steer_grip = 1.0 + @drift_amount * 0.36
       @player_x += steer_in * dx * steer_grip
-      @player_x -= dx * spd_norm * seg.curve * CENTRIFUGAL * (1.0 - @drift_amount * 0.18)
-      @player_x = clamp_f(@player_x, -2.95, 2.95)
+      @player_x -= dx * spd_norm * seg.curve * CENTRIFUGAL * (1.0 - @drift_amount * 0.20)
+      max_x = 2.45 + seg.split
+      @player_x = clamp_f(@player_x, -max_x, max_x)
 
       # ステア見た目の補間
       target_sv = steer_in * (1.35 + @drift_amount * 0.75)
@@ -413,31 +580,80 @@ module SuncoastRun
       # スカイパララックス & 路面振動
       @sky_scroll += (seg.curve * spd_norm) * 0.0085
       road_vib = Math.sin(@frame * 0.8) * (0.6 + spd_norm * 1.1)
-      off_vib  = is_offroad ? (Math.sin(@frame * 1.9) * 4.5 * spd_norm) : 0.0
+      off_vib  = is_offroad ? (Math.sin(@frame * 1.9) * 4.8 * spd_norm) : 0.0
       @bounce_y = road_vib + off_vib
 
       # スモーク・砂煙パーティクル放出
-      if (@drift_amount > 0.32 || (is_offroad && spd_norm > 0.25)) && (@frame % 2) == 0
+      if (@drift_amount > 0.30 || (is_offroad && spd_norm > 0.22) || @boost_timer > 0.0) && (@frame % 2) == 0
         spawn_smoke_pair(is_offroad ? 1 : 0)
       end
 
       # 前進・スコア・距離更新
       dz = @speed * DT
+      prev_p_z = @z + PLAYER_Z
       @z += dz
+      @total_z += dz
+      next_p_z = @z + PLAYER_Z
       @prev_fork_side = 0.0 if @prev_fork_side != 0.0 && @z > FORK_DEPART_SEGS * SEG_LEN
       @distance_km += dz * 0.000045
-      @score += ((@speed / MAX_SPEED_HI) * 18.0).to_i
+      @score += ((@speed / MAX_SPEED_HI) * 18.0 * stage_score_mult).to_i
 
-      # 当たり判定 & トラフィック更新
-      @hit_invuln = [@hit_invuln - DT, 0.0].max
-      check_prop_collisions(seg)
+      # 当たり判定 (全通過セグメントを走査) & トラフィック更新
+      check_prop_collisions_range(prev_p_z, next_p_z, spd_norm)
       advance_traffic(1.0)
-      check_traffic_interactions
+      check_traffic_interactions(is_offroad)
+      update_upcoming_curve
+      update_fork_guide
 
       # 音声更新
       @audio.update_vehicle_audio(true, @rpm_norm, throttle, @drift_amount, @offroad_amount, spd_norm)
 
       # ステージ終端チェック (分岐 or ゴール)
+      check_stage_end
+    end
+
+    def update_racing_crash
+      @crash_timer -= DT
+      @braking = true
+      @drift_amount = 0.0
+      @drift_charge = 0.0
+      @boost_timer = 0.0
+      @slipstream_amount = 0.0
+
+      @speed = [@speed - 9200.0 * DT, 0.0].max
+      @rpm_norm += (0.15 - @rpm_norm) * 0.20
+
+      seg = find_stage_segment(@z + PLAYER_Z)
+      road_center = (seg.split > 0.05) ? ((@player_x < 0.0) ? -seg.split : seg.split) : 0.0
+      @player_x += (road_center - @player_x) * 0.035
+      @crash_spin_angle += @crash_spin_dir * 720.0 * DT
+      @bounce_y = Math.sin(@frame * 1.8) * 3.5
+
+      if (@frame % 2) == 0
+        spawn_smoke_pair(1)
+      end
+
+      dz = @speed * DT
+      @z += dz
+      @total_z += dz
+      @distance_km += dz * 0.000045
+      @sky_scroll += (seg.curve * (@speed / MAX_SPEED_HI)) * 0.006
+
+      advance_traffic(1.0)
+      update_upcoming_curve
+      update_fork_guide
+      @audio.update_vehicle_audio(true, @rpm_norm, false, 0.65, 0.5, @speed / MAX_SPEED_HI)
+
+      if @crash_timer <= 0.0
+        @crash_timer = 0.0
+        @crash_spin_angle = 0.0
+        @steer_visual = 0.0
+      end
+
+      check_stage_end
+    end
+
+    def check_stage_end
       st = current_stage
       if st[:left_next].nil?
         if @z >= CHECKPOINT_SEG * SEG_LEN
@@ -451,7 +667,7 @@ module SuncoastRun
     end
 
     def update_ending
-      if Zenoo::Input.key_push?(:r) || Zenoo::Input.key_push?(:space) || Zenoo::Input.key_push?(:enter)
+      if Zenoo::Input.key_push?(:r) || input_start_push? || Zenoo::Input.mouse_push?(:left)
         start_countdown
         return
       end
@@ -461,12 +677,18 @@ module SuncoastRun
       end
 
       @speed = [@speed - 3600.0 * DT, 0.0].max
-      @z += @speed * DT
-      seg = find_segment(@z)
+      dz = @speed * DT
+      @z += dz
+      @total_z += dz
+      seg = find_segment(@z + PLAYER_Z)
       @player_x += (0.0 - @player_x) * 0.04
       @steer_visual *= 0.90
       @drift_amount = 0.0
       @offroad_amount = 0.0
+      @slipstream_amount = 0.0
+      @boost_timer = 0.0
+      @crash_timer = 0.0
+      @crash_spin_angle = 0.0
       @braking = (@mode == :goal && @speed > 200.0)
       @sky_scroll += (seg.curve * (@speed / MAX_SPEED_HI)) * 0.006
       @bounce_y = Math.sin(@frame * 0.5) * (@speed / MAX_SPEED_HI) * 1.2
@@ -474,115 +696,327 @@ module SuncoastRun
     end
 
     def transition_to_stage(next_id, chosen_side, extend_time:)
+      old_z = @z
       @player_x -= chosen_side * FORK_SPLIT_END
       @player_x = clamp_f(@player_x, -1.6, 1.6)
       @prev_fork_side = -chosen_side
       @z -= @course.stage_length_z
+      prev_tier = STAGES[@stage_id][:tier]
       @stage_id = next_id
       @route_history << next_id
 
       if extend_time
-        @checkpoint_times << @stage_lap_time
+        lap = @stage_lap_time
+        @checkpoint_times << lap
         @stage_lap_time = 0.0
-        @time_left += EXTEND_TIME
-        @score += 5000
+        ext = (prev_tier == 0) ? EXTEND_TIME_1 : EXTEND_TIME_2
+        @time_left += ext
+        @last_warn_sec = 99
+        bonus = (5000 * STAGES[next_id][:score_mult]).to_i
+        @score += bonus
         @audio.play_extend
         st = STAGES[next_id]
-        show_notice("EXTEND TIME +#{EXTEND_TIME.to_i}s!", "#{st[:code]}: #{st[:name]}", [110, 245, 165], 2.8)
+        show_notice(
+          "EXTEND TIME +#{ext.to_i}s!",
+          format("%s: %s  (SPLIT %.2fs)", st[:code], st[:name], lap),
+          [110, 245, 165],
+          2.8
+        )
       end
 
-      @traffic = @course.spawn_traffic_for_stage(next_id)
+      carry = []
+      i = 0
+      while i < @traffic.length
+        car = @traffic[i]
+        if car.z > old_z && (car.fork_side * chosen_side) > 0.0
+          car.z -= @course.stage_length_z
+          if car.z >= -4.0 * SEG_LEN
+            car.x = car.lane_offset
+            car.near_miss_cd = 0.0
+            carry << car
+          end
+        end
+        i += 1
+      end
+
+      @traffic = carry
+      target_count = STAGES[next_id][:traffic_count]
+      needed = target_count - @traffic.length
+      if needed > 0
+        si = 0
+        while si < needed
+          spawn_z = (DRAW_DISTANCE - 10 + (si * 80.0 / needed.to_f) + @rng.rand * 6.0) * SEG_LEN
+          lane = LANES[@rng.rand(4)]
+          spd = 5200.0 + @rng.rand * 3600.0 + next_id * 180.0
+          variant = @rng.rand(4)
+          side = (lane < 0.0) ? -1.0 : 1.0
+          nc = TrafficCar.new(next_id, spawn_z, lane, spd, variant, side)
+          nc.lane_change_cd = 2.0 + @rng.rand * 4.0
+          @traffic << nc
+          si += 1
+        end
+      end
+
       begin_palette_blend(next_id)
     end
 
     def trigger_goal
       @mode = :goal
       @checkpoint_times << @stage_lap_time
-      time_bonus = (@time_left * 300.0).to_i
-      @score += 15000 + time_bonus
-      @best_score = @score if @score > @best_score
+      time_bonus = (@time_left * 350.0 * stage_score_mult).to_i
+      @score += (15000 * stage_score_mult).to_i + time_bonus
+      @result_rank = compute_rank(true)
+      if @score > @best_score
+        @best_score = @score
+        @best_rank = @result_rank
+        save_best_score
+      end
       @audio.stop_loops
       @audio.play_goal
       show_notice("GOAL!! CONGRATULATIONS!", "TIME BONUS +#{time_bonus} PTS", [255, 222, 92], 99.0)
     end
 
-    def check_prop_collisions(seg)
+    # 自車位置の通過全セグメントを走査してプロップ衝突を判定 (トンネリング・位置ズレ解消)
+    def check_prop_collisions_range(prev_p_z, next_p_z, spd_norm)
       return if @hit_invuln > 0.0
 
-      props = seg.props
-      i = 0
-      while i < props.length
-        p = props[i]
-        if p.collidable
-          # 当たり判定幅
-          hit_w = (p.kind == :cottage || p.kind == :windmill || p.kind == :red_rock) ? 0.42 : 0.28
-          if (@player_x - p.offset).abs < hit_w
-            @speed *= 0.32
-            @hit_invuln = 0.95
-            @hit_flash = 1.0
-            @shake_amount = 14.0
-            push_dir = (@player_x < p.offset) ? -0.35 : 0.35
-            @player_x = clamp_f(@player_x + push_dir, -1.8, 1.8)
-            @audio.play_crash
-            show_notice("WATCH OUT!", "STAY ON THE PAVEMENT", [255, 148, 86], 1.1)
-            break
+      seg_start = (prev_p_z / SEG_LEN).floor
+      seg_end   = (next_p_z / SEG_LEN).floor
+      segs = @course.stages_segments[@stage_id]
+
+      seg_idx = seg_start
+      while seg_idx <= seg_end
+        if seg_idx >= 0 && seg_idx < STAGE_SEGS
+          seg = segs[seg_idx]
+          props = seg.props
+          i = 0
+          while i < props.length
+            p = props[i]
+            if p.collidable
+              hit_w = (p.kind == :cottage || p.kind == :windmill || p.kind == :red_rock) ? 0.44 : 0.30
+              if (@player_x - p.offset).abs < hit_w
+                road_center = (seg.split > 0.05) ? ((@player_x < 0.0) ? -seg.split : seg.split) : 0.0
+                push_dir = (@player_x < p.offset) ? -0.40 : 0.40
+                @player_x = clamp_f(@player_x + push_dir, road_center - 1.9, road_center + 1.9)
+
+                if spd_norm > 0.45
+                  # 高速域: スピンクラッシュ
+                  @crash_timer = 1.05
+                  @crash_spin_dir = (@player_x < p.offset) ? -1.0 : 1.0
+                  @crash_spin_angle = 0.0
+                  @speed *= 0.22
+                  @hit_invuln = 2.2
+                  @hit_flash = 1.0
+                  @shake_amount = 18.0
+                  @near_miss_combo = 0
+                  @near_miss_combo_timer = 0.0
+                  spawn_smoke_pair(1)
+                  spawn_smoke_pair(1)
+                  @audio.play_crash
+                  show_notice("CRASH!!", "BIG TIME LOSS!", [255, 92, 74], 1.3)
+                else
+                  # 低速域: 軽い接触
+                  @speed *= 0.55
+                  @hit_invuln = 0.7
+                  @hit_flash = 0.65
+                  @shake_amount = 9.0
+                  @audio.play_bump
+                  show_notice("WATCH OUT!", "STAY ON THE PAVEMENT", [255, 148, 86], 1.0)
+                end
+                return
+              end
+            end
+            i += 1
           end
         end
-        i += 1
+        seg_idx += 1
       end
     end
 
+    # ローリングリスポーン + 簡易車線変更 AI
     def advance_traffic(mult)
-      max_z = @course.stage_length_z - 6.0 * SEG_LEN
+      behind_limit = @z - 12.0 * SEG_LEN
+      max_spawn_z = (CHECKPOINT_SEG - 16) * SEG_LEN
+      cars = @traffic
       i = 0
-      while i < @traffic.length
-        car = @traffic[i]
+      while i < cars.length
+        car = cars[i]
         car.near_miss_cd = [car.near_miss_cd - DT, 0.0].max
+        car.bump_cd = [car.bump_cd - DT, 0.0].max
         car.z += car.speed * DT * mult
-        if car.z > max_z
-          car.z = 16.0 * SEG_LEN + (i % 5) * 3.0 * SEG_LEN
-          car.near_miss_cd = 0.0
+
+        if car.z < behind_limit
+          # プレイヤー前方の可視外奥へ再配置 (他車との重複を簡易回避)
+          new_z = @z + (DRAW_DISTANCE - 8 + @rng.rand * 28) * SEG_LEN
+          if new_z <= max_spawn_z
+            lane = LANES[@rng.rand(4)]
+            tries = 0
+            while tries < 4
+              overlap = false
+              j = 0
+              while j < cars.length
+                if j != i
+                  other = cars[j]
+                  if (other.z - new_z).abs < 10.0 * SEG_LEN && (other.lane_offset - lane).abs < 0.25
+                    overlap = true
+                    break
+                  end
+                end
+                j += 1
+              end
+              break unless overlap
+              lane = LANES[(tries + i) % 4]
+              new_z += 5.0 * SEG_LEN
+              tries += 1
+            end
+            new_z = max_spawn_z if new_z > max_spawn_z
+            car.z = new_z
+            car.lane_offset = lane
+            car.target_lane = lane
+            car.near_miss_cd = 0.0
+            car.lane_change_cd = 2.0 + @rng.rand * 3.5
+            seg_new = find_segment(new_z)
+            if seg_new.split > 0.1
+              car.fork_side = (@rng.rand < 0.5) ? -1.0 : 1.0
+            else
+              car.fork_side = (lane < 0.0) ? -1.0 : 1.0
+            end
+          end
         end
+
         seg = find_segment(car.z)
+        dz_from_cam = car.z - @z
+
+        # 簡易車線変更 AI (前方 60..145 セグメント・非分岐区間)
+        if dz_from_cam > 60.0 * SEG_LEN && dz_from_cam < 145.0 * SEG_LEN && seg.split < 0.05
+          car.lane_change_cd -= DT
+          need_change = false
+          if car.lane_change_cd <= 0.0
+            # 前方同レーンに遅い車がいたら車線変更を促す
+            j = 0
+            while j < cars.length
+              if j != i
+                other = cars[j]
+                odz = other.z - car.z
+                if odz > 0.0 && odz < 18.0 * SEG_LEN && (other.target_lane - car.target_lane).abs < 0.25 && other.speed < car.speed
+                  need_change = true
+                  break
+                end
+              end
+              j += 1
+            end
+            if need_change || @rng.rand < 0.12
+              cand = LANES[@rng.rand(4)]
+              car.target_lane = cand if (cand - car.lane_offset).abs <= 0.55
+            end
+            car.lane_change_cd = 2.5 + @rng.rand * 4.0
+          end
+        end
+
+        # target_lane へ滑らかに寄せる
+        car.lane_offset += (car.target_lane - car.lane_offset) * (DT * 1.4)
         car.x = car.lane_offset + car.fork_side * seg.split
         i += 1
       end
     end
 
-    def check_traffic_interactions
-      # プレイヤーとほぼ同じ Z 位置のトラフィック車をチェック
+    def check_traffic_interactions(is_offroad)
       p_z = @z + PLAYER_Z
+      slip_hit = 0.0
       i = 0
       while i < @traffic.length
         car = @traffic[i]
         dz = car.z - p_z
         dx = (car.x - @player_x).abs
 
-        # スリップストリーム (真後ろ 1200 単位以内)
-        if dz > 140.0 && dz < 1200.0 && dx < 0.26 && @speed > car.speed
-          @speed = [@speed + 950.0 * DT, MAX_SPEED_HI].min
+        # スリップストリーム (真後ろ 180..1850 単位)
+        if dz > 180.0 && dz < 1850.0 && dx < 0.34 && @speed > car.speed * 0.9 && !is_offroad
+          strength = 1.0 - (dz - 180.0) / 1670.0
+          strength = clamp_f(strength * 1.25, 0.25, 1.0)
+          slip_hit = strength if strength > slip_hit
         end
 
-        # 接触判定
-        if dz.abs < 180.0 && dx < 0.34
-          if @hit_invuln <= 0.0
-            @speed = [car.speed * 0.72, @speed * 0.45].max
+        # 接触判定 (真後ろ追突 vs 側面かすり)
+        if dz > 35.0 && dz < 195.0 && dx < 0.28
+          # 真後ろからの追突
+          if @hit_invuln <= 0.0 && car.bump_cd <= 0.0
+            @speed = [car.speed * 0.78, @speed * 0.48].max
             @hit_invuln = 0.75
-            @hit_flash = 0.8
-            @shake_amount = 10.0
-            @player_x += (@player_x < car.x) ? -0.18 : 0.18
+            car.bump_cd = 0.6
+            car.z += 120.0
+            @hit_flash = 0.85
+            @shake_amount = 13.0
+            @player_x += (@player_x < car.x) ? -0.22 : 0.22
+            @near_miss_combo = 0
+            @near_miss_combo_timer = 0.0
+            spawn_smoke_pair(0)
             @audio.play_bump
           end
-        elsif dz.abs < 200.0 && dx >= 0.34 && dx < 0.62 && car.near_miss_cd <= 0.0 && @speed > car.speed + 2400.0
-          # ニアミス追い抜きボーナス!
+        elsif dz.abs < 185.0 && dx < 0.36
+          # 側面接触
+          if @hit_invuln <= 0.0 && car.bump_cd <= 0.0
+            @speed *= 0.78
+            @hit_invuln = 0.45
+            car.bump_cd = 0.5
+            @hit_flash = 0.55
+            @shake_amount = 7.5
+            @player_x += (@player_x < car.x) ? -0.20 : 0.20
+            @audio.play_bump
+          end
+        elsif dz.abs < 210.0 && dx >= 0.36 && dx < 0.74 && car.near_miss_cd <= 0.0 && @speed > car.speed + 2000.0 && @crash_timer <= 0.0
+          # ニアミス追い抜きコンボボーナス!
           car.near_miss_cd = 3.0
           @near_miss_count += 1
-          @score += 500
-          @audio.play_nearmiss
-          show_notice("NEAR MISS! +500", "GREAT OVERTAKE", [120, 238, 255], 1.1)
+          @near_miss_combo = (@near_miss_combo < NEAR_MISS_COMBO_MAX) ? (@near_miss_combo + 1) : NEAR_MISS_COMBO_MAX
+          @near_miss_combo_timer = NEAR_MISS_COMBO_TIME
+          pts = (500 * @near_miss_combo * stage_score_mult).to_i
+          @score += pts
+          @audio.play_nearmiss(@near_miss_combo)
+          if @near_miss_combo >= 2
+            show_notice("NEAR MISS x#{@near_miss_combo}! +#{pts}", "COMBO OVERTAKE", [120, 238, 255], 1.1)
+          else
+            show_notice("NEAR MISS! +#{pts}", "GREAT OVERTAKE", [120, 238, 255], 1.0)
+          end
         end
 
         i += 1
+      end
+
+      if slip_hit > 0.0
+        @slipstream_amount += (slip_hit - @slipstream_amount) * 0.18
+      end
+    end
+
+    # 前方 18..58 セグメントを先読みして最大カーブを予告
+    def update_upcoming_curve
+      base_idx = ((@z + PLAYER_Z) / SEG_LEN).floor
+      best_c = 0.0
+      best_dist = 999
+      d = 18
+      while d <= 58
+        seg = @course.get_segment(@stage_id, base_idx + d, current_chosen_side)
+        if seg.split < 0.05 && seg.curve.abs > best_c.abs
+          best_c = seg.curve
+          best_dist = d
+        end
+        d += 2
+      end
+      @upcoming_curve = best_c
+      @upcoming_curve_dist = best_dist
+    end
+
+    def update_fork_guide
+      st = current_stage
+      if st[:left_next].nil?
+        @fork_guide_alpha = 0.0
+        return
+      end
+      guide_start = (FORK_START_SEG - 120) * SEG_LEN
+      if @z >= guide_start
+        t = (@z - guide_start) / (40.0 * SEG_LEN)
+        @fork_guide_alpha = clamp_f(t, 0.0, 1.0)
+      else
+        @fork_guide_alpha = 0.0
       end
     end
 
@@ -628,6 +1062,13 @@ module SuncoastRun
       @course.get_segment(@stage_id, idx, current_chosen_side)
     end
 
+    def find_stage_segment(world_z)
+      idx = (world_z / SEG_LEN).floor
+      idx = 0 if idx < 0
+      idx = STAGE_SEGS - 1 if idx >= STAGE_SEGS
+      @course.stages_segments[@stage_id][idx]
+    end
+
     def road_distance_u(px, split)
       if split <= 0.01
         px.abs
@@ -645,12 +1086,36 @@ module SuncoastRun
       @notice_timer = duration
     end
 
+    def input_start_push?
+      Zenoo::Input.key_push?(:space) ||
+        Zenoo::Input.key_push?(:enter) ||
+        Zenoo::Input.key_push?(:kp_enter) ||
+        Zenoo::Input.gamepad_button_push?(:a) ||
+        Zenoo::Input.gamepad_button_push?(:start)
+    end
+
     def input_throttle?
-      Zenoo::Input.key_pressed?(:up) || Zenoo::Input.key_pressed?(:w) || Zenoo::Input.gamepad_button_pressed?(:a)
+      Zenoo::Input.key_pressed?(:up) ||
+        Zenoo::Input.key_pressed?(:w) ||
+        Zenoo::Input.action_pressed?(:accel) ||
+        Zenoo::Input.gamepad_button_pressed?(:a) ||
+        Zenoo::Input.gamepad_axis(:rt) > 0.25
     end
 
     def input_brake?
-      Zenoo::Input.key_pressed?(:down) || Zenoo::Input.key_pressed?(:s) || Zenoo::Input.gamepad_button_pressed?(:b)
+      Zenoo::Input.key_pressed?(:down) ||
+        Zenoo::Input.key_pressed?(:s) ||
+        Zenoo::Input.action_pressed?(:brake) ||
+        Zenoo::Input.gamepad_button_pressed?(:b) ||
+        Zenoo::Input.gamepad_axis(:lt) > 0.25
+    end
+
+    def input_shift_push?
+      Zenoo::Input.key_push?(:shift) ||
+        Zenoo::Input.key_push?(:x) ||
+        Zenoo::Input.key_push?(:z) ||
+        Zenoo::Input.action_push?(:shift) ||
+        Zenoo::Input.gamepad_button_push?(:x)
     end
 
     def input_steer

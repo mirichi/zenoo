@@ -35,6 +35,7 @@ DOCS_MAP = {
   "shell_sound.html" => "sound",
   "shell_sound_generator.html" => "sound_generator",
   "shell_sprite_animation.html" => "sprite_animation",
+  "shell_suncoast_run.html" => "suncoast_run",
   "shell_tween.html" => "tween",
   "shell_zero_gravity.html" => "zero_gravity"
 }.freeze
@@ -206,6 +207,13 @@ DEMOS = {
     heading: "ZENOO DIAGONAL SPRITE &amp; MULTI-LAYER TILEMAP",
     desc: "斜め4方向スプライト (右下/右上) &amp; 行単位多層YソートTilemap | Powered by Spinel AOT",
     src: "https://github.com/mirichi/zenoo/blob/master/examples/demo_sprite_animation.rb",
+    menu: false
+  },
+  "shell_suncoast_run.html" => {
+    title: "SUNCOAST RUN — Coastal Highway Racer (Spinel Wasm)",
+    heading: "SUNCOAST RUN — COASTAL HIGHWAY RACER",
+    desc: "Classic Open-Top Pseudo-3D Arcade Racer &bull; GLSL Shaders &amp; YM2151 FM Synth | Powered by Spinel AOT &amp; WebGL 2.0",
+    src: "https://github.com/mirichi/zenoo/blob/master/examples/game_suncoast_run.rb",
     menu: false
   },
   "shell_tween.html" => {

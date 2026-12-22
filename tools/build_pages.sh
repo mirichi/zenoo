@@ -103,6 +103,7 @@ DEMOS=(
     "procedural_runner|Procedural Runner & Sword IK Demo|procedural_runner|examples/demo_procedural_runner.rb|examples/web/shell_procedural_runner.html"
     "neon_abyss|NEON ABYSS: Luminous Leviathan & 2D GI|neon_abyss|examples/demo_neon_abyss.rb|examples/web/shell_neon_abyss.html"
     "jelly_slice|Jelly Slice Soft-Body Puzzle|jelly_slice|examples/game_jelly_slice.rb|examples/web/shell_jelly_slice.html"
+    "suncoast_run|SUNCOAST RUN: Coastal Highway Racer|suncoast_run|examples/game_suncoast_run.rb|examples/web/shell_suncoast_run.html"
 )
 
 # ターゲット検証 (all または定義済みターゲットか)
@@ -314,4 +315,5 @@ echo " ParticleEd : ${DOCS_DIR}/particle_editor/index.html"
 echo " ProcRunner : ${DOCS_DIR}/procedural_runner/index.html"
 echo " NeonAbyss  : ${DOCS_DIR}/neon_abyss/index.html"
 echo " JellySlice : ${DOCS_DIR}/jelly_slice/index.html"
+echo " SuncoastRun: ${DOCS_DIR}/suncoast_run/index.html"
 echo "=========================================================="

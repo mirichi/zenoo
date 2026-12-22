@@ -21,25 +21,33 @@ module SuncoastRun
   # 走行物理・スピード定数 (ワールド座標/秒、表示最高速 293 km/h)
   MAX_SPEED_LO    = 11600.0
   MAX_SPEED_HI    = 16600.0
+  MAX_SPEED_SLIP  = MAX_SPEED_HI * 1.075
+  MAX_SPEED_BOOST = MAX_SPEED_HI * 1.045
   KMH_PER_WORLD   = 293.0 / MAX_SPEED_HI
-  ACCEL_LO        = 5400.0
-  ACCEL_HI        = 3850.0
-  BRAKE_DECEL     = 13500.0
-  COAST_DECEL     = 1550.0
-  OFFROAD_DECEL   = 8200.0
-  OFFROAD_MAX     = 7600.0
-  CENTRIFUGAL     = 0.36
-  STEER_SPEED     = 2.65
+  ACCEL_LO        = 5600.0
+  ACCEL_HI        = 4100.0
+  BRAKE_DECEL     = 14000.0
+  COAST_DECEL     = 1650.0
+  OFFROAD_DECEL   = 9800.0
+  OFFROAD_MAX     = 6800.0
+  CENTRIFUGAL     = 0.42
+  STEER_SPEED     = 2.75
   PLAYER_Z        = CAMERA_HEIGHT * CAMERA_DEPTH # カメラから自車までのワールドZ距離
 
   # ゲーム時間・スコアルール
-  INITIAL_TIME    = 65.0
-  EXTEND_TIME     = 30.0
-  STAGE_SEGS       = 420
-  FORK_START_SEG   = 305
-  CHECKPOINT_SEG   = 412
+  INITIAL_TIME     = 42.0
+  EXTEND_TIME_1    = 30.0
+  EXTEND_TIME_2    = 28.0
+  STAGE_SEGS       = 2100
+  FORK_START_SEG   = 1820
+  CHECKPOINT_SEG   = 2075
   FORK_SPLIT_END   = 1.56
-  FORK_DEPART_SEGS = 75
+  FORK_DEPART_SEGS = 120
+
+  # タイトル画面 UI ヒット領域 (game.rb と renderer.rb で共有)
+  TITLE_BGM_RECT   = [350.0, 262.0, 580.0, 58.0].freeze
+  TITLE_TRANS_RECT = [350.0, 324.0, 580.0, 36.0].freeze
+  TITLE_START_RECT = [380.0, 412.0, 520.0, 64.0].freeze
 
   # 6エリアのステージ定義 (OutRun 式ピラミッド分岐: 1 -> 2 -> 3)
   # road_style: 0.0=海岸砂浜(右海), 1.0=高原芝生, 2.0=黄金牧草地, 3.0=赤土渓谷, 4.0=薄暮港湾(右海+ヘッドライト)
@@ -50,10 +58,15 @@ module SuncoastRun
       name: "COCONUT BEACH",
       sub: "SUNLIT COASTAL HIGHWAY",
       tier: 0,
+      difficulty: "START",
+      score_mult: 1.0,
+      traffic_count: 14,
       left_next: 1,
       right_next: 2,
       left_label: "ALPINE PASS",
       right_label: "SUNSET BAY",
+      left_diff: "EASY",
+      right_diff: "HARD",
       road_style: 0.0,
       coast_mode: 1.0,      # 1.0=右側海, 0.0=陸地
       headlight: 0.0,
@@ -86,10 +99,15 @@ module SuncoastRun
       name: "ALPINE PASS",
       sub: "FRESH MOUNTAIN BREEZE",
       tier: 1,
+      difficulty: "EASY",
+      score_mult: 1.2,
+      traffic_count: 16,
       left_next: 3,
       right_next: 4,
       left_label: "OLD MILL VALLEY",
       right_label: "RED ROCK CANYON",
+      left_diff: "EASY",
+      right_diff: "NORMAL",
       road_style: 1.0,
       coast_mode: 0.0,
       headlight: 0.0,
@@ -122,10 +140,15 @@ module SuncoastRun
       name: "SUNSET BAY",
       sub: "GOLDEN HOUR COASTLINE",
       tier: 1,
+      difficulty: "HARD",
+      score_mult: 1.5,
+      traffic_count: 17,
       left_next: 4,
       right_next: 5,
       left_label: "RED ROCK CANYON",
       right_label: "HARBOR TWILIGHT",
+      left_diff: "NORMAL",
+      right_diff: "HARD",
       road_style: 0.0,
       coast_mode: 1.0,
       headlight: 0.15,
@@ -158,10 +181,15 @@ module SuncoastRun
       name: "OLD MILL VALLEY",
       sub: "GOLDEN WHEAT MEADOWS",
       tier: 2,
+      difficulty: "EASY",
+      score_mult: 1.3,
+      traffic_count: 16,
       left_next: nil,
       right_next: nil,
       left_label: nil,
       right_label: nil,
+      left_diff: nil,
+      right_diff: nil,
       road_style: 2.0,
       coast_mode: 0.0,
       headlight: 0.0,
@@ -194,10 +222,15 @@ module SuncoastRun
       name: "RED ROCK CANYON",
       sub: "SUNBAKED DESERT MESA",
       tier: 2,
+      difficulty: "NORMAL",
+      score_mult: 1.6,
+      traffic_count: 18,
       left_next: nil,
       right_next: nil,
       left_label: nil,
       right_label: nil,
+      left_diff: nil,
+      right_diff: nil,
       road_style: 3.0,
       coast_mode: 0.0,
       headlight: 0.10,
@@ -230,10 +263,15 @@ module SuncoastRun
       name: "HARBOR TWILIGHT",
       sub: "COASTAL LIGHTHOUSE BAY",
       tier: 2,
+      difficulty: "HARD",
+      score_mult: 2.0,
+      traffic_count: 19,
       left_next: nil,
       right_next: nil,
       left_label: nil,
       right_label: nil,
+      left_diff: nil,
+      right_diff: nil,
       road_style: 4.0,
       coast_mode: 1.0,
       headlight: 0.95,
@@ -259,48 +297,6 @@ module SuncoastRun
       curb_b:      [0.88, 0.88, 0.90, 1.0],
       lane_color:  [0.95, 0.90, 0.72, 1.0],
       sun_tint:    [0.72, 0.78, 0.95, 1.0]
-    }
-  ].freeze
-
-  # ============================================================================
-  # FM (YM2151) オリジナル BGM 3曲 (爽快アーケード・ドライブサウンド)
-  # ============================================================================
-  BGM_TRACKS = [
-    {
-      title: "1. BREEZE HIGHWAY",
-      sub: "SUNNY COASTAL POP",
-      mml: <<~MML
-        A t136 @synth_brass pC v13 q7 o4 l8 e4 g4 a4. b8 >c4 <b8a8 g4 e4 | f4. g8 a4 >c4 <b4. a8 g4 r4 L >c4. <b8 a4 g4 e4 g8a8 g4 r4 | f4 g4 a4 >c4 <b4. a8 g4 r4 | e4. g8 a4 b4 >c4 d4 c4 <b4 | a4. g8 f4 g4 e1
-        B t136 @epiano pL v10 q7 o4 l8 r1 r1 L [c e g >c<]2 [<a >c e a<]2 | [<f a >c f<]2 [<g b >d g<]2 | [c e g >c<]2 [<a >c e a<]2 | [<f a >c f<]2 [<g b >d g<]2
-        C t136 @slap_bass pC v14 q6 o2 l8 c4 g4 c4 g4 | f4 >c4< g4 >d4 L [c8>c8<c8>c8<]2 [<a8>a8<a8>a8<]2 | [f8>f8<f8>f8<]2 [g8>g8<g8>g8<]2 | [c8>c8<c8>c8<]2 [<a8>a8<a8>a8<]2 | [f8>f8<f8>f8<]2 [g8>g8<g8>g8<]2
-        D t136 @lead_saw pR v11 q7 o5 l8 r1 r1 L e4. d8 c4 <b4 a4 >c8<b8 a4 r4 | a4 b4 >c4 e4 d4. c8 <b4 r4 | g4. a8 b4 >d4 e4 f4 e4 d4 | c4. <b8 a4 b4 g1
-        E t136 @kick pC v15 q6 o2 l4 c c c c | c c c8c8 c4 L [c c c c]4 [c c c c]4
-        H t136 @hihat pR v11 q5 o5 l8 [c c pC @snare c pR @hihat c]2 [c c pC @snare c pR @hihat c]2 L [[c c pC @snare c pR @hihat c]2]4
-      MML
-    },
-    {
-      title: "2. SUNSET BOULEVARD",
-      sub: "MELLOW FUSION CRUISE",
-      mml: <<~MML
-        A t124 @epiano pC v13 q7 o4 l8 r2. g8a8 b4 >d4 c4 <b4 | a4. g8 e2 L d4 e8g8 a4. g8 e4 d4 c4 r4 | f4 g8a8 g4 e4 d4. e8 c4 r4 | a4 >c4 d4. c8 <b4 g4 e4 r4 | f4. g8 a4 b4 >c2 <b2
-        B t124 @strings pL v9 q7 o4 l1 c1 | <a1 L f1 | g1 | e1 | f2 g2
-        C t124 @fm_bass pC v14 q7 o2 l8 c4. g8 >c4< g4 | a4. e8 a4 r4 L f4. >c8< f4 c4 | g4. >d8< g4 d4 | e4. b8 e4 b4 | f4 >c4< g4 >d4
-        D t124 @bell pR v10 q7 o5 l8 r1 r1 L r4 c8e8 g4 r4 | r4 d8f8 e4 r4 | r4 e8g8 b4 r4 | r4 f8a8 g4 r4
-        E t124 @kick pC v14 q6 o2 l4 c r8c8 c r4 | c r8c8 c r4 L [c r8c8 c r8c8]4
-        H t124 @hihat pR v10 q5 o5 l8 [c c pC @snare c pR @hihat c c]2 L [[c c pC @snare c pR @hihat c c]1]4
-      MML
-    },
-    {
-      title: "3. COASTLINE EXPRESS",
-      sub: "TURBO WINDING DRIVE",
-      mml: <<~MML
-        A t148 @lead_saw pC v14 q7 o4 l8 a4 >c8d8 e4 d8c8 <b4 >d8e8 g4 e4 L a4. g8 e4 d4 c4 d8e8 d4 <b4 | a4 >c4 d4 e4 g4. e8 d4 r4 | f4. e8 d4 c4 <b4 >d4 e4 g4 | a4. g8 e4 d4 c4 <b4 a4 r4
-        B t148 @synth_brass pL v11 q6 o4 l4 r1 r1 L a2 g2 | f2 g2 | f2 g2 | a2 e2
-        C t148 @slap_bass pC v14 q6 o2 l8 a r a r g r g r | f r f r e r e r L [a8>a8<a8>a8<]2 [g8>g8<g8>g8<]2 | [f8>f8<f8>f8<]2 [g8>g8<g8>g8<]2 | [f8>f8<f8>f8<]2 [e8>e8<e8>e8<]2 | [a8>a8<a8>a8<]2 [e8>e8<e8>e8<]2
-        D t148 @organ pR v10 q7 o3 l2 a g | f e L a g | f g | f e | a e
-        E t148 @kick pC v15 q6 o2 l4 c c c c | c c c8c8 c4 L [c c c c]4 [c c c c]4
-        H t148 @hihat pR v12 q5 o5 l8 [c c pC @snare c pR @hihat c]4 L [[c c pC @snare c pR @hihat c]2]4
-      MML
     }
   ].freeze
 end
