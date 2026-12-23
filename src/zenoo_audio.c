@@ -2,6 +2,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#if defined(__EMSCRIPTEN__) && defined(MA_ENABLE_AUDIO_WORKLETS)
+#include <stdatomic.h>
+#endif
 
 // stb_vorbis を先にインクルードして、miniaudio のビルトイン stb_vorbis バインディングを有効化
 #include "stb_vorbis.c"
@@ -94,7 +97,9 @@ struct ZenAudioStream {
 };
 
 struct ZenAudioMutex {
-#ifndef MA_NO_THREADING
+#if defined(__EMSCRIPTEN__) && defined(MA_ENABLE_AUDIO_WORKLETS)
+    atomic_flag flag;
+#elif !defined(MA_NO_THREADING)
     ma_mutex mutex;
 #else
     int dummy;
@@ -102,6 +107,7 @@ struct ZenAudioMutex {
 };
 
 static bool s_audio_initialized = false;
+static int s_preferred_buffer_frames = 0;
 static ma_resource_manager s_resource_manager;
 static ma_engine s_engine;
 static ZenAudioStream* s_stream_head = NULL;
@@ -133,7 +139,7 @@ int zen_audio_init(void) {
     ma_resource_manager_config rm_config = ma_resource_manager_config_init();
     rm_config.ppCustomDecodingBackendVTables = custom_backends;
     rm_config.customDecodingBackendCount = (ma_uint32)(sizeof(custom_backends) / sizeof(custom_backends[0]));
-#if defined(__EMSCRIPTEN__) && !defined(__EMSCRIPTEN_PTHREADS__)
+#if defined(__EMSCRIPTEN__)
     rm_config.jobThreadCount = 0;
     rm_config.flags |= MA_RESOURCE_MANAGER_FLAG_NO_THREADING;
 #endif
@@ -146,6 +152,9 @@ int zen_audio_init(void) {
 
     ma_engine_config engine_config = ma_engine_config_init();
     engine_config.pResourceManager = &s_resource_manager;
+    if (s_preferred_buffer_frames > 0) {
+        engine_config.periodSizeInFrames = (ma_uint32)s_preferred_buffer_frames;
+    }
 
     res = ma_engine_init(&engine_config, &s_engine);
     if (res != MA_SUCCESS) {
@@ -296,6 +305,17 @@ float zen_audio_get_master_volume(void) {
         return 1.0f;
     }
     return ma_engine_get_volume(&s_engine);
+}
+
+void zen_audio_set_buffer_frames(int frames) {
+    s_preferred_buffer_frames = (frames > 0) ? frames : 0;
+}
+
+int zen_audio_get_buffer_frames(void) {
+    if (s_audio_initialized && s_engine.pDevice && s_engine.pDevice->playback.internalPeriodSizeInFrames > 0) {
+        return (int)s_engine.pDevice->playback.internalPeriodSizeInFrames;
+    }
+    return s_preferred_buffer_frames;
 }
 
 // ==========================================
@@ -760,7 +780,9 @@ static float zen_audio_host_stream_get_volume(const ZenAudioStream* stream) {
 static ZenAudioMutex* zen_audio_host_mutex_create(void) {
     ZenAudioMutex* m = (ZenAudioMutex*)calloc(1, sizeof(ZenAudioMutex));
     if (!m) return NULL;
-#ifndef MA_NO_THREADING
+#if defined(__EMSCRIPTEN__) && defined(MA_ENABLE_AUDIO_WORKLETS)
+    atomic_flag_clear(&m->flag);
+#elif !defined(MA_NO_THREADING)
     if (ma_mutex_init(&m->mutex) != MA_SUCCESS) {
         free(m);
         return NULL;
@@ -771,14 +793,20 @@ static ZenAudioMutex* zen_audio_host_mutex_create(void) {
 
 static void zen_audio_host_mutex_destroy(ZenAudioMutex* mutex) {
     if (!mutex) return;
-#ifndef MA_NO_THREADING
+#if defined(__EMSCRIPTEN__) && defined(MA_ENABLE_AUDIO_WORKLETS)
+    (void)mutex;
+#elif !defined(MA_NO_THREADING)
     ma_mutex_uninit(&mutex->mutex);
 #endif
     free(mutex);
 }
 
 static void zen_audio_host_mutex_lock(ZenAudioMutex* mutex) {
-#ifndef MA_NO_THREADING
+#if defined(__EMSCRIPTEN__) && defined(MA_ENABLE_AUDIO_WORKLETS)
+    if (mutex) {
+        while (atomic_flag_test_and_set_explicit(&mutex->flag, memory_order_acquire)) {}
+    }
+#elif !defined(MA_NO_THREADING)
     if (mutex) ma_mutex_lock(&mutex->mutex);
 #else
     (void)mutex;
@@ -786,7 +814,11 @@ static void zen_audio_host_mutex_lock(ZenAudioMutex* mutex) {
 }
 
 static void zen_audio_host_mutex_unlock(ZenAudioMutex* mutex) {
-#ifndef MA_NO_THREADING
+#if defined(__EMSCRIPTEN__) && defined(MA_ENABLE_AUDIO_WORKLETS)
+    if (mutex) {
+        atomic_flag_clear_explicit(&mutex->flag, memory_order_release);
+    }
+#elif !defined(MA_NO_THREADING)
     if (mutex) ma_mutex_unlock(&mutex->mutex);
 #else
     (void)mutex;

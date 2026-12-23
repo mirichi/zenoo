@@ -229,6 +229,8 @@ module Zenoo
       ffi_func :zen_audio_shutdown, [], :void
       ffi_func :zen_audio_set_master_volume, [:float], :void
       ffi_func :zen_audio_get_master_volume, [], :float
+      ffi_func :zen_audio_set_buffer_frames, [:int], :void
+      ffi_func :zen_audio_get_buffer_frames, [], :int
       ffi_func :zen_sound_load_file, [:str, :int], :ptr
       ffi_func :zen_sound_clone, [:ptr], :ptr
       ffi_func :zen_ffi_sound_load_pcm, [:binstr, :int, :int, :int], :ptr

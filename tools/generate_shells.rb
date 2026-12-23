@@ -37,6 +37,7 @@ DOCS_MAP = {
   "shell_sprite_animation.html" => "sprite_animation",
   "shell_suncoast_run.html" => "suncoast_run",
   "shell_tween.html" => "tween",
+  "shell_wire_rush.html" => "wire_rush",
   "shell_zero_gravity.html" => "zero_gravity"
 }.freeze
 
@@ -144,6 +145,13 @@ DEMOS = {
     heading: "JELLY SLICE — SOFT-BODY PUZZLE",
     desc: "Pure Ruby XPBD 軟体物理 × 動的 Zenoo::Mesh 変形 × ラインスライス分裂 | Powered by Spinel AOT &amp; WebGL 2.0",
     src: "https://github.com/mirichi/zenoo/blob/master/examples/game_jelly_slice.rb",
+    menu: false
+  },
+  "shell_wire_rush.html" => {
+    title: "WIRE RUSH — One-Finger Wire Action (Spinel Wasm)",
+    heading: "WIRE RUSH — ONE-FINGER WIRE ACTION",
+    desc: "長押しでワイヤー、離して壁をぶち破れ | FBO Bloom＆空間歪み × GPU Instancing 4096破片 × Bone IK × YM2151 FM BGM | Powered by Spinel AOT &amp; WebGL 2.0",
+    src: "https://github.com/mirichi/zenoo/blob/master/examples/game_wire_rush.rb",
     menu: false
   },
   "shell_mesh_deform.html" => {

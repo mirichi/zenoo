@@ -526,6 +526,8 @@ int   zen_audio_init(void);
 void  zen_audio_shutdown(void);
 void  zen_audio_set_master_volume(float volume);
 float zen_audio_get_master_volume(void);
+void  zen_audio_set_buffer_frames(int frames);
+int   zen_audio_get_buffer_frames(void);
 
 // サウンドの生成・破棄
 ZenSound* zen_sound_load_file(const char* filepath, int stream);

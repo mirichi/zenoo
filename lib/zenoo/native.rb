@@ -1500,6 +1500,14 @@ module Zenoo
       def self.master_volume
         C.zen_audio_get_master_volume
       end
+
+      def self.buffer_frames=(frames)
+        C.zen_audio_set_buffer_frames(frames.to_i)
+      end
+
+      def self.buffer_frames
+        C.zen_audio_get_buffer_frames
+      end
     end
 
     # ==========================================

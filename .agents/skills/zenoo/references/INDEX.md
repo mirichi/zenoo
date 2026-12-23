@@ -12,7 +12,7 @@
 | [Physics](physics.md) | `require 'zenoo/ext/physics'` | Zenoo::Physics::Response, Zenoo::Physics::PairResponse, Zenoo::Physics, Zenoo::PhysicsSprite | 75 |
 | [Camera](camera.md) | コア (`require 'zenoo'`) | Zenoo::Camera | 37 |
 | [Image / TextureAtlas](image.md) | コア (`require 'zenoo'`) | Zenoo::Image | 33 |
-| [Audio / Sound](sound.md) | Audio / Sound はコア同梱。動的波形合成 (`SoundEffect`) は `require 'zenoo/ext/sound_effect'` | Zenoo::Audio, Zenoo::Sound, Zenoo::SoundEffect | 68 |
+| [Audio / Sound](sound.md) | Audio / Sound はコア同梱。動的波形合成 (`SoundEffect`) は `require 'zenoo/ext/sound_effect'` | Zenoo::Audio, Zenoo::Sound, Zenoo::SoundEffect | 70 |
 | [Integrated Synthesizer (YM2151 FM / PSG / PCM / MML)](synth.md) | `require 'zenoo/ext/synth'` | Zenoo::Synth, Zenoo::Synth::Player, Zenoo::Synth::MML, Zenoo::Synth::OperatorPatch, Zenoo::Synth::FMPatch, Zenoo::Synth::PSGPatch, Zenoo::Synth::PCMPatch, Zenoo::Synth::Presets | 216 |
 | [Tween / Easing](tween.md) | Tween / Tweenable は `require 'zenoo/ext/tween'`、Easing 単体は `require 'zenoo/ext/easing'` | Zenoo::Tween::ParallelBuilder, Zenoo::Tween, Zenoo::Tweenable, Zenoo::Easing | 34 |
 | [Tilemap](tilemap.md) | `require 'zenoo/ext/tilemap'` | Zenoo::Tilemap, Zenoo::Tilemap::Animation, Zenoo::Tilemap::Layer | 90 |

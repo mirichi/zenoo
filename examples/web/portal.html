@@ -476,6 +476,21 @@
       color: #0b0d14;
       box-shadow: 0 0 20px rgba(255, 126, 95, 0.45);
     }
+    .card.wire_rush::before {
+      background: linear-gradient(90deg, #00f0ff, #ff40b4, #ff7828);
+    }
+    .card.wire_rush .card-tag {
+      color: #00f0ff;
+    }
+    .card.wire_rush .btn-launch {
+      background: linear-gradient(135deg, #00f0ff, #ff40b4);
+      color: #0b0d14;
+    }
+    .card.wire_rush .btn-launch:hover {
+      background: linear-gradient(135deg, #ff40b4, #ff7828);
+      color: #0b0d14;
+      box-shadow: 0 0 20px rgba(255, 64, 180, 0.45);
+    }
 
     .card-actions {
       display: flex;
@@ -622,6 +637,27 @@
       <div class="card-actions">
         <a href="suncoast_run/" class="btn-launch">ゲームをプレイ (Play Game) →</a>
         <a href="https://github.com/mirichi/zenoo/blob/master/examples/game_suncoast_run.rb" target="_blank" rel="noopener noreferrer" class="btn-source-card">📄 ソース</a>
+      </div>
+    </div>
+
+    <!-- WIRE RUSH One-Finger Wire Action Card -->
+    <div class="card wire_rush">
+      <div>
+        <div class="card-tag">One-Finger Wire Action</div>
+        <h2>WIRE RUSH</h2>
+        <p class="desc">
+          長押しでワイヤーを張ってスイングし、離して加速しながら厚い鋼鉄壁を粉々にぶち破る指一本ハイスピードアクション。FBO ポストプロセス・GPU Instancing 大量破壊・2D Bone IK・YM2151 FM BGM を盛り込んだ Zenoo ショーケースです。
+        </p>
+        <ul class="features">
+          <li>FBO Bloom &amp; 衝撃波空間歪み・放射状ブラー・RGB色収差</li>
+          <li>GPU Instancing による壁 1 枚 600 破片（最大 4,096 片・1 Draw）</li>
+          <li>2D Bone + 2 関節 IK サイバーランナー &amp; 発光 Ribbon マフラー</li>
+          <li>YM2151 FM シンセ BGM + 手続き生成 SE（外部音声ファイルゼロ）</li>
+        </ul>
+      </div>
+      <div class="card-actions">
+        <a href="wire_rush/" class="btn-launch">ゲームをプレイ (Play Game) →</a>
+        <a href="https://github.com/mirichi/zenoo/blob/master/examples/game_wire_rush.rb" target="_blank" rel="noopener noreferrer" class="btn-source-card">📄 ソース</a>
       </div>
     </div>
 

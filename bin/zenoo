@@ -23,12 +23,13 @@ def print_help
       zenoo run [file.rb] [-- args...]              CRuby で実行（C 拡張が古い場合のみ自動ビルド）
       zenoo build [file.rb] [options]               Spinel AOT ビルド（Windows からは WSL 自動実行）
         --web                                       WebAssembly (Emscripten) 向けにビルド
+        --audio-worklet                             --web 時: 別スレッド AudioWorklet 有効化（COOP/COEP 対応ホスティング向け）
         --mode <dev|release|max>                    最適化レベル（dev=-O1, release=-O2, max=-O3）
         -o, --out <path>                            出力先（native: 実行ファイル, web: 出力ディレクトリ）
         --shell <file.html>                         Wasm 用シェル HTML
         --assets <dir>                              Wasm 用アセットディレクトリ
         --ext <name>                                リンクする C 拡張を明示指定（例: synth、カンマ区切り可）
-      zenoo serve [wasm|examples|samples|dir] [port] ローカル開発サーバー起動
+      zenoo serve [wasm|examples|samples|dir] [port] [--no-coi] ローカル開発サーバー起動（既定で COOP/COEP ヘッダ付与）
       zenoo help                                    このヘルプを表示
       zenoo --version                               バージョン表示
   HELP
@@ -244,6 +245,7 @@ end
 
 def cmd_build(args)
   target_type = 'native'
+  audio_worklet = false
   mode = ENV.fetch('BUILD_MODE', 'release')
   out_path = nil
   shell_file = nil
@@ -257,6 +259,8 @@ def cmd_build(args)
     case a
     when '--web'
       target_type = 'web'
+    when '--audio-worklet'
+      audio_worklet = true
     when '--mode'
       i += 1
       mode = args[i]
@@ -297,6 +301,11 @@ def cmd_build(args)
     i += 1
   end
 
+  if audio_worklet && target_type != 'web'
+    warn 'Error: --audio-worklet は --web と併用してください。'
+    exit 1
+  end
+
   target_rb = resolve_target_rb(src_arg)
   if out_path.nil?
     out_path = if target_type == 'web'
@@ -333,6 +342,7 @@ def cmd_build(args)
       '--assets', assets_dir.empty? ? '' : to_wsl_path(assets_dir)
     ]
     wsl_args += ['--ext', ext_list] if ext_list
+    wsl_args << '--audio-worklet' if audio_worklet
     system(*wsl_args)
   else
     cmd_args = [
@@ -345,6 +355,7 @@ def cmd_build(args)
       '--assets', assets_dir
     ]
     cmd_args += ['--ext', ext_list] if ext_list
+    cmd_args << '--audio-worklet' if audio_worklet
     system(*cmd_args)
   end
   exit($?.exitstatus || 1)

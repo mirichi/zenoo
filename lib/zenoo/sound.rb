@@ -47,6 +47,25 @@ module Zenoo
         Native::Audio.master_volume = vol.to_f
       end
 
+      # オーディオのバッファフレーム数を取得する
+      # 初期化後は実際に有効なフレーム数、初期化前は指定済みの希望値（`0` はエンジン既定）を返す。
+      #
+      # - 戻り値: `Integer`
+      def buffer_frames
+        Native::Audio.buffer_frames
+      end
+
+      # オーディオのバッファフレーム数を設定する
+      # `Window.loop` や最初のサウンド生成の前に設定してください。`0` または `nil` でエンジン既定。
+      # Wasm シングルスレッド環境での音飛び対策として `4096` 等を指定できます。
+      #
+      # - `frames` (`Integer`, `nil`): 希望バッファフレーム数（`0` 以上、`nil` で既定）
+      def buffer_frames=(frames)
+        f = frames.nil? ? 0 : frames.to_i
+        raise ArgumentError, "buffer_frames must be >= 0 (got #{frames})" if f < 0
+        Native::Audio.buffer_frames = f
+      end
+
       # バス音量取得
       #
       # - `bus` (`Symbol`): バス名（`:master`, `:bgm`, `:se`, `:voice`）

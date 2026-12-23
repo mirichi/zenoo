@@ -111,6 +111,8 @@ module SuncoastRun
     NEAR_MISS_COMBO_MAX = 8
     NEAR_MISS_COMBO_TIME = 4.5
     LANES = [-0.68, -0.24, 0.24, 0.68].freeze
+    TRAFFIC_Z_GAP = 16.0 * SEG_LEN
+    MAX_CARS_PER_BAND = 2
 
     def initialize(audio)
       @audio = audio
@@ -743,11 +745,12 @@ module SuncoastRun
       target_count = STAGES[next_id][:traffic_count]
       needed = target_count - @traffic.length
       if needed > 0
+        max_z = (CHECKPOINT_SEG - 16) * SEG_LEN
         si = 0
         while si < needed
-          spawn_z = (DRAW_DISTANCE - 10 + (si * 80.0 / needed.to_f) + @rng.rand * 6.0) * SEG_LEN
-          lane = LANES[@rng.rand(4)]
-          spd = 5200.0 + @rng.rand * 3600.0 + next_id * 180.0
+          base_z = (DRAW_DISTANCE - 10 + (si * 96.0 / needed.to_f) + @rng.rand * 6.0) * SEG_LEN
+          spawn_z, lane = find_open_lane_and_z(@traffic, -1, base_z, max_z)
+          spd = 5800.0 + @rng.rand * 2400.0 + next_id * 150.0
           variant = @rng.rand(4)
           side = (lane < 0.0) ? -1.0 : 1.0
           nc = TrafficCar.new(next_id, spawn_z, lane, spd, variant, side)
@@ -833,7 +836,47 @@ module SuncoastRun
       end
     end
 
-    # ローリングリスポーン + 簡易車線変更 AI
+    # 指定の Z 帯に重複や過密（最大 2 台＝常に最低 2 車線空き）がないか判定
+    def can_place_traffic?(cars, skip_idx, z, lane)
+      band_count = 0
+      j = 0
+      len = cars.length
+      while j < len
+        if j != skip_idx
+          other = cars[j]
+          if (other.z - z).abs < TRAFFIC_Z_GAP
+            return false if (other.target_lane - lane).abs < 0.25 || (other.lane_offset - lane).abs < 0.25
+            band_count += 1
+            return false if band_count >= MAX_CARS_PER_BAND
+          end
+        end
+        j += 1
+      end
+      true
+    end
+
+    # 空いている車線と Z 座標を探索（全車線封鎖・同レーン重複を回避）
+    def find_open_lane_and_z(cars, skip_idx, base_z, max_z)
+      z = base_z
+      start_idx = @rng.rand(4)
+      attempt = 0
+      while attempt < 6
+        z_cand = (z > max_z) ? max_z : z
+        k = 0
+        while k < 4
+          lane = LANES[(start_idx + k) % 4]
+          return [z_cand, lane] if can_place_traffic?(cars, skip_idx, z_cand, lane)
+          k += 1
+        end
+        break if z >= max_z
+        z += 12.0 * SEG_LEN
+        attempt += 1
+      end
+      fallback_z = (base_z > max_z) ? max_z : base_z
+      [fallback_z, LANES[start_idx]]
+    end
+
+    # ローリングリスポーン + 車線確保・車線変更 AI
     def advance_traffic(mult)
       behind_limit = @z - 12.0 * SEG_LEN
       max_spawn_z = (CHECKPOINT_SEG - 16) * SEG_LEN
@@ -843,33 +886,35 @@ module SuncoastRun
         car = cars[i]
         car.near_miss_cd = [car.near_miss_cd - DT, 0.0].max
         car.bump_cd = [car.bump_cd - DT, 0.0].max
-        car.z += car.speed * DT * mult
+        step_z = car.speed * DT * mult
+
+        # 走行中の団子・横並び封鎖防止（前方の同一 Z 帯に 2 台以上、または直前同レーンが塞がれている場合は減速して縦にバラけさせる）
+        front_band_count = 0
+        blocked_ahead = false
+        j = 0
+        while j < cars.length
+          if j != i
+            other = cars[j]
+            odz = other.z - car.z
+            if odz > 0.0 && odz < TRAFFIC_Z_GAP
+              front_band_count += 1
+              if odz < 14.0 * SEG_LEN && (other.target_lane - car.target_lane).abs < 0.25 && other.speed <= car.speed
+                blocked_ahead = true
+              end
+            end
+          end
+          j += 1
+        end
+        if front_band_count >= MAX_CARS_PER_BAND || blocked_ahead
+          step_z *= 0.55
+        end
+        car.z += step_z
 
         if car.z < behind_limit
-          # プレイヤー前方の可視外奥へ再配置 (他車との重複を簡易回避)
-          new_z = @z + (DRAW_DISTANCE - 8 + @rng.rand * 28) * SEG_LEN
-          if new_z <= max_spawn_z
-            lane = LANES[@rng.rand(4)]
-            tries = 0
-            while tries < 4
-              overlap = false
-              j = 0
-              while j < cars.length
-                if j != i
-                  other = cars[j]
-                  if (other.z - new_z).abs < 10.0 * SEG_LEN && (other.lane_offset - lane).abs < 0.25
-                    overlap = true
-                    break
-                  end
-                end
-                j += 1
-              end
-              break unless overlap
-              lane = LANES[(tries + i) % 4]
-              new_z += 5.0 * SEG_LEN
-              tries += 1
-            end
-            new_z = max_spawn_z if new_z > max_spawn_z
+          # プレイヤー前方の可視外奥へ再配置 (常に最低 2 車線空き・重複回避)
+          base_z = @z + (DRAW_DISTANCE - 8 + @rng.rand * 28) * SEG_LEN
+          if base_z <= max_spawn_z
+            new_z, lane = find_open_lane_and_z(cars, i, base_z, max_spawn_z)
             car.z = new_z
             car.lane_offset = lane
             car.target_lane = lane
@@ -887,12 +932,11 @@ module SuncoastRun
         seg = find_segment(car.z)
         dz_from_cam = car.z - @z
 
-        # 簡易車線変更 AI (前方 60..145 セグメント・非分岐区間)
+        # 簡易車線変更 AI (前方 60..145 セグメント・非分岐区間、全車線封鎖になる車線変更は禁止)
         if dz_from_cam > 60.0 * SEG_LEN && dz_from_cam < 145.0 * SEG_LEN && seg.split < 0.05
           car.lane_change_cd -= DT
           need_change = false
           if car.lane_change_cd <= 0.0
-            # 前方同レーンに遅い車がいたら車線変更を促す
             j = 0
             while j < cars.length
               if j != i
@@ -907,7 +951,9 @@ module SuncoastRun
             end
             if need_change || @rng.rand < 0.12
               cand = LANES[@rng.rand(4)]
-              car.target_lane = cand if (cand - car.lane_offset).abs <= 0.55
+              if (cand - car.lane_offset).abs <= 0.55 && can_place_traffic?(cars, i, car.z, cand)
+                car.target_lane = cand
+              end
             end
             car.lane_change_cd = 2.5 + @rng.rand * 4.0
           end
@@ -952,7 +998,7 @@ module SuncoastRun
             spawn_smoke_pair(0)
             @audio.play_bump
           end
-        elsif dz.abs < 185.0 && dx < 0.36
+        elsif dz.abs < 185.0 && dx < 0.32
           # 側面接触
           if @hit_invuln <= 0.0 && car.bump_cd <= 0.0
             @speed *= 0.78
@@ -963,7 +1009,7 @@ module SuncoastRun
             @player_x += (@player_x < car.x) ? -0.20 : 0.20
             @audio.play_bump
           end
-        elsif dz.abs < 210.0 && dx >= 0.36 && dx < 0.74 && car.near_miss_cd <= 0.0 && @speed > car.speed + 2000.0 && @crash_timer <= 0.0
+        elsif dz.abs < 210.0 && dx >= 0.32 && dx < 0.74 && car.near_miss_cd <= 0.0 && @speed > car.speed + 2000.0 && @crash_timer <= 0.0
           # ニアミス追い抜きコンボボーナス!
           car.near_miss_cd = 3.0
           @near_miss_count += 1

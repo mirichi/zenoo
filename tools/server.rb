@@ -15,11 +15,14 @@ require 'webrick'
 
 ZENOO_ROOT = File.expand_path('..', __dir__)
 
-pages_root = ENV.fetch('ZENOO_PAGES_DIR', File.expand_path('../zenoo-pages', ZENOO_ROOT))
-target_arg = ARGV.find { |a| !a.match?(/^\d+$/) }
+enable_coi = !ARGV.include?('--no-coi')
+clean_args = ARGV.reject { |a| a == '--no-coi' }
 
-port = if ARGV.any? { |a| a =~ /^\d+$/ }
-         ARGV.find { |a| a =~ /^\d+$/ }.to_i
+pages_root = ENV.fetch('ZENOO_PAGES_DIR', File.expand_path('../zenoo-pages', ZENOO_ROOT))
+target_arg = clean_args.find { |a| !a.match?(/^\d+$/) }
+
+port = if clean_args.any? { |a| a =~ /^\d+$/ }
+         clean_args.find { |a| a =~ /^\d+$/ }.to_i
        else
          target_arg&.downcase == 'wasm' ? 8089 : 8088
        end
@@ -40,12 +43,20 @@ mime_types = WEBrick::HTTPUtils::DefaultMimeTypes.merge(
   'data' => 'application/octet-stream'
 )
 
-server = WEBrick::HTTPServer.new(
+server_opts = {
   Port: port,
   DocumentRoot: root,
   BindAddress: '0.0.0.0',
   MimeTypes: mime_types
-)
+}
+if enable_coi
+  server_opts[:RequestCallback] = proc do |_req, res|
+    res['Cross-Origin-Opener-Policy'] = 'same-origin'
+    res['Cross-Origin-Embedder-Policy'] = 'require-corp'
+  end
+end
+
+server = WEBrick::HTTPServer.new(**server_opts)
 
 server.mount_proc('/__debug_log') do |req, res|
   msg = req.query['msg'] || req.body
@@ -65,6 +76,7 @@ puts " Zenoo Web Showcase Server"
 puts " Root Directory : #{root}"
 puts " Local Access   : http://localhost:#{port}/"
 puts " Network Access : http://0.0.0.0:#{port}/"
+puts " COOP/COEP (COI): #{enable_coi ? 'ENABLED (AudioWorklet / SharedArrayBuffer ready)' : 'DISABLED (--no-coi)'}"
 puts "=========================================================="
 
 server.start

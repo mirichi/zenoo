@@ -1295,6 +1295,19 @@ static VALUE cruby_zen_audio_get_master_volume(VALUE self) {
     return DBL2NUM((double)(ret));
 }
 
+static VALUE cruby_zen_audio_set_buffer_frames(VALUE self, VALUE arg0) {
+    (void)self;
+    int c_arg0 = NUM2INT(arg0);
+    zen_audio_set_buffer_frames(c_arg0);
+    return Qnil;
+}
+
+static VALUE cruby_zen_audio_get_buffer_frames(VALUE self) {
+    (void)self;
+    int ret = zen_audio_get_buffer_frames();
+    return INT2NUM(ret);
+}
+
 static VALUE cruby_zen_sound_load_file(VALUE self, VALUE arg0, VALUE arg1) {
     (void)self;
     VALUE s_arg0 = arg0; const char* c_arg0 = NIL_P(s_arg0) ? NULL : StringValueCStr(s_arg0);
@@ -2384,6 +2397,8 @@ void Init_zenoo(void) {
     rb_define_singleton_method(rb_mC, "zen_audio_shutdown", cruby_zen_audio_shutdown, 0);
     rb_define_singleton_method(rb_mC, "zen_audio_set_master_volume", cruby_zen_audio_set_master_volume, 1);
     rb_define_singleton_method(rb_mC, "zen_audio_get_master_volume", cruby_zen_audio_get_master_volume, 0);
+    rb_define_singleton_method(rb_mC, "zen_audio_set_buffer_frames", cruby_zen_audio_set_buffer_frames, 1);
+    rb_define_singleton_method(rb_mC, "zen_audio_get_buffer_frames", cruby_zen_audio_get_buffer_frames, 0);
     rb_define_singleton_method(rb_mC, "zen_sound_load_file", cruby_zen_sound_load_file, 2);
     rb_define_singleton_method(rb_mC, "zen_sound_clone", cruby_zen_sound_clone, 1);
     rb_define_singleton_method(rb_mC, "zen_ffi_sound_load_pcm", cruby_zen_ffi_sound_load_pcm, 4);

@@ -1,0 +1,78 @@
+# frozen_string_literal: true
+
+module WireRush
+  SCREEN_W = 1280
+  SCREEN_H = 720
+  SCREEN_WF = 1280.0
+  SCREEN_HF = 720.0
+
+  # ポストプロセス用ブルーム FBO 解像度（1/4スケール）
+  BLOOM_W = 320
+  BLOOM_H = 180
+
+  # 物理パラメータ（1フレーム = 1/60秒 固定ステップ）
+  FIXED_DT = 1.0 / 60.0
+  GRAVITY = 0.42
+  DAMP = 0.999
+  SPEED_DRAG = 0.00010
+  MAX_SPEED = 72.0
+  ROPE_MAX = 470.0
+  ROPE_MIN = 90.0
+  REEL = 1.1
+  PLAYER_RADIUS = 12.0
+  CEILING_Y = -380.0
+  GROUND_Y = 712.0
+
+  # リリースキック加速パラメータ
+  RELEASE_KICK_BASE = 0.08
+  RELEASE_KICK_PER_CHAIN = 0.03
+  CHAIN_MAX = 6
+
+  # 単位換算
+  METERS_PER_PX = 0.1
+  KMH_PER_SPEED = 21.6
+
+  # ワールド生成パラメータ
+  START_X = 200.0
+  START_Y = 300.0
+  START_VX = 9.0
+  START_VY = -7.0
+  DEATH_Y = 780.0
+  ANCHOR_LOOKAHEAD = 1800.0
+  ANCHOR_CULL = 400.0
+  GATE_START_X = 1500.0
+  GATE_HALF_W = 4.0
+
+  # 壁（破壊可能ウォール）・GPU Instancing 瓦礫・ブーストリングパラメータ
+  WALL_W = 72.0
+  WALL_START_X = 1400.0
+  BREAK_SPEED = 26.0
+  WALL_BLOCK_H = 44.0
+  GPU_DEBRIS_CAPACITY = 4096
+  GPU_DEBRIS_PER_WALL = 600
+  GPU_DEBRIS_LIFE = 4.2
+  GPU_DEBRIS_GRAVITY = 1550.0
+  DEBRIS_FLOATS = 12
+  DEBRIS_BYTES_PER_INSTANCE = 48
+  RING_R = 48.0
+
+  # 演出パラメータ
+  SONIC_KMH = 1000
+  SONIC_REARM_KMH = 850
+  SPEED_LINE_COUNT = 48
+  BANNER_LIFE = 50
+
+  # コンボ・オーバーレイ定数
+  COMBO_TIMEOUT = 90
+  OVER_LOCK_FRAMES = 40
+  BEST_STORAGE_KEY = "wire_rush_best_v2"
+
+  # 描画色（0..255）
+  CYAN = [0, 240, 255]
+  MINT = [0, 255, 220]
+  MAGENTA = [255, 64, 180]
+  AMBER = [255, 210, 60]
+  ORANGE = [255, 120, 40]
+  GREEN = [80, 255, 140]
+  WHITE = [255, 255, 255]
+end

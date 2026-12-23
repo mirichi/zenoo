@@ -296,6 +296,173 @@ zenoo_setup_wasm_flags() {
     fi
 }
 
+# Wasm AudioWorklet 向け synth 拡張オブジェクト (zenoo_synth.o) を差分ビルド
+zenoo_build_wasm_aw_synth_obj() {
+    local cache_dir="$1"
+    local opt_level="$2"
+    mkdir -p "${cache_dir}"
+    local src="${ZENOO_ROOT}/${ZENOO_EXT_SYNTH_C_SRC}"
+    local obj="${cache_dir}/zenoo_synth.o"
+    if zenoo_needs_c_rebuild "${src}" "${obj}"; then
+        emcc -c "${opt_level}" -pthread -s USE_SDL=3 -s SUPPORT_LONGJMP=emscripten -s WASM_WORKERS=1 -I"${ZENOO_ROOT}/include" -I"${ZENOO_ROOT}/ext/zenoo_synth" "${src}" -o "${obj}"
+    fi
+    ZENOO_WASM_AW_SYNTH_OBJ="${obj}"
+}
+
+# Wasm AudioWorklet 向け Zenoo C カーネル .o 群を差分ビルド（c_jobs > 1 で並列実行）
+zenoo_build_wasm_aw_objs() {
+    local cache_dir="$1"
+    local opt_level="$2"
+    local c_jobs="${3:-1}"
+    mkdir -p "${cache_dir}"
+
+    local aw_cflags=("-c" "${opt_level}" "-pthread" "-DMA_ENABLE_AUDIO_WORKLETS" "-s" "USE_SDL=3" "-s" "SUPPORT_LONGJMP=emscripten" "-s" "WASM_WORKERS=1" "-I${ZENOO_ROOT}/include")
+
+    if [ "${c_jobs}" -le 1 ]; then
+        local src base obj
+        for src in "${ZENOO_WASM_C_SRCS[@]}"; do
+            base="$(basename "${src}" .c)"
+            obj="${cache_dir}/${base}.o"
+            if zenoo_needs_c_rebuild "${ZENOO_ROOT}/${src}" "${obj}"; then
+                emcc "${aw_cflags[@]}" "${ZENOO_ROOT}/${src}" -o "${obj}"
+            fi
+        done
+        return 0
+    fi
+
+    local c_pids=()
+    local src base obj done_pid next_pids p
+    for src in "${ZENOO_WASM_C_SRCS[@]}"; do
+        base="$(basename "${src}" .c)"
+        obj="${cache_dir}/${base}.o"
+        if zenoo_needs_c_rebuild "${ZENOO_ROOT}/${src}" "${obj}"; then
+            while [ "${#c_pids[@]}" -ge "${c_jobs}" ]; do
+                done_pid=""
+                if ! wait -n -p done_pid "${c_pids[@]}"; then
+                    echo "Error: AudioWorklet C compilation job (PID: ${done_pid}) failed."
+                    for p in "${c_pids[@]}"; do
+                        kill "${p}" 2>/dev/null || true
+                    done
+                    exit 1
+                fi
+                next_pids=()
+                for p in "${c_pids[@]}"; do
+                    [ "${p}" != "${done_pid}" ] && next_pids+=("${p}")
+                done
+                c_pids=("${next_pids[@]}")
+            done
+            emcc "${aw_cflags[@]}" "${ZENOO_ROOT}/${src}" -o "${obj}" &
+            c_pids+=($!)
+        fi
+    done
+
+    for p in "${c_pids[@]}"; do
+        if ! wait "${p}"; then
+            echo "Error: AudioWorklet C compilation job (PID: ${p}) failed."
+            exit 1
+        fi
+    done
+}
+
+# Wasm AudioWorklet 向け Spinel ランタイムアーカイブ (libspinel_rt_aw.a) を差分ビルド
+# ※ Spinel 本体リポジトリを汚さず Zenoo 側のキャッシュディレクトリに保持する
+zenoo_build_wasm_aw_spinel_rt() {
+    local cache_dir="$1"
+    local opt_level="$2"
+    local c_jobs="${3:-1}"
+    local rt_dir="${cache_dir}/spinel_rt"
+    local archive="${cache_dir}/libspinel_rt_aw.a"
+    mkdir -p "${rt_dir}/regexp" "${rt_dir}/emscripten"
+
+    local rt_members
+    rt_members="$(cd "${SPINEL_DIR}" && make -pn 2>/dev/null | awk -F= '/^RT_MEMBERS *=/{print $2; exit}')"
+    if [ -z "${rt_members}" ]; then
+        rt_members="sp_bigint sp_crypto sp_pack sp_time sp_core sp_net sp_system sp_gc sp_slab sp_alloc sp_dtoa sp_marshal sp_format sp_format_nf sp_string sp_inspect sp_poly_cold sp_array sp_str sp_str_cold sp_str_crypt sp_hash sp_proc sp_exc sp_re sp_random sp_fiber sp_sched sp_io sp_iobuffer sp_cold sp_enum_str sp_process sp_process_status sp_rtclass sp_dsend"
+    fi
+
+    local srcs=()
+    local objs=()
+    local f base m
+    for f in "${SPINEL_DIR}"/lib/regexp/*.c; do
+        [ -f "${f}" ] || continue
+        base="$(basename "${f}" .c)"
+        srcs+=("${f}")
+        objs+=("${rt_dir}/regexp/${base}.o")
+    done
+    for f in "${SPINEL_DIR}"/lib/emscripten/*.c; do
+        [ -f "${f}" ] || continue
+        base="$(basename "${f}" .c)"
+        srcs+=("${f}")
+        objs+=("${rt_dir}/emscripten/${base}.o")
+    done
+    for m in ${rt_members}; do
+        f="${SPINEL_DIR}/lib/${m}.c"
+        [ -f "${f}" ] || continue
+        srcs+=("${f}")
+        objs+=("${rt_dir}/${m}.o")
+    done
+
+    local need_ar=0
+    local i src obj
+    local c_pids=()
+    local done_pid next_pids p
+    local inc_flags=("-I${SPINEL_DIR}/lib" "-I${SPINEL_DIR}/lib/regexp" "-I${SPINEL_DIR}/lib/regexp/shim")
+
+    for i in "${!srcs[@]}"; do
+        src="${srcs[$i]}"
+        obj="${objs[$i]}"
+        if [ ! -f "${obj}" ] || [ "${src}" -nt "${obj}" ]; then
+            need_ar=1
+            if [ "${c_jobs}" -le 1 ]; then
+                emcc -c "${opt_level}" -Wno-all -ffunction-sections -fdata-sections -pthread -sSUPPORT_LONGJMP=emscripten -sWASM_WORKERS=1 "${inc_flags[@]}" "${src}" -o "${obj}"
+            else
+                while [ "${#c_pids[@]}" -ge "${c_jobs}" ]; do
+                    done_pid=""
+                    if ! wait -n -p done_pid "${c_pids[@]}"; then
+                        echo "Error: Spinel AW runtime compilation failed (PID: ${done_pid})."
+                        for p in "${c_pids[@]}"; do
+                            kill "${p}" 2>/dev/null || true
+                        done
+                        exit 1
+                    fi
+                    next_pids=()
+                    for p in "${c_pids[@]}"; do
+                        [ "${p}" != "${done_pid}" ] && next_pids+=("${p}")
+                    done
+                    c_pids=("${next_pids[@]}")
+                done
+                emcc -c "${opt_level}" -Wno-all -ffunction-sections -fdata-sections -pthread -sSUPPORT_LONGJMP=emscripten -sWASM_WORKERS=1 "${inc_flags[@]}" "${src}" -o "${obj}" &
+                c_pids+=($!)
+            fi
+        fi
+    done
+
+    for p in "${c_pids[@]}"; do
+        if ! wait "${p}"; then
+            echo "Error: Spinel AW runtime compilation failed (PID: ${p})."
+            exit 1
+        fi
+    done
+
+    if [ "${need_ar}" -eq 1 ] || [ ! -f "${archive}" ]; then
+        rm -f "${archive}"
+        emar rcs "${archive}" "${objs[@]}"
+    fi
+
+    ZENOO_WASM_AW_SPINEL_RT="${archive}"
+}
+
+# Cloudflare Pages / Netlify 互換の COOP/COEP _headers ファイルを出力
+zenoo_write_coi_headers_file() {
+    local out_dir="$1"
+    mkdir -p "${out_dir}"
+    cat <<'EOF' > "${out_dir}/_headers"
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: require-corp
+EOF
+}
+
 # Emscripten 出力 JS の進捗計算パッチを適用
 zenoo_patch_emscripten_js() {
     ruby -e '

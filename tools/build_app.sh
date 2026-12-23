@@ -18,6 +18,7 @@ SHELL_FILE="${ZENOO_ROOT}/tools/templates/web_shell.html"
 ASSETS_DIR=""
 EXT_LIST=""
 EXT_SPECIFIED=0
+AUDIO_WORKLET=0
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -49,6 +50,10 @@ while [ $# -gt 0 ]; do
             EXT_LIST="${2-}"
             EXT_SPECIFIED=1
             shift 2
+            ;;
+        --audio-worklet)
+            AUDIO_WORKLET=1
+            shift
             ;;
         *)
             echo "Unknown option: $1"
@@ -115,19 +120,7 @@ case "${TARGET}" in
         zenoo_ensure_emscripten
         zenoo_resolve_opt_level "${MODE}"
 
-        CACHE_DIR="${CACHE_DIR:-${HOME}/.cache/zenoo_wasm/${OPT_LEVEL#-}}"
-        echo "=== [1/2] Preparing Zenoo C Kernel for Wasm (${OPT_LEVEL}) ==="
-        zenoo_build_wasm_objs "${CACHE_DIR}" "${OPT_LEVEL}" 1
-
         PRE_JS="${ZENOO_ROOT}/tools/templates/wasm_pre.js"
-        zenoo_setup_wasm_flags "${CACHE_DIR}" "${PRE_JS}" "${ASSETS_DIR}" "${OPT_LEVEL}" "${DEBUG_FLAGS:--g0}"
-
-        EXTRA_WASM_LINKS=()
-        if [ "${USE_SYNTH}" -eq 1 ]; then
-            zenoo_build_wasm_synth_obj "${CACHE_DIR}" "${OPT_LEVEL}"
-            EXTRA_WASM_LINKS+=(--link "${ZENOO_WASM_SYNTH_OBJ}")
-            echo "  -> ${ZENOO_WASM_SYNTH_OBJ}"
-        fi
 
         # NTFS 共有違反回避のため Linux 側 /tmp に出力してからコピー
         TMP_OUT="/tmp/zenoo_app_wasm_$$"
@@ -142,18 +135,92 @@ case "${TARGET}" in
             SPINEL_DEBUG_FLAG=(-g)
         fi
 
-        echo "=== [2/2] Building Wasm + WebGL App (Mode: ${BUILD_MODE_NAME}, ${OPT_LEVEL}) ==="
-        "${SPINEL_BIN}" --target=wasm32-emscripten --no-inline-hot "-O${OPT_NUM}" \
-            "${SPINEL_DEBUG_FLAG[@]}" \
-            -I"${ZENOO_ROOT}/lib" "${SRC_RB}" \
-            -o "${TMP_OUT}/index.html" \
-            "${ZENOO_WASM_LINK_FLAGS[@]}" \
-            "${EXTRA_WASM_LINKS[@]}" \
-            --link "--shell-file=${SHELL_FILE}"
+        if [ "${AUDIO_WORKLET}" -eq 1 ]; then
+            CACHE_DIR="${CACHE_DIR:-${HOME}/.cache/zenoo_wasm/${OPT_LEVEL#-}_aw}"
+            CPU_CORES=$(nproc 2>/dev/null || echo 4)
+            PRE_JS_AW="${ZENOO_ROOT}/tools/templates/wasm_pre_aw.js"
 
-        zenoo_patch_emscripten_js "${TMP_OUT}/index.js"
-        cp "${TMP_OUT}"/* "${OUT_PATH}/"
-        echo "=== Wasm Build Complete! Output: ${OUT_PATH}/index.html ==="
+            echo "=== [1/3] Preparing Zenoo C Kernel & Spinel RT for AudioWorklet Wasm (${OPT_LEVEL}) ==="
+            zenoo_build_wasm_aw_objs "${CACHE_DIR}" "${OPT_LEVEL}" "${CPU_CORES}"
+            zenoo_build_wasm_aw_spinel_rt "${CACHE_DIR}" "${OPT_LEVEL}" "${CPU_CORES}"
+            echo "  -> ${ZENOO_WASM_AW_SPINEL_RT}"
+
+            AW_OBJ_ARGS=()
+            for src in "${ZENOO_WASM_C_SRCS[@]}"; do
+                base="$(basename "${src}" .c)"
+                AW_OBJ_ARGS+=("${CACHE_DIR}/${base}.o")
+            done
+            if [ "${USE_SYNTH}" -eq 1 ]; then
+                zenoo_build_wasm_aw_synth_obj "${CACHE_DIR}" "${OPT_LEVEL}"
+                AW_OBJ_ARGS+=("${ZENOO_WASM_AW_SYNTH_OBJ}")
+                echo "  -> ${ZENOO_WASM_AW_SYNTH_OBJ}"
+            fi
+
+            echo "=== [2/3] Generating C source with Spinel (wasm32-emscripten) ==="
+            "${SPINEL_BIN}" -c --target=wasm32-emscripten --no-inline-hot \
+                "${SPINEL_DEBUG_FLAG[@]}" \
+                -I"${ZENOO_ROOT}/lib" "${SRC_RB}" \
+                -o "${TMP_OUT}/app.c"
+
+            AW_PRELOAD_ARGS=()
+            if [ -n "${ASSETS_DIR}" ] && [ -d "${ASSETS_DIR}" ]; then
+                AW_PRELOAD_ARGS+=("--preload-file=${ASSETS_DIR}@/assets")
+            fi
+
+            echo "=== [3/3] Linking AudioWorklet Wasm + WebGL App (Mode: ${BUILD_MODE_NAME}, ${OPT_LEVEL}) ==="
+            emcc "${OPT_LEVEL}" ${DEBUG_FLAGS:--g0} -Wno-all -ffunction-sections -fdata-sections \
+                -I"${SPINEL_DIR}/lib" -I"${ZENOO_ROOT}/include" \
+                -pthread -DMA_ENABLE_AUDIO_WORKLETS \
+                -sUSE_SDL=3 -sSUPPORT_LONGJMP=emscripten -sMAX_WEBGL_VERSION=2 -sMIN_WEBGL_VERSION=2 \
+                -sAUDIO_WORKLET=1 -sWASM_WORKERS=1 -sASYNCIFY \
+                -sSTACK_SIZE=8MB -sINITIAL_MEMORY=67108864 -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=536870912 \
+                -sEXIT_RUNTIME=1 -sWASM=1 -sMINIFY_HTML=0 \
+                -sEXPORTED_FUNCTIONS=_main,_zen_push_char,_zen_push_touch,_zen_web_clipboard_begin,_zen_web_clipboard_push_char,_zen_web_clipboard_end,_zen_web_storage_begin,_zen_web_storage_push_char \
+                -sEXPORTED_RUNTIME_METHODS=FS,IDBFS -lidbfs.js \
+                -Wl,--gc-sections -Wl,--wrap=sp_fin_run_exit \
+                --pre-js="${PRE_JS}" \
+                --pre-js="${PRE_JS_AW}" \
+                --shell-file="${SHELL_FILE}" \
+                "${AW_PRELOAD_ARGS[@]}" \
+                "${TMP_OUT}/app.c" \
+                "${AW_OBJ_ARGS[@]}" \
+                "${ZENOO_WASM_AW_SPINEL_RT}" \
+                -o "${TMP_OUT}/index.html"
+
+            zenoo_patch_emscripten_js "${TMP_OUT}/index.js"
+            rm -f "${TMP_OUT}/app.c"
+            cp "${TMP_OUT}"/* "${OUT_PATH}/"
+            zenoo_write_coi_headers_file "${OUT_PATH}"
+            echo "=== AudioWorklet Wasm Build Complete! Output: ${OUT_PATH}/index.html ==="
+            echo "  -> COOP/COEP headers file generated: ${OUT_PATH}/_headers"
+            echo "  -> Local preview: zenoo serve ${OUT_PATH}"
+        else
+            CACHE_DIR="${CACHE_DIR:-${HOME}/.cache/zenoo_wasm/${OPT_LEVEL#-}}"
+            echo "=== [1/2] Preparing Zenoo C Kernel for Wasm (${OPT_LEVEL}) ==="
+            zenoo_build_wasm_objs "${CACHE_DIR}" "${OPT_LEVEL}" 1
+
+            zenoo_setup_wasm_flags "${CACHE_DIR}" "${PRE_JS}" "${ASSETS_DIR}" "${OPT_LEVEL}" "${DEBUG_FLAGS:--g0}"
+
+            EXTRA_WASM_LINKS=()
+            if [ "${USE_SYNTH}" -eq 1 ]; then
+                zenoo_build_wasm_synth_obj "${CACHE_DIR}" "${OPT_LEVEL}"
+                EXTRA_WASM_LINKS+=(--link "${ZENOO_WASM_SYNTH_OBJ}")
+                echo "  -> ${ZENOO_WASM_SYNTH_OBJ}"
+            fi
+
+            echo "=== [2/2] Building Wasm + WebGL App (Mode: ${BUILD_MODE_NAME}, ${OPT_LEVEL}) ==="
+            "${SPINEL_BIN}" --target=wasm32-emscripten --no-inline-hot "-O${OPT_NUM}" \
+                "${SPINEL_DEBUG_FLAG[@]}" \
+                -I"${ZENOO_ROOT}/lib" "${SRC_RB}" \
+                -o "${TMP_OUT}/index.html" \
+                "${ZENOO_WASM_LINK_FLAGS[@]}" \
+                "${EXTRA_WASM_LINKS[@]}" \
+                --link "--shell-file=${SHELL_FILE}"
+
+            zenoo_patch_emscripten_js "${TMP_OUT}/index.js"
+            cp "${TMP_OUT}"/* "${OUT_PATH}/"
+            echo "=== Wasm Build Complete! Output: ${OUT_PATH}/index.html ==="
+        fi
         ;;
 
     *)

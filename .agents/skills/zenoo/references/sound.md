@@ -12,69 +12,71 @@ Source of Truth: `lib/zenoo/sound.rb`, `lib/zenoo/ext/sound_effect.rb`
 | `.frame_count` | オーディオ更新フレーム数を返す | `lib/zenoo/sound.rb:L32` |
 | `.master_volume` | マスター音量（`0.0〜`）を取得する | `lib/zenoo/sound.rb:L39` |
 | `.master_volume=(vol)` | マスター音量（`0.0〜`）を設定する | `lib/zenoo/sound.rb:L46` |
-| `.bus_volume(bus = :master)` | バス音量取得 | `lib/zenoo/sound.rb:L54` |
-| `.set_bus_volume(bus, vol)` | バス音量設定 | `lib/zenoo/sound.rb:L65` |
-| `.clear_cache` | `Sound.play` のワンショット再生キャッシュを空にする | `lib/zenoo/sound.rb:L153` |
-| `.pause_all` | 再生中の全サウンドを一時停止 | `lib/zenoo/sound.rb:L159` |
-| `.resume_all` | `pause_all` で一時停止したサウンドを再開 | `lib/zenoo/sound.rb:L174` |
+| `.buffer_frames` | オーディオのバッファフレーム数を取得する | `lib/zenoo/sound.rb:L54` |
+| `.buffer_frames=(frames)` | オーディオのバッファフレーム数を設定する | `lib/zenoo/sound.rb:L63` |
+| `.bus_volume(bus = :master)` | バス音量取得 | `lib/zenoo/sound.rb:L73` |
+| `.set_bus_volume(bus, vol)` | バス音量設定 | `lib/zenoo/sound.rb:L84` |
+| `.clear_cache` | `Sound.play` のワンショット再生キャッシュを空にする | `lib/zenoo/sound.rb:L172` |
+| `.pause_all` | 再生中の全サウンドを一時停止 | `lib/zenoo/sound.rb:L178` |
+| `.resume_all` | `pause_all` で一時停止したサウンドを再開 | `lib/zenoo/sound.rb:L193` |
 
 ## `Zenoo::Sound`
 
 | メソッド | 概要 | 定義 |
 | :--- | :--- | :--- |
-| `#path` | 音声ファイルのパス | `lib/zenoo/sound.rb:L205` |
-| `#bus` | 出力先オーディオバス (`:se`, `:bgm`, `:voice` 等) | `lib/zenoo/sound.rb:L206` |
-| `#bus=(v)` | 出力先オーディオバスを設定します | `lib/zenoo/sound.rb:L207` |
-| `#max_polyphony` | 同時発音数上限 (`nil` の場合は 1) | `lib/zenoo/sound.rb:L208` |
-| `#max_polyphony=(v)` | 同時発音数上限を設定します | `lib/zenoo/sound.rb:L209` |
-| `#polyphony_behavior` | 上限到達時の挙動 (`:stop_oldest` または `:drop`) | `lib/zenoo/sound.rb:L210` |
-| `#polyphony_behavior=(v)` | 上限到達時の挙動を設定します | `lib/zenoo/sound.rb:L211` |
-| `#min_interval` | 最小連続発音間隔（秒） | `lib/zenoo/sound.rb:L212` |
-| `#min_interval=(v)` | 最小連続発音間隔（秒）を設定します | `lib/zenoo/sound.rb:L213` |
-| `#dedup_frame` | 同一フレーム内の重複再生を抑制するかどうか (`Boolean`) | `lib/zenoo/sound.rb:L214` |
-| `#dedup_frame=(v)` | 同一フレーム内の重複再生を抑制するかどうかを設定します | `lib/zenoo/sound.rb:L215` |
-| `#stream?` | ストリーミング再生モードかどうかを返す | `lib/zenoo/sound.rb:L220` |
-| `.load(path, bus: :se, stream: false, looping: nil, loop_start: nil, loop_end: nil, loop_start_sample: nil, loop_end_sample: nil, max_polyphony: nil, min_interval: 0.0, dedup_frame: true, polyphony_behavior: :stop_oldest)` | ファイルからサウンドをロード (stream: true でストリーミング再生) | `lib/zenoo/sound.rb:L240` |
-| `.play(path, volume: 1.0, bus: :se, stream: false, max_polyphony: 3, min_interval: 0.03, dedup_frame: true, polyphony_behavior: :stop_oldest)` | ワンショット再生用の簡易メソッド (重複抑制・同時発音数制御付き) | `lib/zenoo/sound.rb:L274` |
-| `.from_pcm(samples, channels: 1, sample_rate: 44100, bus: :se, max_polyphony: nil)` | PCMサンプル配列またはバイナリ文字列から Sound インスタンスを生成 | `lib/zenoo/sound.rb:L290` |
-| `#initialize(path = nil, stream: false, native: nil)` | サウンドインスタンスを生成する（通常は `Sound.load` や `Sound.from_pcm` を使用） | `lib/zenoo/sound.rb:L307` |
-| `#disposed?` | サウンドリソースが破棄済みかどうかを返します。 | `lib/zenoo/sound.rb:L351` |
-| `#dispose` | ネイティブ音声リソースと全ボイスを即時解放します。 | `lib/zenoo/sound.rb:L359` |
-| `#play` | 再生開始 (同一フレーム重複抑制、最小インターバル、多重発音数制限対応) | `lib/zenoo/sound.rb:L384` |
-| `#resume` | 一時停止していた再生を途中位置から再開します。 | `lib/zenoo/sound.rb:L397` |
-| `#stop` | 停止 (全ボイスの再生を停止し、先頭にリセット) | `lib/zenoo/sound.rb:L416` |
-| `#pause` | 一時停止 (全ボイスの再生位置を保持して停止) | `lib/zenoo/sound.rb:L432` |
-| `#paused?` | 一時停止中かどうか | `lib/zenoo/sound.rb:L452` |
-| `#fade_in(duration = 1.0, target_volume: nil)` | フェードイン再生 | `lib/zenoo/sound.rb:L461` |
-| `#fade_out(duration = 1.0, stop_on_complete: true)` | フェードアウト | `lib/zenoo/sound.rb:L491` |
-| `#fading?` | フェード中かどうか | `lib/zenoo/sound.rb:L554` |
-| `#playing?` | 再生中かどうか (いずれかのボイスが再生中であれば true) | `lib/zenoo/sound.rb:L598` |
-| `#volume` | ユーザー設定音量 (0.0 .. 1.0 またはそれ以上) | `lib/zenoo/sound.rb:L610` |
-| `#volume=(vol)` | ユーザー設定音量を設定する | `lib/zenoo/sound.rb:L617` |
-| `#looping?` | ループ再生フラグ | `lib/zenoo/sound.rb:L625` |
-| `#looping=(loop_flag)` | ループ再生の有効/無効を設定する | `lib/zenoo/sound.rb:L632` |
-| `#pitch` | ピッチ / 再生速度 | `lib/zenoo/sound.rb:L645` |
-| `#pitch=(p)` | ピッチ / 再生速度を設定する | `lib/zenoo/sound.rb:L652` |
-| `#pan` | パン (-1.0: 左, 0.0: 中央, 1.0: 右) | `lib/zenoo/sound.rb:L665` |
-| `#pan=(p)` | ステレオ定位パンを設定する | `lib/zenoo/sound.rb:L672` |
-| `#seek(seconds)` | シーク (秒数) | `lib/zenoo/sound.rb:L686` |
-| `#time` | 現在の再生位置 (秒数) | `lib/zenoo/sound.rb:L699` |
-| `#time=(seconds)` | 現在の再生位置（秒数）を指定位置へシークする | `lib/zenoo/sound.rb:L706` |
-| `#length` | サウンドの全長 (秒数) | `lib/zenoo/sound.rb:L713` |
-| `#sample_rate` | サンプリングレート (Hz) | `lib/zenoo/sound.rb:L720` |
-| `#length_samples` | サウンドの全長 (PCMサンプル数) | `lib/zenoo/sound.rb:L727` |
-| `#set_loop_points(start = 0.0, end_point = 0.0)` | ループ区間を秒単位で設定する（イントロ付き BGM 等） | `lib/zenoo/sound.rb:L739` |
-| `#set_loop_points_samples(start_sample = 0, end_sample = 0)` | ループ区間を PCM サンプル単位で設定する | `lib/zenoo/sound.rb:L755` |
-| `#loop_start` | ループ開始位置（秒）を返す | `lib/zenoo/sound.rb:L769` |
-| `#loop_start=(sec)` | ループ開始位置（秒）を設定する | `lib/zenoo/sound.rb:L776` |
-| `#loop_end` | ループ終了位置（秒）を返す | `lib/zenoo/sound.rb:L789` |
-| `#loop_end=(sec)` | ループ終了位置（秒）を設定する | `lib/zenoo/sound.rb:L796` |
-| `#loop_start_sample` | ループ開始位置（PCM サンプル数）を返す | `lib/zenoo/sound.rb:L809` |
-| `#loop_start_sample=(sample)` | ループ開始位置（PCM サンプル数）を設定する | `lib/zenoo/sound.rb:L816` |
-| `#loop_end_sample` | ループ終了位置（PCM サンプル数）を返す | `lib/zenoo/sound.rb:L829` |
-| `#loop_end_sample=(sample)` | ループ終了位置（PCM サンプル数）を設定する | `lib/zenoo/sound.rb:L836` |
-| `#has_loop_points?` | ループポイントが設定されているかを返す | `lib/zenoo/sound.rb:L849` |
-| `#clear_loop_points` | 設定済みのループポイントをクリアする | `lib/zenoo/sound.rb:L856` |
+| `#path` | 音声ファイルのパス | `lib/zenoo/sound.rb:L224` |
+| `#bus` | 出力先オーディオバス (`:se`, `:bgm`, `:voice` 等) | `lib/zenoo/sound.rb:L225` |
+| `#bus=(v)` | 出力先オーディオバスを設定します | `lib/zenoo/sound.rb:L226` |
+| `#max_polyphony` | 同時発音数上限 (`nil` の場合は 1) | `lib/zenoo/sound.rb:L227` |
+| `#max_polyphony=(v)` | 同時発音数上限を設定します | `lib/zenoo/sound.rb:L228` |
+| `#polyphony_behavior` | 上限到達時の挙動 (`:stop_oldest` または `:drop`) | `lib/zenoo/sound.rb:L229` |
+| `#polyphony_behavior=(v)` | 上限到達時の挙動を設定します | `lib/zenoo/sound.rb:L230` |
+| `#min_interval` | 最小連続発音間隔（秒） | `lib/zenoo/sound.rb:L231` |
+| `#min_interval=(v)` | 最小連続発音間隔（秒）を設定します | `lib/zenoo/sound.rb:L232` |
+| `#dedup_frame` | 同一フレーム内の重複再生を抑制するかどうか (`Boolean`) | `lib/zenoo/sound.rb:L233` |
+| `#dedup_frame=(v)` | 同一フレーム内の重複再生を抑制するかどうかを設定します | `lib/zenoo/sound.rb:L234` |
+| `#stream?` | ストリーミング再生モードかどうかを返す | `lib/zenoo/sound.rb:L239` |
+| `.load(path, bus: :se, stream: false, looping: nil, loop_start: nil, loop_end: nil, loop_start_sample: nil, loop_end_sample: nil, max_polyphony: nil, min_interval: 0.0, dedup_frame: true, polyphony_behavior: :stop_oldest)` | ファイルからサウンドをロード (stream: true でストリーミング再生) | `lib/zenoo/sound.rb:L259` |
+| `.play(path, volume: 1.0, bus: :se, stream: false, max_polyphony: 3, min_interval: 0.03, dedup_frame: true, polyphony_behavior: :stop_oldest)` | ワンショット再生用の簡易メソッド (重複抑制・同時発音数制御付き) | `lib/zenoo/sound.rb:L293` |
+| `.from_pcm(samples, channels: 1, sample_rate: 44100, bus: :se, max_polyphony: nil)` | PCMサンプル配列またはバイナリ文字列から Sound インスタンスを生成 | `lib/zenoo/sound.rb:L309` |
+| `#initialize(path = nil, stream: false, native: nil)` | サウンドインスタンスを生成する（通常は `Sound.load` や `Sound.from_pcm` を使用） | `lib/zenoo/sound.rb:L326` |
+| `#disposed?` | サウンドリソースが破棄済みかどうかを返します。 | `lib/zenoo/sound.rb:L370` |
+| `#dispose` | ネイティブ音声リソースと全ボイスを即時解放します。 | `lib/zenoo/sound.rb:L378` |
+| `#play` | 再生開始 (同一フレーム重複抑制、最小インターバル、多重発音数制限対応) | `lib/zenoo/sound.rb:L403` |
+| `#resume` | 一時停止していた再生を途中位置から再開します。 | `lib/zenoo/sound.rb:L416` |
+| `#stop` | 停止 (全ボイスの再生を停止し、先頭にリセット) | `lib/zenoo/sound.rb:L435` |
+| `#pause` | 一時停止 (全ボイスの再生位置を保持して停止) | `lib/zenoo/sound.rb:L451` |
+| `#paused?` | 一時停止中かどうか | `lib/zenoo/sound.rb:L471` |
+| `#fade_in(duration = 1.0, target_volume: nil)` | フェードイン再生 | `lib/zenoo/sound.rb:L480` |
+| `#fade_out(duration = 1.0, stop_on_complete: true)` | フェードアウト | `lib/zenoo/sound.rb:L510` |
+| `#fading?` | フェード中かどうか | `lib/zenoo/sound.rb:L573` |
+| `#playing?` | 再生中かどうか (いずれかのボイスが再生中であれば true) | `lib/zenoo/sound.rb:L617` |
+| `#volume` | ユーザー設定音量 (0.0 .. 1.0 またはそれ以上) | `lib/zenoo/sound.rb:L629` |
+| `#volume=(vol)` | ユーザー設定音量を設定する | `lib/zenoo/sound.rb:L636` |
+| `#looping?` | ループ再生フラグ | `lib/zenoo/sound.rb:L644` |
+| `#looping=(loop_flag)` | ループ再生の有効/無効を設定する | `lib/zenoo/sound.rb:L651` |
+| `#pitch` | ピッチ / 再生速度 | `lib/zenoo/sound.rb:L664` |
+| `#pitch=(p)` | ピッチ / 再生速度を設定する | `lib/zenoo/sound.rb:L671` |
+| `#pan` | パン (-1.0: 左, 0.0: 中央, 1.0: 右) | `lib/zenoo/sound.rb:L684` |
+| `#pan=(p)` | ステレオ定位パンを設定する | `lib/zenoo/sound.rb:L691` |
+| `#seek(seconds)` | シーク (秒数) | `lib/zenoo/sound.rb:L705` |
+| `#time` | 現在の再生位置 (秒数) | `lib/zenoo/sound.rb:L718` |
+| `#time=(seconds)` | 現在の再生位置（秒数）を指定位置へシークする | `lib/zenoo/sound.rb:L725` |
+| `#length` | サウンドの全長 (秒数) | `lib/zenoo/sound.rb:L732` |
+| `#sample_rate` | サンプリングレート (Hz) | `lib/zenoo/sound.rb:L739` |
+| `#length_samples` | サウンドの全長 (PCMサンプル数) | `lib/zenoo/sound.rb:L746` |
+| `#set_loop_points(start = 0.0, end_point = 0.0)` | ループ区間を秒単位で設定する（イントロ付き BGM 等） | `lib/zenoo/sound.rb:L758` |
+| `#set_loop_points_samples(start_sample = 0, end_sample = 0)` | ループ区間を PCM サンプル単位で設定する | `lib/zenoo/sound.rb:L774` |
+| `#loop_start` | ループ開始位置（秒）を返す | `lib/zenoo/sound.rb:L788` |
+| `#loop_start=(sec)` | ループ開始位置（秒）を設定する | `lib/zenoo/sound.rb:L795` |
+| `#loop_end` | ループ終了位置（秒）を返す | `lib/zenoo/sound.rb:L808` |
+| `#loop_end=(sec)` | ループ終了位置（秒）を設定する | `lib/zenoo/sound.rb:L815` |
+| `#loop_start_sample` | ループ開始位置（PCM サンプル数）を返す | `lib/zenoo/sound.rb:L828` |
+| `#loop_start_sample=(sample)` | ループ開始位置（PCM サンプル数）を設定する | `lib/zenoo/sound.rb:L835` |
+| `#loop_end_sample` | ループ終了位置（PCM サンプル数）を返す | `lib/zenoo/sound.rb:L848` |
+| `#loop_end_sample=(sample)` | ループ終了位置（PCM サンプル数）を設定する | `lib/zenoo/sound.rb:L855` |
+| `#has_loop_points?` | ループポイントが設定されているかを返す | `lib/zenoo/sound.rb:L868` |
+| `#clear_loop_points` | 設定済みのループポイントをクリアする | `lib/zenoo/sound.rb:L875` |
 
 ## `Zenoo::SoundEffect`
 

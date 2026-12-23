@@ -130,18 +130,18 @@ module SuncoastRun
       rng = Random.new(104729 + stage_id * 7919)
       cars = []
       lanes = [-0.68, -0.24, 0.24, 0.68]
-      span = 155.0
+      span = 185.0
       step = span / count.to_f
       prev_lane_idx = -1
       i = 0
       while i < count
-        z_seg = 28.0 + i * step + rng.rand * (step * 0.55)
+        z_seg = 36.0 + i * step + rng.rand * (step * 0.45)
         z = z_seg * SEG_LEN
         lane_idx = rng.rand(4)
         lane_idx = (lane_idx + 1) % 4 if lane_idx == prev_lane_idx
         prev_lane_idx = lane_idx
         lane = lanes[lane_idx]
-        spd = 5200.0 + rng.rand * 3600.0 + stage_id * 180.0
+        spd = 5800.0 + rng.rand * 2400.0 + stage_id * 150.0
         variant = rng.rand(4)
         side = (lane < 0.0) ? -1.0 : 1.0
         car = TrafficCar.new(stage_id, z, lane, spd, variant, side)

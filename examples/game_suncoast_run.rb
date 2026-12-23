@@ -61,6 +61,8 @@ Zenoo::Input.virtual_pad = pad
 
 shaders  = SuncoastRun::ShaderBank.new
 sprites  = SuncoastRun::SpriteAtlas.new
+# シングルスレッド Wasm (GitHub Pages 等) でのリアルタイム FM BGM 音飛び対策
+Zenoo::Audio.buffer_frames = 4096
 audio    = SuncoastRun::AudioBank.new(silent: test_mode)
 game     = SuncoastRun::GameState.new(audio)
 renderer = SuncoastRun::Renderer.new(shaders, sprites)

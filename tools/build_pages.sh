@@ -103,6 +103,7 @@ DEMOS=(
     "procedural_runner|Procedural Runner & Sword IK Demo|procedural_runner|examples/demo_procedural_runner.rb|examples/web/shell_procedural_runner.html"
     "neon_abyss|NEON ABYSS: Luminous Leviathan & 2D GI|neon_abyss|examples/demo_neon_abyss.rb|examples/web/shell_neon_abyss.html"
     "jelly_slice|Jelly Slice Soft-Body Puzzle|jelly_slice|examples/game_jelly_slice.rb|examples/web/shell_jelly_slice.html"
+    "wire_rush|WIRE RUSH One-Finger Wire Action|wire_rush|examples/game_wire_rush.rb|examples/web/shell_wire_rush.html"
     "suncoast_run|SUNCOAST RUN: Coastal Highway Racer|suncoast_run|examples/game_suncoast_run.rb|examples/web/shell_suncoast_run.html"
 )
 
@@ -315,5 +316,6 @@ echo " ParticleEd : ${DOCS_DIR}/particle_editor/index.html"
 echo " ProcRunner : ${DOCS_DIR}/procedural_runner/index.html"
 echo " NeonAbyss  : ${DOCS_DIR}/neon_abyss/index.html"
 echo " JellySlice : ${DOCS_DIR}/jelly_slice/index.html"
+echo " WireRush   : ${DOCS_DIR}/wire_rush/index.html"
 echo " SuncoastRun: ${DOCS_DIR}/suncoast_run/index.html"
 echo "=========================================================="
