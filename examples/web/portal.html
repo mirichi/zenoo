@@ -476,6 +476,21 @@
       color: #0b0d14;
       box-shadow: 0 0 20px rgba(255, 126, 95, 0.45);
     }
+    .card.rally_drift::before {
+      background: linear-gradient(90deg, #2563eb, #facc15, #d97706);
+    }
+    .card.rally_drift .card-tag {
+      color: #facc15;
+    }
+    .card.rally_drift .btn-launch {
+      background: linear-gradient(135deg, #2563eb, #facc15);
+      color: #0b0d14;
+    }
+    .card.rally_drift .btn-launch:hover {
+      background: linear-gradient(135deg, #facc15, #f59e0b);
+      color: #0b0d14;
+      box-shadow: 0 0 20px rgba(250, 204, 21, 0.45);
+    }
     .card.wire_rush::before {
       background: linear-gradient(90deg, #00f0ff, #ff40b4, #ff7828);
     }
@@ -637,6 +652,28 @@
       <div class="card-actions">
         <a href="suncoast_run/" class="btn-launch">ゲームをプレイ (Play Game) →</a>
         <a href="https://github.com/mirichi/zenoo/blob/master/examples/game_suncoast_run.rb" target="_blank" rel="noopener noreferrer" class="btn-source-card">📄 ソース</a>
+      </div>
+    </div>
+
+    <!-- RALLY DRIFT LAB Top-Down Counter-Steer Racer Card -->
+    <div class="card rally_drift">
+      <div>
+        <div class="card-tag">Top-Down Rally Racer</div>
+        <h2>RALLY DRIFT LAB</h2>
+        <p class="desc">
+          左スティックの絶対方向指定でグイッと曲げるとリアがブレイクして内側に巻き込む、カウンターステア必須のトップビュー2Dラリー／ダートレーシング。走行しながら物理パラメータをリアルタイムに調整できます。
+        </p>
+        <ul class="features">
+          <li>絶対方向スティック × オーバーステア巻き込み × カウンターステア物理</li>
+          <li>舗装 (TARMAC) とダート (GRAVEL) の路面グリップ差・タイヤ痕・白煙/砂埃</li>
+          <li>個性の異なる物理駆動 CPU 3 台 (ACE / DRIFTER / ROOKIE) &amp; ベストゴースト並走</li>
+          <li>リアルタイム物理調整パネル (Mild / Rally / Wild プリセット &amp; 8スライダー・ベクトル可視化)</li>
+          <li>ゲームパッド (アナログスティック・RT/LT・振動) &amp; キーボード対応</li>
+        </ul>
+      </div>
+      <div class="card-actions">
+        <a href="rally_drift/" class="btn-launch">ゲームをプレイ (Play Game) →</a>
+        <a href="https://github.com/mirichi/zenoo/blob/master/examples/game_rally_drift.rb" target="_blank" rel="noopener noreferrer" class="btn-source-card">📄 ソース</a>
       </div>
     </div>
 

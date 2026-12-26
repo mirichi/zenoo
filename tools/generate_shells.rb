@@ -30,6 +30,7 @@ DOCS_MAP = {
   "shell_particle_editor.html" => "particle_editor",
   "shell_particles.html" => "particles",
   "shell_procedural_runner.html" => "procedural_runner",
+  "shell_rally_drift.html" => "rally_drift",
   "shell_scene.html" => "scene",
   "shell_skinned_mesh.html" => "skinned_mesh",
   "shell_sound.html" => "sound",
@@ -131,6 +132,13 @@ DEMOS = {
     heading: "ZENOO PROCEDURAL RUNNER &amp; SWORD IK",
     desc: "走る脚の楕円接地IK・凝った腰の4大挙動 &amp; 肩子Sprite腕IK剣撃デモ | Powered by Spinel AOT",
     src: "https://github.com/mirichi/zenoo/blob/master/examples/demo_procedural_runner.rb",
+    menu: false
+  },
+  "shell_rally_drift.html" => {
+    title: "RALLY DRIFT LAB — Top-Down Counter-Steer Racer (Spinel Wasm)",
+    heading: "RALLY DRIFT LAB — TOP-DOWN COUNTER-STEER RACER",
+    desc: "絶対方向スティック × オーバーステア巻き込み × カウンターステア | 舗装/グラベル路面差・CPU3台・ゴースト並走・物理調整UI | Powered by Spinel AOT &amp; WebGL 2.0",
+    src: "https://github.com/mirichi/zenoo/blob/master/examples/game_rally_drift.rb",
     menu: false
   },
   "shell_image.html" => {

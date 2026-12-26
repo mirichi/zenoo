@@ -105,6 +105,7 @@ DEMOS=(
     "jelly_slice|Jelly Slice Soft-Body Puzzle|jelly_slice|examples/game_jelly_slice.rb|examples/web/shell_jelly_slice.html"
     "wire_rush|WIRE RUSH One-Finger Wire Action|wire_rush|examples/game_wire_rush.rb|examples/web/shell_wire_rush.html"
     "suncoast_run|SUNCOAST RUN: Coastal Highway Racer|suncoast_run|examples/game_suncoast_run.rb|examples/web/shell_suncoast_run.html"
+    "rally_drift|RALLY DRIFT LAB: Top-Down Counter-Steer Racer|rally_drift|examples/game_rally_drift.rb|examples/web/shell_rally_drift.html"
 )
 
 # ターゲット検証 (all または定義済みターゲットか)
@@ -318,4 +319,5 @@ echo " NeonAbyss  : ${DOCS_DIR}/neon_abyss/index.html"
 echo " JellySlice : ${DOCS_DIR}/jelly_slice/index.html"
 echo " WireRush   : ${DOCS_DIR}/wire_rush/index.html"
 echo " SuncoastRun: ${DOCS_DIR}/suncoast_run/index.html"
+echo " RallyDrift : ${DOCS_DIR}/rally_drift/index.html"
 echo "=========================================================="
