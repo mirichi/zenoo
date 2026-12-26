@@ -40,6 +40,10 @@ typedef struct ZenDrawCmd {
     uint32_t   uniform_offset;
     uint32_t   uniform_bytes;
     int        blend;
+    uint8_t    depth_test;
+    uint8_t    depth_write;
+    uint8_t    cull_mode;
+    uint8_t    clear_depth;
     int        has_clip;
     float      clip_x;
     float      clip_y;
@@ -150,6 +154,9 @@ static ZenBatchBuf    s_batch_buffers[ZEN_MAX_EXEC_DEPTH];
 static int            s_exec_depth = 0;
 static int            s_skip_ondemand_flush = 0;
 static int            s_last_draw_calls = 0;
+static uint8_t        s_cur_depth_test = 0;
+static uint8_t        s_cur_depth_write = 1;
+static uint8_t        s_cur_cull_mode = ZEN_CULL_NONE;
 
 /* Hotpath Staging State */
 static float s_card_rgba[12];  /* fill(4), border(4), shadow(4) */
@@ -421,10 +428,14 @@ static ZenDrawCmd* push_cmd_slot(ZenDrawQueue* q, float z) {
     if (z != 0.0f) q->needs_z_sort = 1;
     ZenDrawCmd* cmd = &q->cmds[q->count];
     memset(cmd, 0, sizeof(*cmd));
-    cmd->target = q->owner;
-    cmd->pass   = q->current_pass;
-    cmd->z      = z;
-    cmd->order  = q->count;
+    cmd->target      = q->owner;
+    cmd->pass        = q->current_pass;
+    cmd->z           = z;
+    cmd->order       = q->count;
+    cmd->depth_test  = s_cur_depth_test;
+    cmd->depth_write = s_cur_depth_write;
+    cmd->cull_mode   = s_cur_cull_mode;
+    cmd->clear_depth = 0;
     if (s_clip_depth > s_clip_base) {
         const ZenClipCtx* top = &s_clip_stack[s_clip_depth - 1];
         cmd->has_clip = 1;
@@ -691,6 +702,12 @@ static void execute_commands_with_arenas(
             active_ch = cmd->clip_h;
         }
 
+        if (cmd->clear_depth) {
+            zen_clear_depth();
+            i++;
+            continue;
+        }
+
         const ZenPipelineDef* pipe = (cmd->pipeline_id >= 0 && cmd->pipeline_id < s_pipeline_count)
                                      ? &s_pipelines[cmd->pipeline_id]
                                      : &s_pipelines[ZEN_PIPE_TRIANGLES];
@@ -714,7 +731,8 @@ static void execute_commands_with_arenas(
                 if (!s_skip_ondemand_flush && ncmd->image && zen_batch_has_pending_draws(ncmd->image)) {
                     break;
                 }
-                if (ncmd->pipeline_id != cmd->pipeline_id ||
+                if (ncmd->clear_depth != 0 ||
+                    ncmd->pipeline_id != cmd->pipeline_id ||
                     ncmd->mesh != cmd->mesh ||
                     ncmd->inst_buffer != NULL ||
                     ncmd->data_bytes == 0 ||
@@ -724,6 +742,9 @@ static void execute_commands_with_arenas(
                     (cmd->uniform_bytes > 0 &&
                      memcmp(uarena + cmd->uniform_offset, uarena + ncmd->uniform_offset, cmd->uniform_bytes) != 0) ||
                     ncmd->blend != cmd->blend ||
+                    ncmd->depth_test != cmd->depth_test ||
+                    ncmd->depth_write != cmd->depth_write ||
+                    ncmd->cull_mode != cmd->cull_mode ||
                     !same_clip(ncmd, cmd)) {
                     break;
                 }
@@ -756,6 +777,8 @@ static void execute_commands_with_arenas(
         }
 
         zen_set_blend_mode(cmd->blend);
+        zen_set_depth_state((int)cmd->depth_test, (int)cmd->depth_write);
+        zen_set_cull_mode((int)cmd->cull_mode);
         if (cmd->uniform_bytes > 0) {
             apply_command_uniforms(cur_shader, uarena, cmd->uniform_offset, cmd->uniform_bytes);
         }
@@ -855,6 +878,9 @@ void zen_batch_reset_frame(void) {
     s_sprite_color_staged = 0;
     s_text_glyphs = 0;
     s_current_target = NULL;
+    s_cur_depth_test = 0;
+    s_cur_depth_write = 1;
+    s_cur_cull_mode = ZEN_CULL_NONE;
     zen_batch_clear_clips();
 }
 
@@ -1033,11 +1059,34 @@ void zen_batch_set_clear(uint32_t rgba_color) {
     }
 }
 
+void zen_batch_set_depth_state(int depth_test, int depth_write) {
+    s_cur_depth_test = depth_test ? 1 : 0;
+    s_cur_depth_write = depth_write ? 1 : 0;
+}
+
+void zen_batch_set_cull_mode(int mode) {
+    s_cur_cull_mode = (mode == ZEN_CULL_BACK || mode == ZEN_CULL_FRONT) ? (uint8_t)mode : (uint8_t)ZEN_CULL_NONE;
+}
+
+void zen_batch_enqueue_clear_depth(void) {
+    ZenDrawQueue* q = active_queue();
+    if (!q) return;
+    if (q->count > 0) {
+        q->current_pass++;
+    }
+    ZenDrawCmd* cmd = push_cmd_slot(q, 0.0f);
+    if (!cmd) return;
+    cmd->clear_depth = 1;
+    q->current_pass++;
+}
+
 void zen_batch_flush_screen(uint32_t default_bg_color) {
     s_exec_depth = 0;
     flush_queue(&s_screen_queue, default_bg_color);
     zen_batch_flush_pending_images();
     zen_set_blend_mode(ZEN_BLEND_ALPHA);
+    zen_set_depth_state(0, 0);
+    zen_set_cull_mode(ZEN_CULL_NONE);
 
     /* Reset per-frame arenas when no draw commands remain queued */
     int any_remaining = (s_screen_queue.count > 0);
@@ -1826,6 +1875,9 @@ void zen__batch_shutdown(void) {
     s_target_scope_depth = 0;
     s_exec_depth = 0;
     s_sprite_color_staged = 0;
+    s_cur_depth_test = 0;
+    s_cur_depth_write = 1;
+    s_cur_cull_mode = ZEN_CULL_NONE;
     s_builtin_inited = 0;
     s_pipeline_count = 0;
     memset(s_pipelines, 0, sizeof(s_pipelines));

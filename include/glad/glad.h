@@ -69,6 +69,13 @@ typedef ptrdiff_t GLintptr;
 #define GL_ONE                            1
 #define GL_ZERO                           0
 #define GL_SCISSOR_TEST                   0x0C11
+#define GL_DEPTH_TEST                     0x0B71
+#define GL_LESS                           0x0201
+#define GL_CULL_FACE                      0x0B44
+#define GL_FRONT                          0x0404
+#define GL_BACK                           0x0405
+#define GL_CW                             0x0900
+#define GL_CCW                            0x0901
 #define GL_MULTISAMPLE                    0x809D
 #define GL_TEXTURE_2D                     0x0DE1
 #define GL_TEXTURE_WRAP_S                 0x2802
@@ -77,6 +84,7 @@ typedef ptrdiff_t GLintptr;
 #define GL_TEXTURE_MIN_FILTER             0x2801
 #define GL_NEAREST                        0x2600
 #define GL_LINEAR                         0x2601
+#define GL_REPEAT                         0x2901
 #define GL_CLAMP_TO_EDGE                  0x812F
 #define GL_RGBA                           0x1908
 #define GL_RGB                            0x1907
@@ -243,6 +251,8 @@ GLAPI PFNGLDRAWELEMENTSINSTANCEDPROC glDrawElementsInstanced;
 #define GL_READ_FRAMEBUFFER               0x8CA8
 #define GL_DRAW_FRAMEBUFFER               0x8CA9
 #define GL_COLOR_ATTACHMENT0              0x8CE0
+#define GL_DEPTH_ATTACHMENT               0x8D00
+#define GL_DEPTH_COMPONENT24              0x81A6
 #define GL_FRAMEBUFFER_COMPLETE           0x8CD5
 #define GL_FRAMEBUFFER_BINDING            0x8CA6
 #define GL_RENDERBUFFER                   0x8D41
@@ -258,9 +268,15 @@ typedef GLenum (APIENTRYP PFNGLCHECKFRAMEBUFFERSTATUSPROC)(GLenum target);
 typedef void (APIENTRYP PFNGLGENRENDERBUFFERSPROC)(GLsizei n, GLuint *renderbuffers);
 typedef void (APIENTRYP PFNGLDELETERENDERBUFFERSPROC)(GLsizei n, const GLuint *renderbuffers);
 typedef void (APIENTRYP PFNGLBINDRENDERBUFFERPROC)(GLenum target, GLuint renderbuffer);
+typedef void (APIENTRYP PFNGLRENDERBUFFERSTORAGEPROC)(GLenum target, GLenum internalformat, GLsizei width, GLsizei height);
 typedef void (APIENTRYP PFNGLRENDERBUFFERSTORAGEMULTISAMPLEPROC)(GLenum target, GLsizei samples, GLenum internalformat, GLsizei width, GLsizei height);
 typedef void (APIENTRYP PFNGLFRAMEBUFFERRENDERBUFFERPROC)(GLenum target, GLenum attachment, GLenum renderbuffertarget, GLuint renderbuffer);
 typedef void (APIENTRYP PFNGLBLITFRAMEBUFFERPROC)(GLint srcX0, GLint srcY0, GLint srcX1, GLint srcY1, GLint dstX0, GLint dstY0, GLint dstX1, GLint dstY1, GLbitfield mask, GLenum filter);
+typedef void (APIENTRYP PFNGLDEPTHFUNCPROC)(GLenum func);
+typedef void (APIENTRYP PFNGLDEPTHMASKPROC)(GLboolean flag);
+typedef void (APIENTRYP PFNGLCLEARDEPTHPROC)(GLdouble depth);
+typedef void (APIENTRYP PFNGLCULLFACEPROC)(GLenum mode);
+typedef void (APIENTRYP PFNGLFRONTFACEPROC)(GLenum mode);
 
 GLAPI PFNGLGENFRAMEBUFFERSPROC glGenFramebuffers;
 GLAPI PFNGLDELETEFRAMEBUFFERSPROC glDeleteFramebuffers;
@@ -271,9 +287,15 @@ GLAPI PFNGLCHECKFRAMEBUFFERSTATUSPROC glCheckFramebufferStatus;
 GLAPI PFNGLGENRENDERBUFFERSPROC glGenRenderbuffers;
 GLAPI PFNGLDELETERENDERBUFFERSPROC glDeleteRenderbuffers;
 GLAPI PFNGLBINDRENDERBUFFERPROC glBindRenderbuffer;
+GLAPI PFNGLRENDERBUFFERSTORAGEPROC glRenderbufferStorage;
 GLAPI PFNGLRENDERBUFFERSTORAGEMULTISAMPLEPROC glRenderbufferStorageMultisample;
 GLAPI PFNGLFRAMEBUFFERRENDERBUFFERPROC glFramebufferRenderbuffer;
 GLAPI PFNGLBLITFRAMEBUFFERPROC glBlitFramebuffer;
+GLAPI PFNGLDEPTHFUNCPROC glDepthFunc;
+GLAPI PFNGLDEPTHMASKPROC glDepthMask;
+GLAPI PFNGLCLEARDEPTHPROC glClearDepth;
+GLAPI PFNGLCULLFACEPROC glCullFace;
+GLAPI PFNGLFRONTFACEPROC glFrontFace;
 
 typedef void* (*GLADloadproc)(const char *name);
 GLAPI int gladLoadGLLoader(GLADloadproc load);

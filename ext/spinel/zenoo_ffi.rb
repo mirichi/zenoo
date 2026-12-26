@@ -121,6 +121,10 @@ module Zenoo
       ffi_func :zen_get_default_texture_filter, [], :int
       ffi_func :zen_image_set_filter, [:ptr, :int], :void
       ffi_func :zen_image_get_filter, [:ptr], :int
+      ffi_func :zen_image_set_wrap, [:ptr, :int], :void
+      ffi_func :zen_image_get_wrap, [:ptr], :int
+      ffi_func :zen_image_set_depth, [:ptr, :int], :void
+      ffi_func :zen_image_has_depth, [:ptr], :int
       ffi_func :zen_image_replace_texture, [:ptr, :ptr], :void
       ffi_func :zen_image_create, [:int, :int], :ptr
       ffi_func :zen_image_create_format, [:int, :int, :int], :ptr
@@ -192,6 +196,9 @@ module Zenoo
       ffi_func :zen_ffi_mesh_vertex_count, [:ptr], :int
       ffi_func :zen_ffi_mesh_index_count, [:ptr], :int
       ffi_func :zen_set_blend_mode, [:int], :void
+      ffi_func :zen_set_depth_state, [:int, :int], :void
+      ffi_func :zen_set_cull_mode, [:int], :void
+      ffi_func :zen_clear_depth, [], :void
       ffi_func :zen_set_scissor, [:int, :int, :int, :int], :void
       ffi_func :zen_reset_scissor, [], :void
       ffi_func :zen_ffi_draw_buffer, [:int, :binstr, :binstr, :int, :binstr, :int, :ptr, :ptr], :void
@@ -305,6 +312,9 @@ module Zenoo
       ffi_func :zen_batch_flush_image, [:ptr], :void
       ffi_func :zen_batch_flush_pending_images, [], :void
       ffi_func :zen_batch_set_clear, [:uint32], :void
+      ffi_func :zen_batch_set_depth_state, [:int, :int], :void
+      ffi_func :zen_batch_set_cull_mode, [:int], :void
+      ffi_func :zen_batch_enqueue_clear_depth, [], :void
       ffi_func :zen_batch_flush_screen, [:uint32], :void
       ffi_func :zen_batch_flush_active, [:uint32], :void
       ffi_func :zen_batch_next_pass, [], :void

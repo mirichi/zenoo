@@ -10,6 +10,13 @@ module Zenoo
     PREMULTIPLIED = 4 # 乗算済みアルファブレンド（Image.render_to 出力の再描画向け）
   end
 
+  # 背面カリングモード定数（C バックエンドに渡される整数値）
+  module CullMode
+    NONE  = 0 # カリング無効（デフォルト）
+    BACK  = 1 # 裏面をカリング（GL_BACK）
+    FRONT = 2 # 表面をカリング（GL_FRONT）
+  end
+
   # Zenoo 内部パイプライン・レンダリングバックエンド (C 実装 `src/zenoo_batch.c` ラッパー)
   # ユーザー向け API (Window, Image 等) の裏側で描画コマンドのバッチング、
   # Z ソート、FBO レンダーターゲット追跡、オンデマンドフラッシュを統括します。
@@ -135,6 +142,23 @@ module Zenoo
       return mode if mode.is_a?(Integer)
 
       raise ArgumentError, "Unknown blend mode: #{mode.inspect}"
+    end
+
+    CULL_MAP = {
+      none:  Zenoo::CullMode::NONE,
+      back:  Zenoo::CullMode::BACK,
+      front: Zenoo::CullMode::FRONT
+    }.freeze
+
+    # シンボルのカリング指定を `Zenoo::CullMode` の整数定数へ正規化する
+    #
+    # - `mode` (`Symbol | nil`): `:none`, `:back`, `:front`（`nil` は `:none`）
+    # - 戻り値: `Integer`
+    def self.normalize_cull_mode(mode)
+      return Zenoo::CullMode::NONE if mode.nil?
+      return CULL_MAP[mode] if CULL_MAP.key?(mode)
+
+      raise ArgumentError, "Unknown cull mode: #{mode.inspect}"
     end
 
     # ----------------------------------------------------
@@ -319,6 +343,46 @@ module Zenoo
     @last_retained_shader = nil
     @last_retained_mesh = nil
     @screen_clear_color = nil
+    @depth_test = false
+    @depth_write = true
+    @cull_face = :none
+
+    def self.depth_test
+      @depth_test
+    end
+
+    def self.depth_write
+      @depth_write
+    end
+
+    def self.cull_face
+      @cull_face
+    end
+
+    def self.set_depth_state(test_enabled, write_enabled)
+      @depth_test = test_enabled ? true : false
+      @depth_write = write_enabled ? true : false
+      Native::C.zen_batch_set_depth_state(@depth_test ? 1 : 0, @depth_write ? 1 : 0)
+      nil
+    end
+
+    def self.set_cull_mode(mode)
+      cull_id = normalize_cull_mode(mode)
+      @cull_face = if cull_id == Zenoo::CullMode::BACK
+                     :back
+                   elsif cull_id == Zenoo::CullMode::FRONT
+                     :front
+                   else
+                     :none
+                   end
+      Native::C.zen_batch_set_cull_mode(cull_id)
+      nil
+    end
+
+    def self.enqueue_clear_depth
+      Native::C.zen_batch_enqueue_clear_depth
+      nil
+    end
 
     def self.screen_clear_color
       @screen_clear_color
@@ -372,6 +436,9 @@ module Zenoo
       @clip_rects.clear
       @target_stack.clear
       @current_target = nil
+      @depth_test = false
+      @depth_write = true
+      @cull_face = :none
       Native::C.zen_batch_reset_frame
       false
     end
@@ -380,6 +447,11 @@ module Zenoo
       @clip_rects.clear
       @target_stack.clear
       @current_target = nil
+      @depth_test = false
+      @depth_write = true
+      @cull_face = :none
+      Native::C.zen_batch_set_depth_state(0, 1)
+      Native::C.zen_batch_set_cull_mode(Zenoo::CullMode::NONE)
       Native::C.zen_batch_clear_clips
       Native::C.zen_batch_set_current_target(nil)
       nil

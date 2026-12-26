@@ -124,21 +124,33 @@ module Zenoo
       raise ArgumentError, "Unknown texture filter: #{val.inspect}"
     end
 
+    # 内部用: テクスチャラップ指定シンボルを C 定数 ID へ変換する
+    # @api private
+    def self.__parse_texture_wrap(val)
+      return 0 if val == :clamp
+      return 1 if val == :repeat
+
+      raise ArgumentError, "Unknown texture wrap: #{val.inspect}"
+    end
+
     # 指定サイズの空 `Image` を生成する。
-    # ファイルから読み込む場合は `Image.load(path, filter: nil)` を使用してください。
+    # ファイルから読み込む場合は `Image.load(path, filter: nil, wrap: nil)` を使用してください。
     #
     # - `width` (`Integer`): 画像の幅（ピクセル、1 以上）
     # - `height` (`Integer`): 画像の高さ（ピクセル、1 以上）
     # - `color` (`Color`, `Symbol`, `Array<Integer>`, `String`, `nil`): 初期塗りつぶし色（省略時は未初期化 / 透明）
     # - `filter:` (`Symbol`, `nil`): テクスチャ補間フィルタ（`:nearest` または `:linear`）
     # - `msaa:` (`Integer`, `Boolean`, `nil`): MSAA サンプル数（`true` は 4、`false` / `nil` / `0` は無効）
+    # - `depth:` (`Boolean`): オフスクリーン描画 FBO に 24bit 深度バッファを持たせるか（デフォルト: `false`）
+    # - `wrap:` (`Symbol`, `nil`): テクスチャラップモード（`:clamp` または `:repeat`）
     # - 戻り値: `Image`
-    def initialize(width, height, color = nil, filter: nil, msaa: nil)
+    def initialize(width, height, color = nil, filter: nil, msaa: nil, depth: false, wrap: nil)
       w = width.to_i
       h = height.to_i
       raise ArgumentError, "Image dimensions must be positive (#{w}x#{h})" if w <= 0 || h <= 0
 
       flt_id = filter.nil? ? nil : Image.__parse_texture_filter(filter)
+      wrap_id = wrap.nil? ? nil : Image.__parse_texture_wrap(wrap)
       samples = if msaa.nil? || msaa == false
                   0
                 elsif msaa == true
@@ -163,6 +175,8 @@ module Zenoo
       end
 
       Native::C.zen_image_set_filter(ptr, flt_id) unless flt_id.nil?
+      Native::C.zen_image_set_wrap(ptr, wrap_id) unless wrap_id.nil?
+      Native::C.zen_image_set_depth(ptr, 1) if depth
       __bind_ptr(ptr)
       clear(color) unless color.nil?
     end
@@ -171,14 +185,17 @@ module Zenoo
     #
     # - `path` (`String`): 画像ファイルパス
     # - `filter:` (`Symbol`, `nil`): テクスチャ補間フィルタ（`:nearest` または `:linear`）
+    # - `wrap:` (`Symbol`, `nil`): テクスチャラップモード（`:clamp` または `:repeat`）
     # - 戻り値: `Image`
-    def self.load(path, filter: nil)
+    def self.load(path, filter: nil, wrap: nil)
       flt_id = filter.nil? ? nil : __parse_texture_filter(filter)
+      wrap_id = wrap.nil? ? nil : __parse_texture_wrap(wrap)
       p_str = path.to_s
       ptr = Native::C.zen_image_load(p_str)
       raise RuntimeError, "Failed to load image: #{p_str}" unless ptr
 
       Native::C.zen_image_set_filter(ptr, flt_id) unless flt_id.nil?
+      Native::C.zen_image_set_wrap(ptr, wrap_id) unless wrap_id.nil?
       __from_raw_ptr(ptr)
     end
 
@@ -188,13 +205,15 @@ module Zenoo
     # - `height` (`Integer`): 画像の高さ（ピクセル、1 以上）
     # - `pixels` (`String`): 各ピクセル R, G, B, A（各 1 バイト、`0..255`）でパックされたバイナリ文字列（最低 `width * height * 4` バイト）
     # - `filter:` (`Symbol`, `nil`): テクスチャ補間フィルタ（`:nearest`, `:linear`, `nil`）
+    # - `wrap:` (`Symbol`, `nil`): テクスチャラップモード（`:clamp` または `:repeat`）
     # - 戻り値: `Image`
-    def self.from_pixels(width, height, pixels, filter: nil)
+    def self.from_pixels(width, height, pixels, filter: nil, wrap: nil)
       w = width.to_i
       h = height.to_i
       raise ArgumentError, "Image dimensions must be positive (#{w}x#{h})" if w <= 0 || h <= 0
       raise ArgumentError, "Expected binary String for pixels" unless pixels.is_a?(String)
       flt_id = filter.nil? ? nil : __parse_texture_filter(filter)
+      wrap_id = wrap.nil? ? nil : __parse_texture_wrap(wrap)
 
       required = w * h * 4
       if pixels.bytesize < required
@@ -205,6 +224,7 @@ module Zenoo
       raise RuntimeError, "Failed to create Image from pixels (#{w}x#{h})" unless ptr
 
       Native::C.zen_image_set_filter(ptr, flt_id) unless flt_id.nil?
+      Native::C.zen_image_set_wrap(ptr, wrap_id) unless wrap_id.nil?
       __from_raw_ptr(ptr)
     end
 
@@ -346,6 +366,27 @@ module Zenoo
     # - `val` (`Symbol`): `:nearest`（ドット絵向け）または `:linear`（滑らか補間）
     def texture_filter=(val)
       Native::C.zen_image_set_filter(@ptr, Image.__parse_texture_filter(val))
+    end
+
+    # この画像に適用されているテクスチャラップモードを取得します。
+    #
+    # - 戻り値: `Symbol` (`:clamp` または `:repeat`)
+    def texture_wrap
+      Native::C.zen_image_get_wrap(@ptr) == 1 ? :repeat : :clamp
+    end
+
+    # この画像のテクスチャラップモードを設定します。
+    #
+    # - `val` (`Symbol`): `:clamp`（端を引き伸ばし）または `:repeat`（タイリング繰り返し）
+    def texture_wrap=(val)
+      Native::C.zen_image_set_wrap(@ptr, Image.__parse_texture_wrap(val))
+    end
+
+    # オフスクリーン描画用 FBO に深度バッファ（24bit）が有効かどうかを返します。
+    #
+    # - 戻り値: `Boolean`
+    def depth?
+      Native::C.zen_image_has_depth(@ptr) != 0
     end
 
     # 別の `Image` が保持する GPU テクスチャ実体でこの画像のテクスチャを置き換えます。

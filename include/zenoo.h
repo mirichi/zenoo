@@ -144,6 +144,19 @@ enum {
     ZEN_FILTER_LINEAR  = 1, // GL_LINEAR (滑らかバイリニア)
 };
 
+// テクスチャラップモード
+enum ZenTextureWrap {
+    ZEN_WRAP_CLAMP  = 0, // GL_CLAMP_TO_EDGE (デフォルト)
+    ZEN_WRAP_REPEAT = 1  // GL_REPEAT
+};
+
+// 背面カリングモード
+enum ZenCullMode {
+    ZEN_CULL_NONE  = 0, // カリング無効 (デフォルト)
+    ZEN_CULL_BACK  = 1, // GL_BACK
+    ZEN_CULL_FRONT = 2  // GL_FRONT
+};
+
 // ==========================================
 // 1. システム & ライフサイクル API
 // ==========================================
@@ -321,23 +334,27 @@ struct ZenTexture {
     int ref_count;       // 参照カウンタ (共有している ZenImage の数)
     int filter;          // テクスチャフィルタ (ZEN_FILTER_NEAREST / ZEN_FILTER_LINEAR)
     int format;          // ピクセルフォーマット (ZEN_IMAGE_FORMAT_RGBA / ZEN_IMAGE_FORMAT_R8)
+    int wrap;            // テクスチャラップモード (ZEN_WRAP_CLAMP / ZEN_WRAP_REPEAT)
 };
 typedef struct ZenTexture ZenTexture;
 
 struct ZenImage {
-    ZenTexture* texture; // GPU テクスチャ実体への参照
-    int x;               // テクスチャ内の切り出し開始 X
-    int y;               // テクスチャ内の切り出し開始 Y
-    int width;           // この Image の論理幅 (切り出し幅)
-    int height;          // この Image の論理高さ (切り出し高さ)
-    uint32_t fbo;        // オフスクリーン描画用 FBO
+    ZenTexture* texture;     // GPU テクスチャ実体への参照
+    int x;                   // テクスチャ内の切り出し開始 X
+    int y;                   // テクスチャ内の切り出し開始 Y
+    int width;               // この Image の論理幅 (切り出し幅)
+    int height;              // この Image の論理高さ (切り出し高さ)
+    uint32_t fbo;            // オフスクリーン描画用 FBO
     int has_fbo;
-    uint32_t msaa_fbo;   // MSAA用 FBO (0なら未生成)
-    uint32_t msaa_rbo;   // MSAA用 レンダーバッファ (0なら未生成)
-    int msaa_samples;   // MSAAサンプル数 (0なら無効、通常4)
-    uint32_t* pixels;   // CPU側ピクセルバッファ (RGBA)
-    int cpu_dirty;      // CPU側がGPUより古い場合 1
-    int gpu_dirty;      // GPU側がCPUより古い場合 1
+    uint32_t msaa_fbo;       // MSAA用 FBO (0なら未生成)
+    uint32_t msaa_rbo;       // MSAA用 レンダーバッファ (0なら未生成)
+    int msaa_samples;        // MSAAサンプル数 (0なら無効、通常4)
+    int has_depth;           // 1 なら FBO に 24bit Depth Renderbuffer をアタッチ
+    uint32_t depth_rbo;      // 通常 FBO 用 Depth RBO (0なら未生成)
+    uint32_t msaa_depth_rbo; // MSAA FBO 用 Depth RBO (0なら未生成)
+    uint32_t* pixels;        // CPU側ピクセルバッファ (RGBA)
+    int cpu_dirty;           // CPU側がGPUより古い場合 1
+    int gpu_dirty;           // GPU側がCPUより古い場合 1
 };
 typedef struct ZenImage ZenImage;
 
@@ -348,6 +365,10 @@ void      zen_image_set_filter(ZenImage* image, int filter);
 int       zen_image_get_filter(const ZenImage* image);
 void      zen_image_set_texture_filter(ZenImage* image, int filter);
 int       zen_image_get_texture_filter(const ZenImage* image);
+void      zen_image_set_wrap(ZenImage* image, int wrap);
+int       zen_image_get_wrap(const ZenImage* image);
+void      zen_image_set_depth(ZenImage* image, int enabled);
+int       zen_image_has_depth(const ZenImage* image);
 void      zen_image_replace_texture(ZenImage* dst, ZenImage* src);
 
 enum ZenImageFormat {
@@ -483,6 +504,9 @@ enum ZenBlendMode {
 };
 
 void       zen_set_blend_mode(int mode);
+void       zen_set_depth_state(int depth_test, int depth_write);
+void       zen_set_cull_mode(int mode);
+void       zen_clear_depth(void);
 
 // ==========================================
 // 5. フォント (Font) & 動的SDFテクスチャアトラス API
@@ -699,6 +723,9 @@ int       zen_batch_has_pending_draws(ZenImage* image);
 void      zen_batch_flush_image(ZenImage* image);
 void      zen_batch_flush_pending_images(void);
 void      zen_batch_set_clear(uint32_t rgba_color);
+void      zen_batch_set_depth_state(int depth_test, int depth_write);
+void      zen_batch_set_cull_mode(int mode);
+void      zen_batch_enqueue_clear_depth(void);
 void      zen_batch_flush_screen(uint32_t default_bg_color);
 void      zen_batch_flush_active(uint32_t default_bg_color);
 void      zen_batch_next_pass(void);

@@ -100,6 +100,56 @@ int zen_image_get_texture_filter(const ZenImage* image) {
     return zen_image_get_filter(image);
 }
 
+void zen_image_set_wrap(ZenImage* image, int wrap) {
+    if (!image || !image->texture || !image->texture->id) return;
+    int normalized = (wrap == ZEN_WRAP_REPEAT) ? ZEN_WRAP_REPEAT : ZEN_WRAP_CLAMP;
+    image->texture->wrap = normalized;
+    GLint gl_w = (normalized == ZEN_WRAP_REPEAT) ? GL_REPEAT : GL_CLAMP_TO_EDGE;
+    glBindTexture(GL_TEXTURE_2D, image->texture->id);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, gl_w);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, gl_w);
+}
+
+int zen_image_get_wrap(const ZenImage* image) {
+    if (!image || !image->texture) return ZEN_WRAP_CLAMP;
+    return image->texture->wrap;
+}
+
+void zen_image_set_depth(ZenImage* image, int enabled) {
+    if (!image) return;
+    int flag = enabled ? 1 : 0;
+    if (image->has_depth == flag) return;
+    image->has_depth = flag;
+    if (!flag && zen__window() != NULL) {
+        if (image->depth_rbo) {
+            if (image->has_fbo) {
+                GLint prev_fbo = 0;
+                glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prev_fbo);
+                glBindFramebuffer(GL_FRAMEBUFFER, image->fbo);
+                glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, 0);
+                glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)prev_fbo);
+            }
+            glDeleteRenderbuffers(1, &image->depth_rbo);
+            image->depth_rbo = 0;
+        }
+        if (image->msaa_depth_rbo) {
+            if (image->msaa_fbo) {
+                GLint prev_fbo = 0;
+                glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prev_fbo);
+                glBindFramebuffer(GL_FRAMEBUFFER, image->msaa_fbo);
+                glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, 0);
+                glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)prev_fbo);
+            }
+            glDeleteRenderbuffers(1, &image->msaa_depth_rbo);
+            image->msaa_depth_rbo = 0;
+        }
+    }
+}
+
+int zen_image_has_depth(const ZenImage* image) {
+    return image ? image->has_depth : 0;
+}
+
 void zen_image_replace_texture(ZenImage* dst, ZenImage* src) {
     if (!dst || !src || !src->texture) return;
     if (dst->texture == src->texture) return;
@@ -114,11 +164,19 @@ void zen_image_replace_texture(ZenImage* dst, ZenImage* src) {
         if (dst->msaa_rbo) {
             glDeleteRenderbuffers(1, &dst->msaa_rbo);
         }
+        if (dst->depth_rbo) {
+            glDeleteRenderbuffers(1, &dst->depth_rbo);
+        }
+        if (dst->msaa_depth_rbo) {
+            glDeleteRenderbuffers(1, &dst->msaa_depth_rbo);
+        }
     }
     dst->fbo = 0;
     dst->has_fbo = 0;
     dst->msaa_fbo = 0;
     dst->msaa_rbo = 0;
+    dst->depth_rbo = 0;
+    dst->msaa_depth_rbo = 0;
 
     if (dst->texture) {
         zen_texture_release(dst->texture);
@@ -308,11 +366,19 @@ void zen_image_destroy(ZenImage* image) {
         if (image->msaa_rbo) {
             glDeleteRenderbuffers(1, &image->msaa_rbo);
         }
+        if (image->depth_rbo) {
+            glDeleteRenderbuffers(1, &image->depth_rbo);
+        }
+        if (image->msaa_depth_rbo) {
+            glDeleteRenderbuffers(1, &image->msaa_depth_rbo);
+        }
     }
     image->fbo = 0;
     image->has_fbo = 0;
     image->msaa_fbo = 0;
     image->msaa_rbo = 0;
+    image->depth_rbo = 0;
+    image->msaa_depth_rbo = 0;
     if (image->texture) {
         zen_texture_release(image->texture);
         image->texture = NULL;

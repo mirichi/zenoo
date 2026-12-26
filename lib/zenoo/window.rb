@@ -895,6 +895,79 @@ module Zenoo
       Backend.next_pass
     end
 
+    # 深度テスト（Zバッファ判定）が有効かどうかを返します（デフォルト: `false`）。
+    #
+    # - 戻り値: `Boolean`
+    def self.depth_test
+      Backend.depth_test
+    end
+
+    # 深度テスト（Zバッファ判定）の有効・無効を切り替えます。
+    #
+    # - `enabled` (`Boolean`): 有効にする場合は `true`
+    def self.depth_test=(enabled)
+      Backend.set_depth_state(enabled, Backend.depth_write)
+    end
+
+    # 深度バッファへの書き込みが有効かどうかを返します（デフォルト: `true`）。
+    # ※ `depth_test` が `false` の場合は深度書き込みも実行されません。
+    #
+    # - 戻り値: `Boolean`
+    def self.depth_write
+      Backend.depth_write
+    end
+
+    # 深度バッファへの書き込みの有効・無効を切り替えます。
+    #
+    # - `enabled` (`Boolean`): 書き込む場合は `true`
+    def self.depth_write=(enabled)
+      Backend.set_depth_state(Backend.depth_test, enabled)
+    end
+
+    # 背面カリングモードを取得します（デフォルト: `:none`）。
+    #
+    # - 戻り値: `Symbol` (`:none` / `:back` / `:front`)
+    def self.cull_face
+      Backend.cull_face
+    end
+
+    # 背面カリングモードを設定します。
+    #
+    # - `mode` (`Symbol`): `:none`（無効）、`:back`（裏面カリング）、`:front`（表面カリング）
+    def self.cull_face=(mode)
+      Backend.set_cull_mode(mode)
+    end
+
+    # 現在の描画先の深度バッファ（Zバッファ）をクリアします。
+    def self.clear_depth
+      Backend.enqueue_clear_depth
+    end
+
+    # ブロック内のみ深度テスト・書き込み・カリング設定を一時変更します。
+    #
+    # - `test:` (`Boolean`): 深度テストの有効・無効（デフォルト: `true`）
+    # - `write:` (`Boolean`): 深度書き込みの有効・無効（デフォルト: `true`）
+    # - `cull:` (`Symbol`, `nil`): カリングモード（`:none` / `:back` / `:front`、省略時は変更しない）
+    def self.with_depth(test: true, write: true, cull: nil)
+      prev = __begin_depth_scope(test, write, cull)
+      yield
+      __end_depth_scope(prev)
+    end
+
+    # @api private
+    def self.__begin_depth_scope(test, write, cull)
+      prev = [Backend.depth_test, Backend.depth_write, Backend.cull_face]
+      Backend.set_depth_state(test, write)
+      Backend.set_cull_mode(cull) unless cull.nil?
+      prev
+    end
+
+    # @api private
+    def self.__end_depth_scope(prev)
+      Backend.set_depth_state(prev[0], prev[1])
+      Backend.set_cull_mode(prev[2])
+    end
+
     # 現在描画に対してカメラが有効に適用されているかどうかを返します。
     #
     # - 戻り値: `Boolean`

@@ -16,14 +16,22 @@ static GLuint s_white_texture = 0;
 static GLuint s_active_texture = 0;
 static GLuint s_active_program = 0;
 static int s_current_blend_mode = -1;
+static int s_depth_test = -1;
+static int s_depth_write = -1;
+static int s_cull_mode = -1;
 static int s_context_gen = 1;
 static ZenImage* s_current_render_target = NULL;
 static char s_shader_last_error[1024] = {0};
 static GLuint s_screen_msaa_fbo = 0;
 static GLuint s_screen_msaa_rbo = 0;
+static GLuint s_screen_msaa_depth_rbo = 0;
 static int    s_screen_msaa_w = 0;
 static int    s_screen_msaa_h = 0;
 static int    s_screen_msaa_samples = 0;
+
+static void sync_front_face(void) {
+    glFrontFace(s_current_render_target ? GL_CW : GL_CCW);
+}
 
 static void destroy_screen_msaa_fbo(void) {
     if (s_screen_msaa_fbo) {
@@ -33,6 +41,10 @@ static void destroy_screen_msaa_fbo(void) {
     if (s_screen_msaa_rbo) {
         glDeleteRenderbuffers(1, &s_screen_msaa_rbo);
         s_screen_msaa_rbo = 0;
+    }
+    if (s_screen_msaa_depth_rbo) {
+        glDeleteRenderbuffers(1, &s_screen_msaa_depth_rbo);
+        s_screen_msaa_depth_rbo = 0;
     }
     s_screen_msaa_w = 0;
     s_screen_msaa_h = 0;
@@ -65,8 +77,12 @@ static GLuint ensure_screen_msaa_fbo(int fb_w, int fb_h) {
     glGenRenderbuffers(1, &s_screen_msaa_rbo);
     glBindRenderbuffer(GL_RENDERBUFFER, s_screen_msaa_rbo);
     glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_RGBA8, fb_w, fb_h);
+    glGenRenderbuffers(1, &s_screen_msaa_depth_rbo);
+    glBindRenderbuffer(GL_RENDERBUFFER, s_screen_msaa_depth_rbo);
+    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_DEPTH_COMPONENT24, fb_w, fb_h);
     glBindFramebuffer(GL_FRAMEBUFFER, s_screen_msaa_fbo);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, s_screen_msaa_rbo);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, s_screen_msaa_depth_rbo);
 
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -166,6 +182,18 @@ void zen__gfx_init(void) {
 
     s_current_render_target = NULL;
     s_current_blend_mode = -1;
+    s_depth_test = -1;
+    s_depth_write = -1;
+    s_cull_mode = -1;
+    glDepthFunc(GL_LESS);
+#ifdef __EMSCRIPTEN__
+    glClearDepthf(1.0f);
+#else
+    glClearDepth(1.0);
+#endif
+    zen_set_depth_state(0, 0);
+    zen_set_cull_mode(ZEN_CULL_NONE);
+    sync_front_face();
 #if !defined(__EMSCRIPTEN__) && defined(GL_MULTISAMPLE)
     glEnable(GL_MULTISAMPLE);
 #endif
@@ -179,13 +207,26 @@ void zen__gfx_on_context_recreated(void) {
     glGenVertexArrays(1, &s_dynamic_vao);
     s_current_render_target = NULL;
     s_current_blend_mode = -1;
+    s_depth_test = -1;
+    s_depth_write = -1;
+    s_cull_mode = -1;
     s_active_program = 0;
     s_active_texture = s_white_texture;
     s_screen_msaa_fbo = 0;
     s_screen_msaa_rbo = 0;
+    s_screen_msaa_depth_rbo = 0;
     s_screen_msaa_w = 0;
     s_screen_msaa_h = 0;
     s_screen_msaa_samples = 0;
+    glDepthFunc(GL_LESS);
+#ifdef __EMSCRIPTEN__
+    glClearDepthf(1.0f);
+#else
+    glClearDepth(1.0);
+#endif
+    zen_set_depth_state(0, 0);
+    zen_set_cull_mode(ZEN_CULL_NONE);
+    sync_front_face();
 #if !defined(__EMSCRIPTEN__) && defined(GL_MULTISAMPLE)
     glEnable(GL_MULTISAMPLE);
 #endif
@@ -233,16 +274,23 @@ void zen__gfx_begin_frame(void) {
     glDisable(GL_SCISSOR_TEST);
     glViewport(0, 0, vp->fb_w, vp->fb_h);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
+    glDepthMask(GL_TRUE);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
     // 2. 仮想解像度アスペクト比のゲーム領域ビューポートとシザーを設定
     glViewport(vp->x, vp->y, vp->w, vp->h);
     glEnable(GL_SCISSOR_TEST);
     glScissor(vp->x, vp->y, vp->w, vp->h);
 
-    // 3. ブレンドモード初期化
+    // 3. ブレンドモード・深度・カリング初期化
     s_current_blend_mode = -1;
     zen_set_blend_mode(ZEN_BLEND_ALPHA);
+    s_depth_test = -1;
+    s_depth_write = -1;
+    s_cull_mode = -1;
+    zen_set_depth_state(0, 0);
+    zen_set_cull_mode(ZEN_CULL_NONE);
+    sync_front_face();
 
     s_active_program = 0;
     s_active_texture = s_white_texture;
@@ -275,22 +323,33 @@ void zen_clear(uint32_t color) {
         glViewport(0, 0, tw, th);
         glDisable(GL_SCISSOR_TEST);
         glClearColor(clr[0], clr[1], clr[2], clr[3]);
-        glClear(GL_COLOR_BUFFER_BIT);
+        if (s_current_render_target->has_depth) {
+            glDepthMask(GL_TRUE);
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            if (s_depth_write != 1) glDepthMask(GL_FALSE);
+        } else {
+            glClear(GL_COLOR_BUFFER_BIT);
+        }
     } else {
         const ZenViewport* vp = zen__viewport();
+        GLbitfield mask = GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT;
         if (zen_get_scale_mode() == ZEN_SCALE_RESIZE) {
             glViewport(0, 0, vp->fb_w, vp->fb_h);
             glEnable(GL_SCISSOR_TEST);
             glScissor(0, 0, vp->fb_w, vp->fb_h);
             glClearColor(clr[0], clr[1], clr[2], clr[3]);
-            glClear(GL_COLOR_BUFFER_BIT);
+            glDepthMask(GL_TRUE);
+            glClear(mask);
+            if (s_depth_write != 1) glDepthMask(GL_FALSE);
         }
         glViewport(vp->x, vp->y, vp->w, vp->h);
         glEnable(GL_SCISSOR_TEST);
         glScissor(vp->x, vp->y, vp->w, vp->h);
         if (zen_get_scale_mode() != ZEN_SCALE_RESIZE) {
             glClearColor(clr[0], clr[1], clr[2], clr[3]);
-            glClear(GL_COLOR_BUFFER_BIT);
+            glDepthMask(GL_TRUE);
+            glClear(mask);
+            if (s_depth_write != 1) glDepthMask(GL_FALSE);
         }
     }
 }
@@ -343,6 +402,9 @@ void zen_set_render_target(ZenImage* target) {
     }
 
     if (target != NULL && target->texture != NULL) {
+        int tw = target->texture->width;
+        int th = target->texture->height;
+
         // 1. 通常 FBO の確保 (テクスチャのアタッチ)
         if (target->has_fbo != s_context_gen) {
             glGenFramebuffers(1, &target->fbo);
@@ -351,12 +413,12 @@ void zen_set_render_target(ZenImage* target) {
             target->has_fbo = s_context_gen;
             target->msaa_fbo = 0;
             target->msaa_rbo = 0;
+            target->depth_rbo = 0;
+            target->msaa_depth_rbo = 0;
         }
 
         // 2. MSAA が有効な場合 (WSLg / Mesa D3D12 環境ではドライバ不具合回避のため通常FBOを使用)
         if (target->msaa_samples > 0 && !zen__is_wsl_d3d12()) {
-            int tw = target->texture->width;
-            int th = target->texture->height;
             if (target->msaa_fbo == 0) {
                 static GLint s_max_samples = 0;
                 if (s_max_samples <= 0) {
@@ -376,15 +438,26 @@ void zen_set_render_target(ZenImage* target) {
                 glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_RGBA8, tw, th);
                 glBindFramebuffer(GL_FRAMEBUFFER, target->msaa_fbo);
                 glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, target->msaa_rbo);
+                target->msaa_depth_rbo = 0;
             } else {
                 glBindFramebuffer(GL_FRAMEBUFFER, target->msaa_fbo);
             }
+            if (target->has_depth && target->msaa_depth_rbo == 0) {
+                glGenRenderbuffers(1, &target->msaa_depth_rbo);
+                glBindRenderbuffer(GL_RENDERBUFFER, target->msaa_depth_rbo);
+                glRenderbufferStorageMultisample(GL_RENDERBUFFER, (GLsizei)target->msaa_samples, GL_DEPTH_COMPONENT24, tw, th);
+                glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, target->msaa_depth_rbo);
+            }
         } else {
             glBindFramebuffer(GL_FRAMEBUFFER, target->fbo);
+            if (target->has_depth && target->depth_rbo == 0) {
+                glGenRenderbuffers(1, &target->depth_rbo);
+                glBindRenderbuffer(GL_RENDERBUFFER, target->depth_rbo);
+                glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, tw, th);
+                glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, target->depth_rbo);
+            }
         }
 
-        int tw = target->texture->width;
-        int th = target->texture->height;
         glViewport(0, 0, tw, th);
         glDisable(GL_SCISSOR_TEST); // FBO切り替え時は画面用シザーを解除
     } else {
@@ -395,6 +468,7 @@ void zen_set_render_target(ZenImage* target) {
         glEnable(GL_SCISSOR_TEST);
         glScissor(vp->x, vp->y, vp->w, vp->h);
     }
+    sync_front_face();
 }
 
 // ------------------------------------------
@@ -424,6 +498,56 @@ void zen_set_blend_mode(int mode) {
             glEnable(GL_BLEND);
             glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
             break;
+    }
+}
+
+// ------------------------------------------
+// 深度テスト & 背面カリング & 深度クリア
+// ------------------------------------------
+void zen_set_depth_state(int depth_test, int depth_write) {
+    int eff_test = depth_test ? 1 : 0;
+    int eff_write = (eff_test && depth_write) ? 1 : 0;
+    if (s_depth_test != eff_test) {
+        s_depth_test = eff_test;
+        if (eff_test) {
+            glEnable(GL_DEPTH_TEST);
+        } else {
+            glDisable(GL_DEPTH_TEST);
+        }
+    }
+    if (s_depth_write != eff_write) {
+        s_depth_write = eff_write;
+        glDepthMask(eff_write ? GL_TRUE : GL_FALSE);
+    }
+}
+
+void zen_set_cull_mode(int mode) {
+    int eff = (mode == ZEN_CULL_BACK || mode == ZEN_CULL_FRONT) ? mode : ZEN_CULL_NONE;
+    if (s_cull_mode == eff) return;
+    s_cull_mode = eff;
+    switch (eff) {
+        case ZEN_CULL_BACK:
+            sync_front_face();
+            glEnable(GL_CULL_FACE);
+            glCullFace(GL_BACK);
+            break;
+        case ZEN_CULL_FRONT:
+            sync_front_face();
+            glEnable(GL_CULL_FACE);
+            glCullFace(GL_FRONT);
+            break;
+        case ZEN_CULL_NONE:
+        default:
+            glDisable(GL_CULL_FACE);
+            break;
+    }
+}
+
+void zen_clear_depth(void) {
+    if (s_current_render_target == NULL || s_current_render_target->has_depth) {
+        glDepthMask(GL_TRUE);
+        glClear(GL_DEPTH_BUFFER_BIT);
+        if (s_depth_write != 1) glDepthMask(GL_FALSE);
     }
 }
 

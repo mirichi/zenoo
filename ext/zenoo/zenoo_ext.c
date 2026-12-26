@@ -715,6 +715,36 @@ static VALUE cruby_zen_image_get_filter(VALUE self, VALUE arg0) {
     return INT2NUM(ret);
 }
 
+static VALUE cruby_zen_image_set_wrap(VALUE self, VALUE arg0, VALUE arg1) {
+    (void)self;
+    void* c_arg0 = NIL_P(arg0) ? NULL : (void*)(uintptr_t)NUM2ULL(arg0);
+    int c_arg1 = NUM2INT(arg1);
+    zen_image_set_wrap(c_arg0, c_arg1);
+    return Qnil;
+}
+
+static VALUE cruby_zen_image_get_wrap(VALUE self, VALUE arg0) {
+    (void)self;
+    void* c_arg0 = NIL_P(arg0) ? NULL : (void*)(uintptr_t)NUM2ULL(arg0);
+    int ret = zen_image_get_wrap(c_arg0);
+    return INT2NUM(ret);
+}
+
+static VALUE cruby_zen_image_set_depth(VALUE self, VALUE arg0, VALUE arg1) {
+    (void)self;
+    void* c_arg0 = NIL_P(arg0) ? NULL : (void*)(uintptr_t)NUM2ULL(arg0);
+    int c_arg1 = NUM2INT(arg1);
+    zen_image_set_depth(c_arg0, c_arg1);
+    return Qnil;
+}
+
+static VALUE cruby_zen_image_has_depth(VALUE self, VALUE arg0) {
+    (void)self;
+    void* c_arg0 = NIL_P(arg0) ? NULL : (void*)(uintptr_t)NUM2ULL(arg0);
+    int ret = zen_image_has_depth(c_arg0);
+    return INT2NUM(ret);
+}
+
 static VALUE cruby_zen_image_replace_texture(VALUE self, VALUE arg0, VALUE arg1) {
     (void)self;
     void* c_arg0 = NIL_P(arg0) ? NULL : (void*)(uintptr_t)NUM2ULL(arg0);
@@ -1070,6 +1100,27 @@ static VALUE cruby_zen_set_blend_mode(VALUE self, VALUE arg0) {
     (void)self;
     int c_arg0 = NUM2INT(arg0);
     zen_set_blend_mode(c_arg0);
+    return Qnil;
+}
+
+static VALUE cruby_zen_set_depth_state(VALUE self, VALUE arg0, VALUE arg1) {
+    (void)self;
+    int c_arg0 = NUM2INT(arg0);
+    int c_arg1 = NUM2INT(arg1);
+    zen_set_depth_state(c_arg0, c_arg1);
+    return Qnil;
+}
+
+static VALUE cruby_zen_set_cull_mode(VALUE self, VALUE arg0) {
+    (void)self;
+    int c_arg0 = NUM2INT(arg0);
+    zen_set_cull_mode(c_arg0);
+    return Qnil;
+}
+
+static VALUE cruby_zen_clear_depth(VALUE self) {
+    (void)self;
+    zen_clear_depth();
     return Qnil;
 }
 
@@ -1792,6 +1843,27 @@ static VALUE cruby_zen_batch_set_clear(VALUE self, VALUE arg0) {
     return Qnil;
 }
 
+static VALUE cruby_zen_batch_set_depth_state(VALUE self, VALUE arg0, VALUE arg1) {
+    (void)self;
+    int c_arg0 = NUM2INT(arg0);
+    int c_arg1 = NUM2INT(arg1);
+    zen_batch_set_depth_state(c_arg0, c_arg1);
+    return Qnil;
+}
+
+static VALUE cruby_zen_batch_set_cull_mode(VALUE self, VALUE arg0) {
+    (void)self;
+    int c_arg0 = NUM2INT(arg0);
+    zen_batch_set_cull_mode(c_arg0);
+    return Qnil;
+}
+
+static VALUE cruby_zen_batch_enqueue_clear_depth(VALUE self) {
+    (void)self;
+    zen_batch_enqueue_clear_depth();
+    return Qnil;
+}
+
 static VALUE cruby_zen_batch_flush_screen(VALUE self, VALUE arg0) {
     (void)self;
     uint32_t c_arg0 = (uint32_t)NUM2LL(arg0);
@@ -2327,6 +2399,10 @@ void Init_zenoo(void) {
     rb_define_singleton_method(rb_mC, "zen_get_default_texture_filter", cruby_zen_get_default_texture_filter, 0);
     rb_define_singleton_method(rb_mC, "zen_image_set_filter", cruby_zen_image_set_filter, 2);
     rb_define_singleton_method(rb_mC, "zen_image_get_filter", cruby_zen_image_get_filter, 1);
+    rb_define_singleton_method(rb_mC, "zen_image_set_wrap", cruby_zen_image_set_wrap, 2);
+    rb_define_singleton_method(rb_mC, "zen_image_get_wrap", cruby_zen_image_get_wrap, 1);
+    rb_define_singleton_method(rb_mC, "zen_image_set_depth", cruby_zen_image_set_depth, 2);
+    rb_define_singleton_method(rb_mC, "zen_image_has_depth", cruby_zen_image_has_depth, 1);
     rb_define_singleton_method(rb_mC, "zen_image_replace_texture", cruby_zen_image_replace_texture, 2);
     rb_define_singleton_method(rb_mC, "zen_image_create", cruby_zen_image_create, 2);
     rb_define_singleton_method(rb_mC, "zen_image_create_format", cruby_zen_image_create_format, 3);
@@ -2368,6 +2444,9 @@ void Init_zenoo(void) {
     rb_define_singleton_method(rb_mC, "zen_ffi_mesh_vertex_count", cruby_zen_ffi_mesh_vertex_count, 1);
     rb_define_singleton_method(rb_mC, "zen_ffi_mesh_index_count", cruby_zen_ffi_mesh_index_count, 1);
     rb_define_singleton_method(rb_mC, "zen_set_blend_mode", cruby_zen_set_blend_mode, 1);
+    rb_define_singleton_method(rb_mC, "zen_set_depth_state", cruby_zen_set_depth_state, 2);
+    rb_define_singleton_method(rb_mC, "zen_set_cull_mode", cruby_zen_set_cull_mode, 1);
+    rb_define_singleton_method(rb_mC, "zen_clear_depth", cruby_zen_clear_depth, 0);
     rb_define_singleton_method(rb_mC, "zen_set_scissor", cruby_zen_set_scissor, 4);
     rb_define_singleton_method(rb_mC, "zen_reset_scissor", cruby_zen_reset_scissor, 0);
     rb_define_singleton_method(rb_mC, "zen_ffi_draw_buffer", cruby_zen_ffi_draw_buffer, 8);
@@ -2465,6 +2544,9 @@ void Init_zenoo(void) {
     rb_define_singleton_method(rb_mC, "zen_batch_flush_image", cruby_zen_batch_flush_image, 1);
     rb_define_singleton_method(rb_mC, "zen_batch_flush_pending_images", cruby_zen_batch_flush_pending_images, 0);
     rb_define_singleton_method(rb_mC, "zen_batch_set_clear", cruby_zen_batch_set_clear, 1);
+    rb_define_singleton_method(rb_mC, "zen_batch_set_depth_state", cruby_zen_batch_set_depth_state, 2);
+    rb_define_singleton_method(rb_mC, "zen_batch_set_cull_mode", cruby_zen_batch_set_cull_mode, 1);
+    rb_define_singleton_method(rb_mC, "zen_batch_enqueue_clear_depth", cruby_zen_batch_enqueue_clear_depth, 0);
     rb_define_singleton_method(rb_mC, "zen_batch_flush_screen", cruby_zen_batch_flush_screen, 1);
     rb_define_singleton_method(rb_mC, "zen_batch_flush_active", cruby_zen_batch_flush_active, 1);
     rb_define_singleton_method(rb_mC, "zen_batch_next_pass", cruby_zen_batch_next_pass, 0);
