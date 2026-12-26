@@ -58,6 +58,31 @@ check.call(near_f.call(cam.x, 10.0, 0.01) && near_f.call(cam.z, 0.0, 0.01), "Cam
 cam.set_position(0, 0, 0).look_from_angles(0, 0)
 check.call(near_f.call(cam.forward.z, -1.0, 0.01), "Camera#look_from_angles yaw=0 forward=-Z")
 
+# Camera.screen_2d (パターン A: z=0 == 2D ピクセル座標)
+s2d = Simple3D::Camera.screen_2d(width: 640, height: 480, fov: 60.0)
+p_tl = s2d.project(0, 0, 0, width: 640, height: 480)
+p_c  = s2d.project(320, 240, 0, width: 640, height: 480)
+p_br = s2d.project(640, 480, 0, width: 640, height: 480)
+check.call(p_tl && near_f.call(p_tl[0], 0.0, 0.1) && near_f.call(p_tl[1], 0.0, 0.1), "Camera.screen_2d (0,0,0) -> (0,0)")
+check.call(p_c  && near_f.call(p_c[0], 320.0, 0.1) && near_f.call(p_c[1], 240.0, 0.1), "Camera.screen_2d (320,240,0) -> (320,240)")
+check.call(p_br && near_f.call(p_br[0], 640.0, 0.1) && near_f.call(p_br[1], 480.0, 0.1), "Camera.screen_2d (640,480,0) -> (640,480)")
+
+# screen_to_ray / screen_to_plane_y
+ray_cam = Simple3D::Camera.new(x: 0, y: 5, z: 5, target_x: 0, target_y: 0, target_z: 0, fov: 60, aspect: 1.0)
+orig, rdir = ray_cam.screen_to_ray(32, 32, width: 64, height: 64)
+check.call(near_f.call(orig.y, 5.0, 0.01) && near_f.call(rdir.length, 1.0, 0.001), "Camera#screen_to_ray normalized origin/dir")
+ground_hit = ray_cam.screen_to_plane_y(32, 32, 0.0, width: 64, height: 64)
+check.call(ground_hit && near_f.call(ground_hit.x, 0.0, 0.01) && near_f.call(ground_hit.y, 0.0, 0.01) && near_f.call(ground_hit.z, 0.0, 0.01), "Camera#screen_to_plane_y center hits origin")
+
+# バリデーション (quad anchor / billboard)
+err_anchor = false
+begin
+  Simple3D::Mesh3D.quad(1, 1, anchor: :invalid)
+rescue ArgumentError
+  err_anchor = true
+end
+check.call(err_anchor, "Mesh3D.quad(anchor: :invalid) raises ArgumentError")
+
 # ------------------------------------------------------------------
 # 2. 実機 GPU ピクセル検証 (Zバッファ / 背面カリング / FBO 上下正立 / リセット)
 # ------------------------------------------------------------------
@@ -68,6 +93,9 @@ fbo_no_depth = nil
 fbo_cull = nil
 fbo_flip = nil
 fbo_wrap = nil
+fbo_cutoff = nil
+fbo_subuv = nil
+fbo_s2d = nil
 
 at_exit do
   if $!
@@ -123,6 +151,22 @@ Window.loop(320, 240, "Zenoo Simple3D Verification") do
     px_bot = fbo_flip.get_pixel(32, 48)
     check.call(px_top.g > 200 && px_top.r < 40, "FBO +Y maps to top half (y=16 green, got #{px_top.r},#{px_top.g},#{px_top.b})")
     check.call(px_bot.r < 30 && px_bot.g < 30 && px_bot.b < 30, "FBO bottom half stays bg color (y=48 dark, got #{px_bot.r},#{px_bot.g},#{px_bot.b})")
+
+    # alpha_cutoff: 透明余白が奥の赤板を隠さない (中央は緑、四隅付近は奥の赤)
+    px_cut_mid = fbo_cutoff.get_pixel(32, 32)
+    px_cut_edge = fbo_cutoff.get_pixel(20, 20)
+    check.call(px_cut_mid.g > 200 && px_cut_mid.r < 40, "alpha_cutoff keeps opaque center green (got #{px_cut_mid.r},#{px_cut_mid.g},#{px_cut_mid.b})")
+    check.call(px_cut_edge.r > 200 && px_cut_edge.g < 40, "alpha_cutoff discards transparent border so rear red shows (got #{px_cut_edge.r},#{px_cut_edge.g},#{px_cut_edge.b})")
+
+    # sub_image u_uv_rect 自動適用: 右半分(青)を切り出した sub_image を描画
+    px_sub = fbo_subuv.get_pixel(32, 32)
+    check.call(px_sub.b > 200 && px_sub.r < 40, "sub_image u_uv_rect samples right blue tile (got #{px_sub.r},#{px_sub.g},#{px_sub.b})")
+
+    # Camera.screen_2d + Mesh3D.quad(y_down: true) + cull: :back 正立 & 表面確認
+    px_s2d_top = fbo_s2d.get_pixel(32, 20)
+    px_s2d_bot = fbo_s2d.get_pixel(32, 44)
+    check.call(px_s2d_top.g > 200 && px_s2d_top.b < 40, "screen_2d quad y_down top is green & front-facing (got #{px_s2d_top.r},#{px_s2d_top.g},#{px_s2d_top.b})")
+    check.call(px_s2d_bot.b > 200 && px_s2d_bot.g < 40, "screen_2d quad y_down bottom is blue (got #{px_s2d_bot.r},#{px_s2d_bot.g},#{px_s2d_bot.b})")
   end
 
   unless initialized
@@ -232,6 +276,63 @@ Window.loop(320, 240, "Zenoo Simple3D Verification") do
       Window.clear([0, 0, 0, 255])
       Simple3D.render(test_cam, cull: :back) do |r|
         r.draw(green_quad, y: 1.5, z: -5.0, unlit: true)
+      end
+    end
+
+    # F: alpha_cutoff 検証 (透明外枠＋緑中央の板を手前に置き、奥に赤板)
+    cut_tex = Image.new(16, 16)
+    cut_tex.clear(:clear)
+    Image.render_to(cut_tex) do
+      Window.clear([0, 0, 0, 0])
+      Window.draw_rect(6, 6, 4, 4, color: [0, 255, 0, 255])
+    end
+    bb_quad = Simple3D::Mesh3D.quad(4.0, 4.0, anchor: :center)
+    fbo_cutoff = Image.new(64, 64, depth: true)
+    Image.render_to(fbo_cutoff) do
+      Window.clear([0, 0, 0, 255])
+      Simple3D.render(test_cam, cull: :none) do |r|
+        r.draw(bb_quad, z: -3.5, image: cut_tex, alpha_cutoff: 0.5, billboard: :cylindrical, unlit: true)
+        r.draw(red_quad, z: -6.0, unlit: true)
+      end
+    end
+
+    # 未知 billboard モードは ArgumentError
+    err_bb = false
+    begin
+      bb_quad.draw(test_cam, billboard: :invalid)
+    rescue ArgumentError
+      err_bb = true
+    end
+    check.call(err_bb, "Mesh3D#draw(billboard: :invalid) raises ArgumentError")
+
+    # G: sub_image の u_uv_rect 自動適用 (左赤 / 右青 の画像から右半分を切り出し)
+    atlas = Image.new(16, 8)
+    Image.render_to(atlas) do
+      Window.draw_rect(0, 0, 8, 8, color: [255, 0, 0, 255])
+      Window.draw_rect(8, 0, 8, 8, color: [0, 0, 255, 255])
+    end
+    sub_blue = atlas.sub_image(8, 0, 8, 8)
+    fbo_subuv = Image.new(64, 64, depth: true)
+    Image.render_to(fbo_subuv) do
+      Window.clear([0, 0, 0, 255])
+      Simple3D.render(test_cam, cull: :back) do |r|
+        r.draw(bb_quad, z: -4.0, image: sub_blue, unlit: true)
+      end
+    end
+
+    # H: Camera.screen_2d + Mesh3D.quad(y_down: true) + cull: :back
+    s2d_tex = Image.new(16, 16)
+    Image.render_to(s2d_tex) do
+      Window.draw_rect(0, 0, 16, 8, color: [0, 255, 0, 255])
+      Window.draw_rect(0, 8, 16, 8, color: [0, 0, 255, 255])
+    end
+    s2d_cam = Simple3D::Camera.screen_2d(width: 64, height: 64, fov: 60.0)
+    s2d_quad = Simple3D::Mesh3D.quad(40, 40, anchor: :center, y_down: true)
+    fbo_s2d = Image.new(64, 64, depth: true)
+    Image.render_to(fbo_s2d) do
+      Window.clear([0, 0, 0, 255])
+      Simple3D.render(s2d_cam, cull: :back) do |r|
+        r.draw(s2d_quad, x: 32, y: 32, z: 0, image: s2d_tex, unlit: true)
       end
     end
 

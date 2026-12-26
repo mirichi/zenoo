@@ -56,6 +56,22 @@ module Zenoo
         @aspect = aspect.nil? ? nil : aspect.to_f
       end
 
+      # z = 0 の平面が 2D ピクセル座標 (0..width, 0..height) と 1:1 一致する Y 下向きカメラ
+      # 右手系・CCW 表・カリング正常のまま z > 0 が奥、z < 0 が手前に配置される
+      def self.screen_2d(width: nil, height: nil, fov: 60.0, near: 1.0, far: 10000.0)
+        w = (width || Window.width).to_f
+        h = (height || Window.height).to_f
+        fov_f = fov.to_f
+        dist = (h * 0.5) / Math.tan(fov_f * 0.5 * DEG2RAD)
+        asp = h > 0.0 ? (w / h) : (16.0 / 9.0)
+        new(
+          x: w * 0.5, y: h * 0.5, z: -dist,
+          target_x: w * 0.5, target_y: h * 0.5, target_z: 0.0,
+          up_x: 0.0, up_y: -1.0, up_z: 0.0,
+          fov: fov_f, near: near, far: far, aspect: asp
+        )
+      end
+
       def set_position(x, y, z)
         @x = x.to_f
         @y = y.to_f
@@ -156,6 +172,39 @@ module Zenoo
         sx = (ndc_x * 0.5 + 0.5) * scr_w
         sy = (0.5 - ndc_y * 0.5) * scr_h
         [sx, sy, ndc_z]
+      end
+
+      # 画面座標 (sx, sy) を通る 3D レイ [origin(Vec3), dir(Vec3)] を返す
+      def screen_to_ray(sx, sy, width: nil, height: nil)
+        scr_w = (width || Window.width).to_f
+        scr_h = (height || Window.height).to_f
+        asp = @aspect || (scr_h > 0.0 ? scr_w / scr_h : (16.0 / 9.0))
+        ndc_x = (sx.to_f / scr_w) * 2.0 - 1.0
+        ndc_y = 1.0 - (sy.to_f / scr_h) * 2.0
+        tan_half = Math.tan(@fov * 0.5 * DEG2RAD)
+
+        fwd = forward
+        rgt = right
+        cam_up = rgt.cross(fwd)
+
+        dx = fwd.x + rgt.x * (ndc_x * tan_half * asp) + cam_up.x * (ndc_y * tan_half)
+        dy = fwd.y + rgt.y * (ndc_x * tan_half * asp) + cam_up.y * (ndc_y * tan_half)
+        dz = fwd.z + rgt.z * (ndc_x * tan_half * asp) + cam_up.z * (ndc_y * tan_half)
+        dir = Vec3.new(dx, dy, dz).normalize
+        [Vec3.new(@x, @y, @z), dir]
+      end
+
+      # 画面座標 (sx, sy) から水平面 y = plane_y との交点 (Vec3) を返す
+      # 平行またはカメラ背後の場合は nil を返す
+      def screen_to_plane_y(sx, sy, plane_y = 0.0, width: nil, height: nil)
+        orig, dir = screen_to_ray(sx, sy, width: width, height: height)
+        return nil if dir.y.abs < 1.0e-6
+
+        py = plane_y.to_f
+        t = (py - orig.y) / dir.y
+        return nil if t <= 0.0
+
+        Vec3.new(orig.x + dir.x * t, py, orig.z + dir.z * t)
       end
     end
   end

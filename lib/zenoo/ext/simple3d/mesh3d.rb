@@ -56,6 +56,56 @@ module Zenoo
         verts << x << y << z << nx << ny << nz << u << v << r << g << b << a
       end
 
+      # 板ポリゴン (ビルボード / 2D 座標融合カード用) を生成
+      # - `anchor:`: `:center`, `:bottom_center`, `:top_left`
+      # - `y_down:`: `false` は Y 上向き 3D / ビルボード用、`true` は `Camera.screen_2d` 用
+      def self.quad(width = 1.0, height = 1.0, anchor: :center, y_down: false, color: :white, image: nil)
+        w = width.to_f
+        h = height.to_f
+        cr, cg, cb, ca = Backend.normalize_color(color)
+        verts = []
+
+        if y_down
+          case anchor
+          when :center
+            x0 = -w * 0.5; x1 = w * 0.5
+            y0 = -h * 0.5; y1 = h * 0.5
+          when :bottom_center
+            x0 = -w * 0.5; x1 = w * 0.5
+            y0 = -h;       y1 = 0.0
+          when :top_left
+            x0 = 0.0;      x1 = w
+            y0 = 0.0;      y1 = h
+          else
+            raise ArgumentError, "Unknown quad anchor: #{anchor.inspect}"
+          end
+          __push_v(verts, x0, y0, 0.0, 0.0, 0.0, -1.0, 0.0, 0.0, cr, cg, cb, ca)
+          __push_v(verts, x0, y1, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, cr, cg, cb, ca)
+          __push_v(verts, x1, y1, 0.0, 0.0, 0.0, -1.0, 1.0, 1.0, cr, cg, cb, ca)
+          __push_v(verts, x1, y0, 0.0, 0.0, 0.0, -1.0, 1.0, 0.0, cr, cg, cb, ca)
+        else
+          case anchor
+          when :center
+            x0 = -w * 0.5; x1 = w * 0.5
+            y0 = -h * 0.5; y1 = h * 0.5
+          when :bottom_center
+            x0 = -w * 0.5; x1 = w * 0.5
+            y0 = 0.0;      y1 = h
+          when :top_left
+            x0 = 0.0;      x1 = w
+            y0 = -h;       y1 = 0.0
+          else
+            raise ArgumentError, "Unknown quad anchor: #{anchor.inspect}"
+          end
+          __push_v(verts, x0, y0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, cr, cg, cb, ca)
+          __push_v(verts, x1, y0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, cr, cg, cb, ca)
+          __push_v(verts, x1, y1, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, cr, cg, cb, ca)
+          __push_v(verts, x0, y1, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, cr, cg, cb, ca)
+        end
+
+        new(verts, [0, 1, 2, 0, 2, 3], 4, image: image)
+      end
+
       # 直方体メッシュを生成
       def self.box(width = 1.0, height = 1.0, depth = 1.0, color: :white, image: nil)
         hw = width.to_f * 0.5
@@ -393,17 +443,40 @@ module Zenoo
                image: nil, shader: nil, uniforms: nil, blend: nil,
                light_dir: nil, light_color: nil, ambient: nil,
                fog_color: nil, fog_near: nil, fog_far: nil,
-               unlit: false)
+               unlit: false,
+               alpha_cutoff: 0.0,
+               billboard: nil)
         native_mesh = @buffer.native_mesh
         return unless native_mesh && @buffer.count > 0
 
         m_mat = if model
                   model.is_a?(Mat4) ? model.m : model
                 else
-                  esx = scale.nil? ? sx : scale
-                  esy = scale.nil? ? sy : scale
-                  esz = scale.nil? ? sz : scale
-                  Mat4.trs(x, y, z, rx: rx, ry: ry, rz: rz, sx: esx, sy: esy, sz: esz).m
+                  esx = (scale.nil? ? sx : scale).to_f
+                  esy = (scale.nil? ? sy : scale).to_f
+                  esz = (scale.nil? ? sz : scale).to_f
+                  xf = x.to_f
+                  yf = y.to_f
+                  zf = z.to_f
+                  if billboard.nil?
+                    Mat4.trs(xf, yf, zf, rx: rx, ry: ry, rz: rz, sx: esx, sy: esy, sz: esz).m
+                  elsif billboard == :cylindrical
+                    bb_ry = Math.atan2(camera.x - xf, camera.z - zf) / DEG2RAD
+                    Mat4.trs(xf, yf, zf, rx: rx, ry: bb_ry + ry.to_f, rz: rz, sx: esx, sy: esy, sz: esz).m
+                  elsif billboard == :spherical
+                    fwd = camera.forward
+                    rgt = camera.right
+                    cup = rgt.cross(fwd)
+                    bk = -fwd
+                    [
+                      rgt.x * esx, rgt.y * esx, rgt.z * esx, 0.0,
+                      cup.x * esy, cup.y * esy, cup.z * esy, 0.0,
+                      bk.x  * esz, bk.y  * esz, bk.z  * esz, 0.0,
+                      xf,          yf,          zf,          1.0
+                    ]
+                  else
+                    raise ArgumentError, "Unknown billboard mode: #{billboard.inspect}"
+                  end
                 end
         vp_mat = camera.view_projection_matrix.m
 
@@ -423,26 +496,29 @@ module Zenoo
           fog_params = [0.0, 1.0, 0.0, 0.0]
         end
 
+        eff_shader = shader || @buffer.shader || Simple3D.default_shader
+        eff_image = image || @buffer.image
+        eff_blend = Backend.normalize_blend_mode(blend || @buffer.blend || :alpha)
+        uv_rect = eff_image ? eff_image.uv : [0.0, 0.0, 1.0, 1.0]
+
         u = {
           u_model:         m_mat,
           u_view_proj:     vp_mat,
           u_tint_color:    [cr, cg, cb, eff_a],
+          u_uv_rect:       uv_rect,
           u_light_dir:     [ld[0].to_f, ld[1].to_f, ld[2].to_f],
           u_light_color:   [lc[0], lc[1], lc[2]],
           u_ambient_color: [am[0], am[1], am[2]],
           u_fog_color:     fog_vec,
           u_fog_params:    fog_params,
-          u_unlit:         unlit ? 1.0 : 0.0
+          u_unlit:         unlit ? 1.0 : 0.0,
+          u_alpha_cutoff:  alpha_cutoff.to_f
         }
         if uniforms
           uniforms.each do |k, v|
             u[k] = v
           end
         end
-
-        eff_shader = shader || @buffer.shader || Simple3D.default_shader
-        eff_image = image || @buffer.image
-        eff_blend = Backend.normalize_blend_mode(blend || @buffer.blend || :alpha)
 
         Backend.enqueue_draw(
           Simple3D.pipeline,
@@ -489,7 +565,8 @@ module Zenoo
                model: nil,
                color: :white, alpha: 255,
                image: nil, shader: nil, uniforms: nil, blend: nil,
-               unlit: false, depth_write: nil, cull: nil)
+               unlit: false, depth_write: nil, cull: nil,
+               alpha_cutoff: 0.0, billboard: nil)
         prev_dw = Backend.depth_write
         prev_cull = Backend.cull_face
         Backend.set_depth_state(true, depth_write) unless depth_write.nil?
@@ -509,7 +586,9 @@ module Zenoo
           fog_color: @fog_color,
           fog_near: @fog_near,
           fog_far: @fog_far,
-          unlit: unlit
+          unlit: unlit,
+          alpha_cutoff: alpha_cutoff,
+          billboard: billboard
         )
 
         Backend.set_depth_state(true, prev_dw) unless depth_write.nil?

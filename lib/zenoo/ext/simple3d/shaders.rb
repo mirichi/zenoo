@@ -18,6 +18,7 @@ module Zenoo
       uniform mat4  u_view_proj;
       uniform float u_flip_y;
       uniform vec4  u_tint_color;
+      uniform vec4  u_uv_rect;
 
       out vec3 v_world_pos;
       out vec3 v_normal;
@@ -46,7 +47,7 @@ module Zenoo
           clip.y = clip.y * -flip;
           gl_Position = clip;
 
-          v_uv = in_uv;
+          v_uv = u_uv_rect.xy + in_uv * u_uv_rect.zw;
           v_color = in_color * u_tint_color;
       }
     GLSL
@@ -66,11 +67,13 @@ module Zenoo
       uniform vec3  u_fog_color;
       uniform vec4  u_fog_params; // near, far, enabled(0/1), unused
       uniform float u_unlit;
+      uniform float u_alpha_cutoff;
 
       out vec4 fragColor;
 
       void main() {
           vec4 base = v_color * texture(u_texture, v_uv);
+          if (u_alpha_cutoff > 0.0 && base.a < u_alpha_cutoff) discard;
           vec3 rgb = base.rgb;
 
           if (u_unlit < 0.5) {
