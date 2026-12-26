@@ -195,7 +195,7 @@ module RallyDrift
     private
 
     def read_inputs
-      # 1. スティック方向入力（ゲームパッド左スティック優先、未入力時キーボード8方向）
+      # 1. スティック方向入力（ゲームパッド左スティック優先、タッチ時は VirtualPad、それ以外はキーボード8方向）
       gx, gy = Input.left_stick(0, 0.16)
       g_mag = Math.hypot(gx, gy)
 
@@ -204,6 +204,10 @@ module RallyDrift
       if g_mag > 0.01
         sx = gx
         sy = gy
+      elsif Input.using_touch?
+        vx, vy = Input.vector
+        sx = vx
+        sy = vy
       elsif !Input.keyboard_consumed?
         sx -= 1.0 if Input.key_pressed?(:left)  || Input.key_pressed?(:a)
         sx += 1.0 if Input.key_pressed?(:right) || Input.key_pressed?(:d)
@@ -236,7 +240,7 @@ module RallyDrift
         @stick_turn_rate = 0.0
       end
 
-      # 2. アクセル・ブレーキ・サイドブレーキ
+      # 2. アクセル・ブレーキ・サイドブレーキ（ゲームパッド / キーボード / VirtualPad）
       rt = Input.gamepad_connected?(0) ? RallyDrift.clamp(Input.gamepad_axis(:rt, 0), 0.0, 1.0) : 0.0
       lt = Input.gamepad_connected?(0) ? RallyDrift.clamp(Input.gamepad_axis(:lt, 0), 0.0, 1.0) : 0.0
       btn_a = Input.gamepad_button_pressed?(:a, 0) ? 1.0 : 0.0
@@ -247,9 +251,9 @@ module RallyDrift
       kb_brk = kb_ok && (Input.key_pressed?(:shift) || Input.key_pressed?(:x) || Input.key_pressed?(:j)) ? 1.0 : 0.0
       kb_hb  = kb_ok && (Input.key_pressed?(:c) || Input.key_pressed?(:l))
 
-      @throttle  = [rt, btn_a, kb_gas].max
-      @brake     = [lt, btn_b, kb_brk].max
-      @handbrake = Input.gamepad_button_pressed?(:rb, 0) || Input.gamepad_button_pressed?(:x, 0) || kb_hb
+      @throttle  = [rt, btn_a, kb_gas, Input.action_strength(:accel, 0)].max
+      @brake     = [lt, btn_b, kb_brk, Input.action_strength(:brake, 0)].max
+      @handbrake = Input.gamepad_button_pressed?(:rb, 0) || Input.gamepad_button_pressed?(:x, 0) || kb_hb || Input.action_pressed?(:handbrake, 0)
     end
 
     def step_physics(course, config, audio, camera)

@@ -21,6 +21,7 @@
 # ==============================================================================
 
 require_relative "../lib/zenoo"
+require "zenoo/ext/virtual_pad"
 require_relative "rally_drift/constants"
 require_relative "rally_drift/course"
 require_relative "rally_drift/car"
@@ -70,12 +71,53 @@ tuning_ui = RallyDrift::TuningUI.new(config) do
 end
 
 place_grid.call
+# バーチャルパッド用アクション定義 & セットアップ（PCでは非表示、タッチ操作時のみ自動表示）
+Input.define_action(:accel, keys: %i[space z k], gamepad: :a)
+Input.define_action(:brake, keys: %i[shift x j], gamepad: :b)
+Input.define_action(:handbrake, keys: %i[c l], gamepad: %i[rb x])
+
+pad = VirtualPad.new(preset_name: :rally_drift)
+pad.add_stick(
+  zone: :left_half, target: :move,
+  radius: 0.13, knob_radius: 0.056, deadzone: 0.018,
+  follow: true, relative: true,
+  color: [15, 22, 34, 85],
+  border_color: [64, 218, 255, 175],
+  knob_color: [64, 218, 255, 210]
+)
+pad.add_button(
+  :accel,
+  x: -0.105, y: -0.19, radius: 0.088, hit_radius: 0.16,
+  label: "GAS", font_size: 0.030, relative: true,
+  color: [40, 185, 110, 95], active_color: [65, 240, 145, 205]
+)
+pad.add_button(
+  :brake,
+  x: -0.235, y: -0.16, radius: 0.072, hit_radius: 0.14,
+  label: "BRK", font_size: 0.025, relative: true,
+  color: [220, 62, 52, 95], active_color: [255, 92, 78, 205]
+)
+pad.add_button(
+  :handbrake,
+  x: -0.150, y: -0.36, radius: 0.056, hit_radius: 0.11,
+  label: "HB", font_size: 0.022, relative: true,
+  color: [235, 175, 42, 95], active_color: [255, 218, 84, 205]
+)
+Input.virtual_pad = pad
+
+touch_auto_hid = false
 renderer.reset_camera(camera, car, tuning_ui.panel_visible?)
 Window.bg_color = [58, 88, 56]
 
 audio.start unless test_mode
 
 Window.loop(RallyDrift::SCREEN_W, RallyDrift::SCREEN_H, "RALLY DRIFT LAB — Top-Down Counter-Steer Racer", msaa: 4) do
+  # タッチデバイス検出時は右のチューニングパネルを自動収納してコースを広く表示
+  if !touch_auto_hid && Input.using_touch?
+    touch_auto_hid = true
+    tuning_ui.set_panel_visible(false)
+  end
+
   # ショートカット操作
   if Input.key_push?(:t) || Input.key_push?(:tab) || Input.gamepad_button_push?(:start, 0)
     tuning_ui.toggle_panel
@@ -99,6 +141,11 @@ Window.loop(RallyDrift::SCREEN_W, RallyDrift::SCREEN_H, "RALLY DRIFT LAB — Top
   if Input.key_push?(:backspace)
     car.recover_to_track(course)
   end
+
+  # タッチ操作中に右パネルを開いている間はバーチャルパッドを無効化して誤爆を防ぐ
+  pad_active = !(Input.using_touch? && tuning_ui.panel_visible?)
+  pad.enabled = pad_active
+  pad.visible = pad_active
 
   tuning_ui.update
   car.update(course, config, audio, camera)
