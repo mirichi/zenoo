@@ -1,12 +1,19 @@
 # frozen_string_literal: true
 
 require "zenoo/ext/sound_effect"
+require "zenoo/ext/synth"
+require_relative "bgm_data"
 
 module RallyDrift
   class AudioBank
+    # 効果音（エンジン・スキール・砂利・衝突）を主役にするため BGM は控えめの音量に設定
+    BGM_VOLUME = 0.07
+
     def initialize(silent: false)
       @silent = silent
       @muted  = false
+      @bgm          = nil
+      @bgm_patches  = nil
       @engine_sound = nil
       @tarmac_skid  = nil
       @gravel_skid  = nil
@@ -15,6 +22,15 @@ module RallyDrift
       @lap_se       = nil
       @started      = false
       return if @silent
+
+      @bgm_patches = RallyDrift.build_bgm_patches
+      @bgm = Zenoo::Synth.mml(
+        RallyDrift::BGM_MML,
+        patches: @bgm_patches,
+        volume: BGM_VOLUME,
+        sample_rate: 44100,
+        bus: :bgm
+      )
 
       # 短いループエンジン音（倍音付きの低い鋸歯＋三角波）
       sr = 22050
@@ -80,6 +96,7 @@ module RallyDrift
     def start
       return if @silent || @started
       @started = true
+      @bgm.play if @bgm && !@muted && !@bgm.playing?
       @engine_sound.play
       @tarmac_skid.play
       @gravel_skid.play
@@ -89,11 +106,21 @@ module RallyDrift
       return if @silent
       start unless @started
 
-      if !config.sound_enabled
+      @muted = !config.sound_enabled
+      if @muted
+        @bgm.pause if @bgm && @bgm.playing?
         @engine_sound.volume = 0.0
         @tarmac_skid.volume  = 0.0
         @gravel_skid.volume  = 0.0
         return
+      end
+
+      if @bgm
+        if @bgm.paused?
+          @bgm.resume
+        elsif !@bgm.playing?
+          @bgm.play
+        end
       end
 
       spd_ratio = RallyDrift.clamp(car.speed / config.max_speed, 0.0, 1.15)
