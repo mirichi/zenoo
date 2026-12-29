@@ -297,7 +297,11 @@ module RallyDrift
       flick_steer = can_drift && @stick_active && @stick_turn_rate.abs > 4.2 && angle_err.abs > trigger_rad * 0.55
       hb_drift    = can_drift && @handbrake && (angle_err.abs > 0.12 || slip.abs > 0.12)
       brk_drift   = can_drift && @brake > 0.4 && angle_err.abs > trigger_rad * 0.72
-      maintain_th = @surface == :gravel ? 0.14 : 0.18
+      maintain_th = case @surface
+                    when :gravel, :mud, :snow then 0.14
+                    when :wet                 then 0.16
+                    else                           0.18
+                    end
       maintaining = can_drift && (slip.abs > maintain_th)
 
       if hb_drift
@@ -307,7 +311,11 @@ module RallyDrift
       elsif maintaining
         @drift_amount += 0.8 * DT
       else
-        decay_rate = @surface == :gravel ? 2.6 : 3.8
+        decay_rate = case @surface
+                     when :gravel, :mud, :snow then 2.6
+                     when :wet                 then 3.1
+                     else                           3.8
+                     end
         decay_rate *= 1.6 if slip.abs < 0.14 && (@yaw_rate * slip < 0.0)
         @drift_amount -= decay_rate * DT
       end
@@ -414,8 +422,14 @@ module RallyDrift
       v_fwd *= drag_mul
 
       # 横方向グリップ
-      drift_lat = @surface == :tarmac ? config.tarmac_drift_lat : config.gravel_drift_lat
-      drift_lat *= 0.85 if @surface == :offroad
+      drift_lat = case @surface
+                  when :tarmac  then config.tarmac_drift_lat
+                  when :wet     then config.tarmac_drift_lat * 0.78
+                  when :gravel  then config.gravel_drift_lat
+                  when :mud     then config.gravel_drift_lat * 0.88
+                  when :snow    then config.gravel_drift_lat * 0.74
+                  else               config.gravel_drift_lat * 0.85
+                  end
       lat_grip = RallyDrift.lerp(sp[:grip_lat], drift_lat, @drift_amount)
       lat_grip *= 0.35 if @handbrake
       v_lat *= Math.exp(-lat_grip * DT)
@@ -472,6 +486,31 @@ module RallyDrift
         end
       end
 
+      if q2.end_penetration > 0.0
+        nx = q2.end_nx
+        ny = q2.end_ny
+        @x -= nx * q2.end_penetration
+        @y -= ny * q2.end_penetration
+        vn = @vx * nx + @vy * ny
+        if vn > 0.0
+          pwr = RallyDrift.clamp(vn / 280.0, 0.15, 1.0)
+          @wall_hit_power = pwr if pwr > @wall_hit_power
+          @wall_hit_count += 1
+          tx = -ny
+          ty =  nx
+          vt = @vx * tx + @vy * ty
+          vn_new = -vn * 0.30
+          vt_new =  vt * 0.80
+          @vx = tx * vt_new + nx * vn_new
+          @vy = ty * vt_new + ny * vn_new
+          @yaw_rate *= 0.45
+          if @is_player
+            camera.shake(pwr * 8.0, 10) if camera
+            audio.play_wall_hit(pwr) if audio
+          end
+        end
+      end
+
       # 8. ドリフト状態分類
       if @drift_amount < 0.18 || @slip_angle.abs < 0.12
         @drift_state = :grip
@@ -517,7 +556,9 @@ module RallyDrift
       rr_x = w[2]
       rr_y = w[3]
 
-      leave_mark = (@speed > 80.0 && (@drift_amount > 0.25 || @slip_angle.abs > 0.18 || @handbrake)) ||
+      soft_rut   = (@surface == :snow || @surface == :mud) && @speed > 55.0
+      leave_mark = soft_rut ||
+                   (@speed > 80.0 && (@drift_amount > 0.25 || @slip_angle.abs > 0.18 || @handbrake)) ||
                    (@brake > 0.65 && @speed > 130.0)
 
       if leave_mark
@@ -527,10 +568,20 @@ module RallyDrift
             surf_id = case @surface
                       when :tarmac then 0
                       when :gravel then 1
-                      else 2
+                      when :wet    then 3
+                      when :mud    then 4
+                      when :snow   then 5
+                      else              2
                       end
-            base_alp = surf_id == 0 ? 115.0 : 128.0
-            strength = RallyDrift.clamp(@drift_amount * 0.7 + @slip_angle.abs * 0.8 + (@handbrake ? 0.5 : 0.0), 0.3, 1.0)
+            base_alp = case surf_id
+                       when 0 then 115.0
+                       when 3 then 82.0
+                       when 4 then 138.0
+                       when 5 then 105.0
+                       else        128.0
+                       end
+            min_s = soft_rut ? 0.42 : 0.30
+            strength = RallyDrift.clamp(@drift_amount * 0.7 + @slip_angle.abs * 0.8 + (@handbrake ? 0.5 : 0.0), min_s, 1.0)
             alp = base_alp * strength
             push_skid(@prev_rl_x, @prev_rl_y, rl_x, rl_y, surf_id, alp)
             push_skid(@prev_rr_x, @prev_rr_y, rr_x, rr_y, surf_id, alp)

@@ -4,11 +4,27 @@ require "zenoo/ext/ui"
 
 module RallyDrift
   class TuningUI
-    def initialize(config, &on_reset_car)
-      @config       = config
-      @on_reset_car = on_reset_car
-      @panel_visible = true
-      @stage = UI::Stage.new(theme: :compact)
+    def initialize(config, courses)
+      @config           = config
+      @courses          = courses
+      @on_reset_car     = nil
+      @on_course_change = nil
+      @panel_visible    = true
+      @stage            = UI::Stage.new(theme: :compact)
+
+      # 右上に常時表示のコース切替ドロップダウン（パネル収納時も操作可能）
+      course_names = []
+      i = 0
+      while i < courses.length
+        course_names << courses[i].name
+        i += 1
+      end
+      @course_dropdown = @stage.dropdown(course_names, @config.course_index, width: 204.0, height: 24.0)
+      @course_dropdown.x = SCREEN_W - 344.0
+      @course_dropdown.y = 8.0
+      @course_dropdown.on_change do |idx, _item|
+        @on_course_change.call(idx) if @on_course_change
+      end
 
       # 右上に常時表示の折りたたみボタン
       @toggle_btn = @stage.button("Hide Tuning [T]", width: 120.0, height: 24.0)
@@ -23,14 +39,14 @@ module RallyDrift
         "Drift Tuning [T]",
         SCREEN_W - 292.0, 36.0,
         width: 280.0, height: 672.0,
-        resizable: false, padding: 8.0, gap: 4.0
+        resizable: false, padding: 6.0, gap: 3.0
       )
 
       # プリセット行
-      preset_row = @win.hbox(padding: 0.0, gap: 6.0, height: 26.0)
-      @btn_rally = preset_row.button("Rally", flex: 1.0, height: 24.0)
-      @btn_wild  = preset_row.button("Wild",  flex: 1.0, height: 24.0)
-      @btn_mild  = preset_row.button("Mild",  flex: 1.0, height: 24.0)
+      preset_row = @win.hbox(padding: 0.0, gap: 6.0, height: 24.0)
+      @btn_rally = preset_row.button("Rally", flex: 1.0, height: 22.0)
+      @btn_wild  = preset_row.button("Wild",  flex: 1.0, height: 22.0)
+      @btn_mild  = preset_row.button("Mild",  flex: 1.0, height: 22.0)
 
       @btn_rally.on_click { apply_preset(:rally) }
       @btn_wild.on_click  { apply_preset(:wild) }
@@ -66,31 +82,45 @@ module RallyDrift
       @win.divider
 
       # トグル群（2列コンパクト配置）
-      row_t1 = @win.hbox(padding: 0.0, gap: 4.0, height: 22.0)
+      row_t1 = @win.hbox(padding: 0.0, gap: 4.0, height: 21.0)
       @cb_vectors = row_t1.checkbox("Vectors [V]", @config.show_vectors, flex: 1.0)
       @cb_vectors.on_change { |val| @config.show_vectors = val }
       @cb_ghost = row_t1.checkbox("Ghost [G]", @config.show_ghost, flex: 1.0)
       @cb_ghost.on_change { |val| @config.show_ghost = val }
 
-      row_t2 = @win.hbox(padding: 0.0, gap: 4.0, height: 22.0)
-      @cb_cpus = row_t2.checkbox("CPU Rivals", @config.show_cpus, flex: 1.0)
+      row_t2 = @win.hbox(padding: 0.0, gap: 4.0, height: 21.0)
+      @cb_ghost_line = row_t2.checkbox("Best Line [B]", @config.show_ghost_line, flex: 1.0)
+      @cb_ghost_line.on_change { |val| @config.show_ghost_line = val }
+      @cb_pace_notes = row_t2.checkbox("Pace Notes [P]", @config.show_pace_notes, flex: 1.0)
+      @cb_pace_notes.on_change { |val| @config.show_pace_notes = val }
+
+      row_t3 = @win.hbox(padding: 0.0, gap: 4.0, height: 21.0)
+      @cb_cpus = row_t3.checkbox("CPU Rivals", @config.show_cpus, flex: 1.0)
       @cb_cpus.on_change { |val| @config.show_cpus = val }
-      @cb_sound = row_t2.checkbox("Sound [M]", @config.sound_enabled, flex: 1.0)
+      @cb_sound = row_t3.checkbox("Sound [M]", @config.sound_enabled, flex: 1.0)
       @cb_sound.on_change { |val| @config.sound_enabled = val }
 
-      row_t3 = @win.hbox(padding: 0.0, gap: 4.0, height: 22.0)
-      @cb_rumble = row_t3.checkbox("Gamepad Rumble", @config.rumble_enabled, flex: 1.0)
+      row_t4 = @win.hbox(padding: 0.0, gap: 4.0, height: 21.0)
+      @cb_rumble = row_t4.checkbox("Gamepad Rumble", @config.rumble_enabled, flex: 1.0)
       @cb_rumble.on_change { |val| @config.rumble_enabled = val }
 
       # アクションボタン
-      act_row = @win.hbox(padding: 0.0, gap: 6.0, height: 28.0)
-      btn_reset = act_row.button("Reset Car [R]", flex: 1.0, height: 26.0)
+      act_row = @win.hbox(padding: 0.0, gap: 6.0, height: 26.0)
+      btn_reset = act_row.button("Reset Car [R]", flex: 1.0, height: 24.0)
       btn_reset.on_click { @on_reset_car.call if @on_reset_car }
 
-      btn_def = act_row.button("Defaults", flex: 1.0, height: 26.0)
+      btn_def = act_row.button("Defaults", flex: 1.0, height: 24.0)
       btn_def.on_click { apply_preset(:rally) }
 
       update_preset_highlight
+    end
+
+    def on_reset_car(&block)
+      @on_reset_car = block
+    end
+
+    def on_course_change(&block)
+      @on_course_change = block
     end
 
     def panel_visible?; @panel_visible; end
@@ -120,11 +150,15 @@ module RallyDrift
       @sl_gravel.value    = @config.gravel_drift_lat
       @sl_speed.value     = @config.max_speed
 
-      @cb_vectors.checked = @config.show_vectors
-      @cb_ghost.checked   = @config.show_ghost
-      @cb_cpus.checked    = @config.show_cpus
-      @cb_sound.checked   = @config.sound_enabled
-      @cb_rumble.checked  = @config.rumble_enabled
+      @cb_vectors.checked    = @config.show_vectors
+      @cb_ghost.checked      = @config.show_ghost
+      @cb_ghost_line.checked = @config.show_ghost_line
+      @cb_pace_notes.checked = @config.show_pace_notes
+      @cb_cpus.checked       = @config.show_cpus
+      @cb_sound.checked      = @config.sound_enabled
+      @cb_rumble.checked     = @config.rumble_enabled
+
+      @course_dropdown.selected_index = @config.course_index
       update_preset_highlight
     end
 

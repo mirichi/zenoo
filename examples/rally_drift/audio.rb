@@ -134,6 +134,22 @@ module RallyDrift
         @tarmac_skid.volume = drift_lv * 0.24
         @tarmac_skid.pitch  = 0.90 + drift_lv * 0.25
         @gravel_skid.volume = 0.0
+      elsif car.surface == :wet
+        @tarmac_skid.volume = drift_lv * 0.14
+        @tarmac_skid.pitch  = 0.72 + drift_lv * 0.18
+        roll = RallyDrift.clamp(car.speed / 420.0, 0.0, 1.0) * 0.07
+        @gravel_skid.volume = RallyDrift.clamp(roll + drift_lv * 0.16, 0.0, 0.24)
+        @gravel_skid.pitch  = 1.15 + spd_ratio * 0.35
+      elsif car.surface == :snow
+        @tarmac_skid.volume = 0.0
+        roll = RallyDrift.clamp(car.speed / 420.0, 0.0, 1.0) * 0.08
+        @gravel_skid.volume = RallyDrift.clamp(roll + drift_lv * 0.22, 0.0, 0.30)
+        @gravel_skid.pitch  = 1.25 + spd_ratio * 0.30
+      elsif car.surface == :mud
+        @tarmac_skid.volume = 0.0
+        roll = RallyDrift.clamp(car.speed / 420.0, 0.0, 1.0) * 0.12
+        @gravel_skid.volume = RallyDrift.clamp(roll + drift_lv * 0.30, 0.0, 0.38)
+        @gravel_skid.pitch  = 0.58 + spd_ratio * 0.30
       else
         @tarmac_skid.volume = 0.0
         roll = RallyDrift.clamp(car.speed / 420.0, 0.0, 1.0) * 0.10

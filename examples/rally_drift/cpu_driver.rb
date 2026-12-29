@@ -68,6 +68,7 @@ module RallyDrift
       @reverse_timer  = 0
       @hb_timer       = 0
       @max_slip_seen  = 0.0
+      @stage_finished = false
       reset_to_grid(course, grid_slot)
     end
 
@@ -77,10 +78,11 @@ module RallyDrift
     def next_sector; @next_sector; end
     def total_progress; @total_progress; end
     def max_slip_seen; @max_slip_seen; end
+    def stage_finished?; @stage_finished; end
 
     # 2x2 スタッガードグリッド配置（slot 0: 前列左, 1: 前列右, 2: 後列右）
     def reset_to_grid(course, grid_slot)
-      s = course.samples[0]
+      s = course.samples[course.start_idx]
       case grid_slot
       when 0
         along = 68.0
@@ -96,7 +98,7 @@ module RallyDrift
       gy = s.y + s.ty * along + s.ny * lat
       gh = Math.atan2(s.ty, s.tx)
       @car.reset(gx, gy, gh, clear_skids: true)
-      q = course.query_position(gx, gy, 0)
+      q = course.query_position(gx, gy, course.start_idx)
       @car.step_with_input(course, TuningConfig.new, 0.0, 0.0, 0.0, 0.0, false) if q.nil?
       @lap_count      = 1
       @next_sector    = 1
@@ -106,20 +108,30 @@ module RallyDrift
       @reverse_timer  = 0
       @hb_timer       = 0
       @max_slip_seen  = 0.0
+      @stage_finished = false
     end
 
     def update(course, config, all_cars)
-      samples = course.samples
-      n       = samples.length
-      cur_idx = @car.track_seg_idx
+      samples  = course.samples
+      n        = samples.length
+      cur_idx  = @car.track_seg_idx
+      is_stage = course.stage?
+
+      # A-to-B ゴール済みならランオフ内で減速停止
+      if is_stage && @stage_finished
+        @car.step_with_input(course, config, Math.cos(@car.heading), Math.sin(@car.heading), 0.0, @car.speed > 20.0 ? 0.75 : 0.0, false)
+        @total_progress = @car.track_progress
+        return
+      end
 
       # 1. スタック検知・バック復帰
       if @reverse_timer > 0
         @reverse_timer -= 1
-        cs = samples[(cur_idx + 3) % n]
+        tgt_i = is_stage ? (cur_idx + 3 < n ? cur_idx + 3 : n - 1) : ((cur_idx + 3) % n)
+        cs = samples[tgt_i]
         rev_ang = Math.atan2(cs.y - @car.y, cs.x - @car.x)
         @car.step_with_input(course, config, Math.cos(rev_ang), Math.sin(rev_ang), 0.0, 0.85, false)
-        update_lap_progress
+        update_lap_progress(course)
         return
       end
 
@@ -136,7 +148,8 @@ module RallyDrift
 
       # 2. 現在位置クエリ & Pure Pursuit 先読み目標サンプル取得
       q = course.query_position(@car.x, @car.y, cur_idx)
-      near_curv = samples[(cur_idx + 2) % n].curvature.abs
+      nc_i = is_stage ? (cur_idx + 2 < n ? cur_idx + 2 : n - 1) : ((cur_idx + 2) % n)
+      near_curv = samples[nc_i].curvature.abs
       if @car.surface == :offroad
         look_dist = 110.0
       else
@@ -144,7 +157,7 @@ module RallyDrift
         look_dist = raw_look / (1.0 + near_curv * 1.4)
         look_dist = 95.0 if look_dist < 95.0
       end
-      ts = sample_ahead(samples, cur_idx, look_dist)
+      ts = sample_ahead(samples, cur_idx, look_dist, is_stage)
 
       # 3. 追い抜き・回避用の横オフセット計算
       desired_avoid = 0.0
@@ -188,7 +201,7 @@ module RallyDrift
       # 4. 物理ブレーキ包絡線による目標速度・アクセル/ブレーキ算出
       scan_dist  = RallyDrift.clamp(220.0 + @car.speed * 0.85, 220.0, 780.0)
       base_max   = config.max_speed * @profile.pace
-      target_spd = compute_target_speed(samples, cur_idx, scan_dist, base_max, config.max_speed)
+      target_spd = compute_target_speed(samples, cur_idx, scan_dist, base_max, config.max_speed, is_stage)
 
       throttle  = 0.0
       brake     = 0.0
@@ -229,18 +242,23 @@ module RallyDrift
       @car.step_with_input(course, config, Math.cos(stick_ang), Math.sin(stick_ang), throttle, brake, handbrake)
       s_abs = @car.slip_angle_deg.abs
       @max_slip_seen = s_abs if s_abs > @max_slip_seen
-      update_lap_progress
+      update_lap_progress(course)
     end
 
     private
 
-    def sample_ahead(samples, start_idx, dist)
+    def sample_ahead(samples, start_idx, dist, is_stage)
       n = samples.length
       acc = 0.0
       idx = start_idx
       prev = samples[idx]
       while acc < dist
-        nxt_idx = (idx + 1) % n
+        if is_stage
+          nxt_idx = idx + 1
+          break if nxt_idx >= n
+        else
+          nxt_idx = (idx + 1) % n
+        end
         cur = samples[nxt_idx]
         acc += Math.hypot(cur.x - prev.x, cur.y - prev.y)
         prev = cur
@@ -249,7 +267,7 @@ module RallyDrift
       prev
     end
 
-    def compute_target_speed(samples, start_idx, dist, base_max, ref_max_speed)
+    def compute_target_speed(samples, start_idx, dist, base_max, ref_max_speed, is_stage)
       n = samples.length
       acc = 0.0
       idx = start_idx
@@ -258,11 +276,22 @@ module RallyDrift
       best_safe = base_max
 
       while acc < dist
-        nxt_idx = (idx + 1) % n
+        if is_stage
+          nxt_idx = idx + 1
+          break if nxt_idx >= n
+        else
+          nxt_idx = (idx + 1) % n
+        end
         cur = samples[nxt_idx]
         acc += Math.hypot(cur.x - prev.x, cur.y - prev.y)
         c_abs = cur.curvature.abs
-        surf_mul = (cur.surface == :gravel) ? 0.80 : 1.0
+        surf_mul = case cur.surface
+                   when :wet    then 0.88
+                   when :gravel then 0.80
+                   when :mud    then 0.72
+                   when :snow   then 0.70
+                   else              1.00
+                   end
         corner_spd = (660.0 * surf_mul * @profile.pace) / (1.0 + c_abs * 3.3 * @profile.brake_sensitivity)
         corner_spd = RallyDrift.clamp(corner_spd, 200.0 * @profile.pace, base_max)
         avail_dist = acc - 50.0
@@ -275,19 +304,26 @@ module RallyDrift
       best_safe
     end
 
-    def update_lap_progress
+    def update_lap_progress(course)
       p = @car.track_progress
-      if @next_sector == 1 && p >= 0.25 && p < 0.50
-        @next_sector = 2
-      elsif @next_sector == 2 && p >= 0.50 && p < 0.75
-        @next_sector = 3
-      elsif @next_sector == 3 && p >= 0.75
-        @next_sector = 4
-      elsif @next_sector == 4 && p < 0.15
-        @lap_count += 1
-        @next_sector = 1
+      if course.stage?
+        if p >= course.finish_progress
+          @stage_finished = true
+        end
+        @total_progress = p
+      else
+        if @next_sector == 1 && p >= 0.25 && p < 0.50
+          @next_sector = 2
+        elsif @next_sector == 2 && p >= 0.50 && p < 0.75
+          @next_sector = 3
+        elsif @next_sector == 3 && p >= 0.75
+          @next_sector = 4
+        elsif @next_sector == 4 && p < 0.15
+          @lap_count += 1
+          @next_sector = 1
+        end
+        @total_progress = (@lap_count - 1).to_f + p
       end
-      @total_progress = (@lap_count - 1).to_f + p
     end
   end
 end

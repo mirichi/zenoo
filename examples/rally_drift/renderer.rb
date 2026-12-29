@@ -55,20 +55,139 @@ module RallyDrift
         shape: :soft
       )
 
+      # 雪煙パーティクル
+      @snow_emitter = ParticleEmitter.new(
+        0.0, 0.0,
+        max_particles: 650,
+        emitting: false,
+        blend: :alpha,
+        lifetime: 38.0,
+        lifetime_var: 12.0,
+        speed: 1.0,
+        speed_var: 0.6,
+        spread: 360.0,
+        drag: 0.05,
+        start_size: 11.0,
+        end_size: 36.0,
+        size_var: 0.35,
+        start_color: [242, 248, 255, 185],
+        mid_color: [210, 228, 248, 115],
+        end_color: [195, 218, 242, 0],
+        fade_in: 0.05,
+        fade_out: 0.88,
+        shape: :soft
+      )
+
+      # 泥しぶきパーティクル
+      @mud_emitter = ParticleEmitter.new(
+        0.0, 0.0,
+        max_particles: 600,
+        emitting: false,
+        blend: :alpha,
+        lifetime: 34.0,
+        lifetime_var: 12.0,
+        speed: 1.1,
+        speed_var: 0.7,
+        spread: 360.0,
+        drag: 0.07,
+        start_size: 9.0,
+        end_size: 26.0,
+        size_var: 0.40,
+        start_color: [112, 78, 48, 195],
+        mid_color: [86, 58, 36, 120],
+        end_color: [68, 46, 28, 0],
+        fade_in: 0.04,
+        fade_out: 0.84,
+        shape: :soft
+      )
+
+      # ウェット水しぶきパーティクル
+      @spray_emitter = ParticleEmitter.new(
+        0.0, 0.0,
+        max_particles: 550,
+        emitting: false,
+        blend: :alpha,
+        lifetime: 26.0,
+        lifetime_var: 8.0,
+        speed: 1.1,
+        speed_var: 0.65,
+        spread: 360.0,
+        drag: 0.06,
+        start_size: 8.0,
+        end_size: 26.0,
+        size_var: 0.35,
+        start_color: [195, 228, 252, 165],
+        mid_color: [152, 200, 238, 95],
+        end_color: [120, 175, 220, 0],
+        fade_in: 0.04,
+        fade_out: 0.82,
+        shape: :soft
+      )
+
       # ミニマップ用キャッシュ
+      @map_pts_x  = []
+      @map_pts_y  = []
+      @map_surf   = []
+      @map_scale  = 1.0
+      @map_off_x  = 0.0
+      @map_off_y  = 0.0
+      @map_box_w  = 186.0
+      @map_box_h  = 124.0
+      @hud_font   = Font.default
+
+      rebuild_course_cache(course)
+    end
+
+    def rebuild_course_cache(course)
       @map_pts_x = []
       @map_pts_y = []
       @map_surf  = []
-      samples = course.samples
-      i = 0
-      while i < samples.length
-        @map_pts_x << (samples[i].x / WORLD_W)
-        @map_pts_y << (samples[i].y / WORLD_H)
-        @map_surf  << samples[i].surface
-        i += 2
-      end
+      @map_box_w = 186.0
+      @map_box_h = 124.0
 
-      @hud_font = Font.default
+      samples = course.samples
+      n = samples.length
+      if n > 0
+        min_x = samples[0].x
+        max_x = min_x
+        min_y = samples[0].y
+        max_y = min_y
+        i = 1
+        while i < n
+          sx = samples[i].x
+          sy = samples[i].y
+          min_x = sx if sx < min_x
+          max_x = sx if sx > max_x
+          min_y = sy if sy < min_y
+          max_y = sy if sy > max_y
+          i += 1
+        end
+        span_x = max_x - min_x
+        span_y = max_y - min_y
+        span_x = 1.0 if span_x < 1.0
+        span_y = 1.0 if span_y < 1.0
+
+        sc_x = @map_box_w / span_x
+        sc_y = @map_box_h / span_y
+        @map_scale = sc_x < sc_y ? sc_x : sc_y
+        @map_off_x = (@map_box_w - span_x * @map_scale) * 0.5 - min_x * @map_scale
+        @map_off_y = (@map_box_h - span_y * @map_scale) * 0.5 - min_y * @map_scale
+
+        i = 0
+        while i < n
+          @map_pts_x << (samples[i].x * @map_scale + @map_off_x)
+          @map_pts_y << (samples[i].y * @map_scale + @map_off_y)
+          @map_surf  << samples[i].surface
+          i += 2
+        end
+        # ステージモードで末尾が欠けないよう最終点を確実に追加
+        if course.stage? && ((n - 1) % 2) != 0
+          last_s = samples[n - 1]
+          @map_pts_x << (last_s.x * @map_scale + @map_off_x)
+          @map_pts_y << (last_s.y * @map_scale + @map_off_y)
+          @map_surf  << last_s.surface
+        end
+      end
     end
 
     def reset_camera(camera, car, panel_visible)
@@ -104,7 +223,7 @@ module RallyDrift
       camera.zoom = RallyDrift.lerp(camera.zoom, target_zoom, 0.05)
       camera.update
 
-      # パーティクル放出（舗装白煙 / ダート砂埃）
+      # パーティクル放出（路面別）
       emit_wheel_particles(car, 2)
       if config.show_cpus
         i = 0
@@ -115,9 +234,12 @@ module RallyDrift
       end
       @smoke_emitter.update
       @dust_emitter.update
+      @snow_emitter.update
+      @mud_emitter.update
+      @spray_emitter.update
     end
 
-    def render(course, car, cpus, ghost, config, camera, panel_visible)
+    def render(course, car, cpus, ghost, pace_notes, config, camera, panel_visible)
       Window.camera(camera) do
         draw_background(course, camera)
         draw_course_meshes(course)
@@ -129,15 +251,24 @@ module RallyDrift
             i += 1
           end
         end
+
+        if config.show_ghost_line && ghost.line_mesh
+          Window.draw(0.0, 0.0, ghost.line_mesh, anchor: :top_left, camera: true, z: 8.0)
+        end
+
         draw_gates(course)
-        @dust_emitter.draw(z: 16.0, camera: true)
+        @dust_emitter.draw(z: 15.5, camera: true)
+        @mud_emitter.draw(z: 15.8, camera: true)
+        @snow_emitter.draw(z: 16.0, camera: true)
+        @spray_emitter.draw(z: 16.4, camera: true)
         @smoke_emitter.draw(z: 17.0, camera: true)
 
         if config.show_ghost && ghost.play_active?
+          g_brk = (ghost.play_action == ACTION_BRAKE || ghost.play_action == ACTION_HANDBRAKE)
           draw_car_body(
             ghost.play_x, ghost.play_y, ghost.play_h, ghost.play_w,
             [80, 225, 255], [220, 252, 255], [140, 240, 255],
-            false, 115, 19.2, true, "GHOST"
+            g_brk, 118, 19.2, true, "GHOST"
           )
         end
 
@@ -167,7 +298,7 @@ module RallyDrift
 
       Window.flush
       Window.without_camera do
-        draw_hud(course, car, cpus, ghost, config, panel_visible)
+        draw_hud(course, car, cpus, ghost, pace_notes, config, panel_visible)
       end
     end
 
@@ -184,19 +315,33 @@ module RallyDrift
       drift_intensity = RallyDrift.clamp(car.drift_amount * 0.8 + (car.slip_angle.abs - 0.14) * 1.1, 0.0, 1.0)
       rear_ang = car.heading * RAD2DEG + 180.0
 
-      if car.surface == :tarmac
+      case car.surface
+      when :tarmac
         if drift_intensity > 0.22 || (car.brake > 0.65 && car.speed > 140.0)
           cnt = drift_intensity > 0.6 ? max_cnt : 1
           @smoke_emitter.burst(cnt, x: rl_x, y: rl_y, angle: rear_ang, spread: 50.0, speed: 0.9)
           @smoke_emitter.burst(cnt, x: rr_x, y: rr_y, angle: rear_ang, spread: 50.0, speed: 0.9)
         end
+      when :wet
+        cnt = (car.speed > 260.0 || drift_intensity > 0.25) ? max_cnt : 1
+        spd = 0.85 + drift_intensity * 1.4
+        @spray_emitter.burst(cnt, x: rl_x, y: rl_y, angle: rear_ang, spread: 55.0, speed: spd)
+        @spray_emitter.burst(cnt, x: rr_x, y: rr_y, angle: rear_ang, spread: 55.0, speed: spd)
+      when :snow
+        cnt = drift_intensity > 0.25 ? max_cnt : 1
+        spd = 0.9 + drift_intensity * 1.7
+        @snow_emitter.burst(cnt, x: rl_x, y: rl_y, angle: rear_ang, spread: 64.0, speed: spd)
+        @snow_emitter.burst(cnt, x: rr_x, y: rr_y, angle: rear_ang, spread: 64.0, speed: spd)
+      when :mud
+        cnt = drift_intensity > 0.30 ? max_cnt : 1
+        spd = 0.8 + drift_intensity * 1.5
+        @mud_emitter.burst(cnt, x: rl_x, y: rl_y, angle: rear_ang, spread: 60.0, speed: spd)
+        @mud_emitter.burst(cnt, x: rr_x, y: rr_y, angle: rear_ang, spread: 60.0, speed: spd)
       else
         cnt = drift_intensity > 0.35 ? max_cnt : 1
         spd = 0.8 + drift_intensity * 1.6
-        if car.surface == :gravel || car.surface == :offroad
-          @dust_emitter.burst(cnt, x: rl_x, y: rl_y, angle: rear_ang, spread: 60.0, speed: spd)
-          @dust_emitter.burst(cnt, x: rr_x, y: rr_y, angle: rear_ang, spread: 60.0, speed: spd)
-        end
+        @dust_emitter.burst(cnt, x: rl_x, y: rl_y, angle: rear_ang, spread: 60.0, speed: spd)
+        @dust_emitter.burst(cnt, x: rr_x, y: rr_y, angle: rear_ang, spread: 60.0, speed: spd)
       end
     end
 
@@ -207,7 +352,8 @@ module RallyDrift
       vr = rect[2] + 140.0
       vb = rect[3] + 140.0
 
-      # 草原の色むらパッチ
+      # 草原・地形の色むらパッチ
+      gcols = course.grass_colors
       patches = course.grass_patches
       i = 0
       while i < patches.length
@@ -216,11 +362,7 @@ module RallyDrift
         py = p[1]
         pr = p[2]
         if px + pr >= vl && px - pr <= vr && py + pr >= vt && py - pr <= vb
-          col = case p[3]
-                when 0 then [66, 98, 60]
-                when 1 then [52, 82, 50]
-                else        [74, 104, 62]
-                end
+          col = gcols[p[3]]
           Window.draw_circle(px, py, pr, color: col, alpha: 110, camera: true, z: 0.2)
         end
         i += 1
@@ -228,14 +370,15 @@ module RallyDrift
 
       # 速度感把握用の控えめなグリッドライン
       step = 200.0
+      g_col = course.grid_color
       gx = (vl / step).floor * step
       while gx <= vr
-        Window.draw_line(gx, vt, gx, vb, color: [96, 128, 88], alpha: 36, width: 1.0, camera: true, z: 0.4)
+        Window.draw_line(gx, vt, gx, vb, color: g_col, alpha: 36, width: 1.0, camera: true, z: 0.4)
         gx += step
       end
       gy = (vt / step).floor * step
       while gy <= vb
-        Window.draw_line(vl, gy, vr, gy, color: [96, 128, 88], alpha: 36, width: 1.0, camera: true, z: 0.4)
+        Window.draw_line(vl, gy, vr, gy, color: g_col, alpha: 36, width: 1.0, camera: true, z: 0.4)
         gy += step
       end
     end
@@ -272,9 +415,12 @@ module RallyDrift
           col = case sf
                 when 0 then [20, 22, 26]
                 when 1 then [92, 64, 38]
+                when 3 then [24, 34, 48]
+                when 4 then [52, 34, 20]
+                when 5 then [138, 166, 198]
                 else        [62, 54, 36]
                 end
-          w = sf == 0 ? 5.0 : 6.5
+          w = (sf == 0 || sf == 3) ? 5.0 : 6.5
           Window.draw_line(ax, ay, x2s[i], y2s[i], color: col, alpha: als[i], width: w, cap: :round, camera: true, z: 6.0)
         end
         i += 1
@@ -291,7 +437,7 @@ module RallyDrift
         py0 = g.y - g.ny * hw
         px1 = g.x + g.nx * hw
         py1 = g.y + g.ny * hw
-        col = g.to_gravel ? [225, 148, 52] : [90, 175, 245]
+        col = g.color
         Window.draw_circle(px0, py0, 9.0, color: col, border_color: :white, border_width: 2.0, camera: true, z: 26.0)
         Window.draw_circle(px1, py1, 9.0, color: col, border_color: :white, border_width: 2.0, camera: true, z: 26.0)
         Window.draw_text(
@@ -321,10 +467,16 @@ module RallyDrift
           when :tree
             r = 26.0 * p.scale
             Window.draw_circle(px + 8.0, py + 10.0, r * 0.95, color: [16, 28, 18], alpha: 90, camera: true, z: 22.0)
-            outer_c = p.color_idx == 0 ? [38, 86, 46] : (p.color_idx == 1 ? [46, 98, 48] : [54, 92, 42])
-            inner_c = p.color_idx == 0 ? [58, 122, 62] : [68, 132, 64]
-            Window.draw_circle(px, py, r, color: outer_c, border_color: [28, 60, 34], border_width: 1.5, camera: true, z: 24.0)
-            Window.draw_circle(px - r * 0.18, py - r * 0.18, r * 0.56, color: inner_c, camera: true, z: 25.0)
+            if p.color_idx == 3
+              # 雪化粧の針葉樹
+              Window.draw_circle(px, py, r, color: [52, 82, 78], border_color: [34, 56, 56], border_width: 1.5, camera: true, z: 24.0)
+              Window.draw_circle(px - r * 0.16, py - r * 0.16, r * 0.62, color: [218, 232, 246], camera: true, z: 25.0)
+            else
+              outer_c = p.color_idx == 0 ? [38, 86, 46] : (p.color_idx == 1 ? [46, 98, 48] : [54, 92, 42])
+              inner_c = p.color_idx == 0 ? [58, 122, 62] : [68, 132, 64]
+              Window.draw_circle(px, py, r, color: outer_c, border_color: [28, 60, 34], border_width: 1.5, camera: true, z: 24.0)
+              Window.draw_circle(px - r * 0.18, py - r * 0.18, r * 0.56, color: inner_c, camera: true, z: 25.0)
+            end
           when :rock
             r = 16.0 * p.scale
             Window.draw_circle(px + 4.0, py + 5.0, r * 0.9, color: [18, 22, 20], alpha: 80, camera: true, z: 12.0)
@@ -459,13 +611,16 @@ module RallyDrift
           hy = cy + sin_h * 22.5 + ry * side
           Window.draw_circle(hx, hy, 2.8, color: [255, 250, 205], alpha: alpha, camera: true, z: base_z + 0.18)
         end
+      end
 
-        # ブレーキランプ
+      # ブレーキランプ（ゴーストでも減速点確認のため点灯表示）
+      if !is_ghost || brk_on
         brk_col = brk_on ? [255, 42, 42] : [135, 28, 32]
+        brk_alp = is_ghost ? 225 : alpha
         [-7.5, 7.5].each do |side|
           bx = cx - cos_h * 23.2 + rx * side
           by = cy - sin_h * 23.2 + ry * side
-          Window.draw_circle(bx, by, brk_on ? 3.5 : 2.3, color: brk_col, alpha: alpha, camera: true, z: base_z + 0.18)
+          Window.draw_circle(bx, by, brk_on ? 3.8 : 2.3, color: brk_col, alpha: brk_alp, camera: true, z: base_z + 0.18)
         end
       end
 
@@ -561,60 +716,96 @@ module RallyDrift
       end
     end
 
-    def draw_hud(course, car, cpus, ghost, config, panel_visible)
-      # 左上: ラップタイム & 順位・ゴースト・路面・スリップステータス
-      hud_h = 158.0
+    def draw_hud(course, car, cpus, ghost, pace_notes, config, panel_visible)
+      # 左上: コース名・ラップタイム・デルタ・ゴースト・路面・スリップステータス
+      hud_h = 196.0
       Window.draw_rect(
-        14.0, 14.0, 268.0, hud_h,
+        14.0, 14.0, 276.0, hud_h,
         color: [18, 22, 30], alpha: 215, border_color: [72, 86, 108], border_width: 1.5,
         radius: 8.0, camera: false, z: 50.0
       )
 
+      # コース名 + モードバッジ
+      mode_txt = course.stage? ? "A-B STAGE" : "CIRCUIT"
+      mode_col = course.stage? ? [255, 198, 76] : [132, 200, 245]
+      Window.draw_text(26.0, 19.0, course.name, size: 11, color: [195, 212, 232], camera: false, z: 51.0)
+      Window.draw_text(278.0, 19.0, mode_txt, size: 10, color: mode_col, align: :right, camera: false, z: 51.0)
+
       pos_str = ""
       if config.show_cpus
-        player_prog = (course.lap_count - 1).to_f + car.track_progress
+        player_prog = course.stage? ? car.track_progress : ((course.lap_count - 1).to_f + car.track_progress)
         rank = 1
         i = 0
         while i < cpus.length
           rank += 1 if cpus[i].total_progress > player_prog
           i += 1
         end
-        pos_str = "  POS #{rank}/#{cpus.length + 1}"
+        pos_str = "POS #{rank}/#{cpus.length + 1}"
       end
 
+      head_lbl = course.stage? ? "STAGE" : "LAP #{course.lap_count}"
       Window.draw_text(
-        26.0, 21.0, "LAP #{course.lap_count}   #{RallyDrift.format_time(course.lap_frames)}",
+        26.0, 34.0, "#{head_lbl}   #{RallyDrift.format_time(course.lap_frames)}",
         size: 19, color: :white, camera: false, z: 51.0
       )
       if pos_str != ""
         Window.draw_text(
-          270.0, 24.0, pos_str,
-          size: 14, color: [255, 220, 88], align: :right, camera: false, z: 51.0
+          278.0, 38.0, pos_str,
+          size: 13, color: [255, 220, 88], align: :right, camera: false, z: 51.0
         )
       end
 
       best_str = course.best_lap_frames ? RallyDrift.format_time(course.best_lap_frames) : "--:--.--"
       last_str = course.last_lap_frames ? RallyDrift.format_time(course.last_lap_frames) : "--:--.--"
-      Window.draw_text(26.0, 46.0, "BEST #{best_str}   LAST #{last_str}", size: 12, color: [185, 200, 220], camera: false, z: 51.0)
+      Window.draw_text(26.0, 59.0, "BEST #{best_str}   LAST #{last_str}", size: 12, color: [185, 200, 220], camera: false, z: 51.0)
 
-      ghost_str = if !config.show_ghost
-                    "GHOST: OFF"
-                  elsif ghost.has_best?
-                    "GHOST: BEST #{RallyDrift.format_time(ghost.best_lap_frames)}"
-                  else
-                    "GHOST: Finish 1 lap"
-                  end
-      ghost_col = (config.show_ghost && ghost.has_best?) ? [100, 232, 255] : [150, 165, 185]
-      Window.draw_text(26.0, 64.0, ghost_str, size: 11, color: ghost_col, camera: false, z: 51.0)
+      # リアルタイム・デルタタイム表示 + 中央ゼロのデルタバー
+      delta_f = ghost.compute_delta(course.lap_frames, car.track_progress, course.next_sector, course.stage?)
+      if delta_f
+        d_col = delta_f <= 0.0 ? [80, 240, 128] : [255, 92, 86]
+        Window.draw_text(26.0, 76.0, "DELTA", size: 11, color: [165, 182, 204], camera: false, z: 51.0)
+        Window.draw_text(134.0, 75.0, RallyDrift.format_delta(delta_f), size: 13, color: d_col, align: :right, camera: false, z: 51.0)
+
+        dbx = 142.0
+        dby = 78.0
+        dbw = 136.0
+        Window.draw_rect(dbx, dby, dbw, 9.0, color: [30, 36, 46], radius: 3.0, camera: false, z: 51.0)
+        dmid = dbx + dbw * 0.5
+        dr = RallyDrift.clamp(delta_f / 180.0, -1.0, 1.0) # ±3.0秒でフルスケール
+        if dr.abs > 0.02
+          fw = dr.abs * dbw * 0.5
+          fx = dr < 0.0 ? dmid - fw : dmid
+          Window.draw_rect(fx, dby + 1.0, fw, 7.0, color: d_col, radius: 2.0, camera: false, z: 52.0)
+        end
+        Window.draw_line(dmid, dby - 1.0, dmid, dby + 10.0, color: :white, width: 1.4, camera: false, z: 53.0)
+      else
+        ghost_str = if !config.show_ghost && !config.show_ghost_line
+                      "GHOST: OFF"
+                    elsif ghost.has_best?
+                      "GHOST BEST: #{RallyDrift.format_time(ghost.best_lap_frames)}"
+                    else
+                      course.stage? ? "GHOST: Reach FINISH to record" : "GHOST: Finish 1 lap to record"
+                    end
+        ghost_col = ghost.has_best? ? [100, 232, 255] : [150, 165, 185]
+        Window.draw_text(26.0, 76.0, ghost_str, size: 11, color: ghost_col, camera: false, z: 51.0)
+      end
+
+      if ghost.save_notice_timer > 0
+        Window.draw_text(278.0, 95.0, "AUTO-SAVED", size: 10, color: [96, 240, 145], align: :right, camera: false, z: 51.0)
+      end
+
+      # 進行度バー（A-to-B ではゴールまでの進捗を一目で把握）
+      if course.stage?
+        prg = RallyDrift.clamp(car.track_progress / course.finish_progress, 0.0, 1.0)
+        Window.draw_text(26.0, 95.0, format("STAGE %3d%%", (prg * 100.0).round), size: 10, color: [200, 215, 235], camera: false, z: 51.0)
+        Window.draw_rect(98.0, 98.0, 106.0, 6.0, color: [34, 40, 50], radius: 3.0, camera: false, z: 51.0)
+        Window.draw_rect(98.0, 98.0, 106.0 * prg, 6.0, color: [255, 198, 72], radius: 3.0, camera: false, z: 52.0) if prg > 0.01
+      end
 
       # 路面バッジ
-      surf_col, surf_txt = case car.surface
-                           when :tarmac  then [[90, 160, 235], "TARMAC"]
-                           when :gravel  then [[225, 160, 72], "GRAVEL"]
-                           else               [[195, 95, 65],  "OFFROAD"]
-                           end
-      Window.draw_rect(26.0, 86.0, 84.0, 22.0, color: surf_col, radius: 4.0, camera: false, z: 51.0)
-      Window.draw_text(68.0, 97.0, surf_txt, size: 12, color: [18, 20, 26], align: :center, valign: :center, camera: false, z: 52.0)
+      vis = SURFACE_VISUALS[car.surface]
+      Window.draw_rect(26.0, 114.0, 88.0, 22.0, color: vis[:accent], radius: 4.0, camera: false, z: 51.0)
+      Window.draw_text(70.0, 125.0, vis[:label], size: 12, color: [18, 20, 26], align: :center, valign: :center, camera: false, z: 52.0)
 
       # 状態バッジ
       st_col = state_color(car.drift_state)
@@ -624,15 +815,15 @@ module RallyDrift
                when :drift       then "DRIFT"
                else                   "GRIP"
                end
-      Window.draw_rect(118.0, 86.0, 150.0, 22.0, color: [34, 40, 52], border_color: st_col, border_width: 1.5, radius: 4.0, camera: false, z: 51.0)
-      Window.draw_text(193.0, 97.0, st_txt, size: 12, color: st_col, align: :center, valign: :center, camera: false, z: 52.0)
+      Window.draw_rect(122.0, 114.0, 156.0, 22.0, color: [34, 40, 52], border_color: st_col, border_width: 1.5, radius: 4.0, camera: false, z: 51.0)
+      Window.draw_text(200.0, 125.0, st_txt, size: 12, color: st_col, align: :center, valign: :center, camera: false, z: 52.0)
 
       # スリップ角バー
       slip_deg = car.slip_angle_deg
-      Window.draw_text(26.0, 118.0, format("SLIP %+5.1f deg", slip_deg), size: 13, color: [220, 230, 244], camera: false, z: 51.0)
+      Window.draw_text(26.0, 146.0, format("SLIP %+5.1f deg", slip_deg), size: 13, color: [220, 230, 244], camera: false, z: 51.0)
       bar_x = 26.0
-      bar_y = 140.0
-      bar_w = 242.0
+      bar_y = 168.0
+      bar_w = 252.0
       Window.draw_rect(bar_x, bar_y, bar_w, 10.0, color: [32, 38, 48], radius: 4.0, camera: false, z: 51.0)
       mid_x = bar_x + bar_w * 0.5
       fill_r = RallyDrift.clamp(slip_deg / 75.0, -1.0, 1.0)
@@ -643,15 +834,76 @@ module RallyDrift
       end
       Window.draw_line(mid_x, bar_y - 1.0, mid_x, bar_y + 11.0, color: :white, width: 1.5, camera: false, z: 53.0)
 
-      # セクター / ラップフラッシュ通知
+      # ゴースト走行ライン凡例（HUD パネル下）
+      legend_y = 216.0
+      if config.show_ghost_line && ghost.has_best?
+        Window.draw_rect(14.0, legend_y, 276.0, 24.0, color: [16, 20, 28], alpha: 195, border_color: [62, 74, 94], border_width: 1.0, radius: 5.0, camera: false, z: 50.0)
+        items = [
+          [ACTION_ACCEL, "GAS"],
+          [ACTION_DRIFT, "DRIFT"],
+          [ACTION_BRAKE, "BRK"],
+          [ACTION_HANDBRAKE, "HB"],
+          [ACTION_COAST, "COAST"]
+        ]
+        lx = 22.0
+        i = 0
+        while i < items.length
+          it = items[i]
+          col = RallyDrift.action_color(it[0])
+          Window.draw_rect(lx, legend_y + 8.0, 10.0, 8.0, color: col, radius: 2.0, camera: false, z: 51.0)
+          Window.draw_text(lx + 13.0, legend_y + 6.0, it[1], size: 10, color: [220, 232, 245], camera: false, z: 51.0)
+          lx += (it[1].length > 3 ? 54.0 : 48.0)
+          i += 1
+        end
+        legend_y += 28.0
+      end
+
+      # ベクトル凡例
+      if config.show_vectors
+        Window.draw_text(18.0, legend_y, "CYAN: Stick   GREEN: Velocity   ARC: Slip Angle", size: 11, color: [200, 215, 230], outline_width: 1.5, outline_color: [15, 18, 22], camera: false, z: 51.0)
+      end
+
+      # プレイ領域の中央 X
+      center_x = panel_visible ? SCREEN_W * 0.40 : SCREEN_W * 0.50
+
+      # ペースノート（上部中央）
+      if config.show_pace_notes && pace_notes
+        draw_pace_notes(pace_notes, center_x)
+      end
+
+      # セクター / ラップフラッシュ通知（ペースノート表示時は少し下へ避ける）
       if course.sector_flash > 0
-        fcol = course.lap_flash_best ? [255, 224, 72] : [130, 235, 255]
-        cx = panel_visible ? SCREEN_W * 0.40 : SCREEN_W * 0.50
+        fcol = if course.lap_flash_best
+                 [255, 224, 72]
+               elsif course.sector_delta_frames && course.sector_delta_frames <= 0
+                 [92, 242, 138]
+               elsif course.sector_delta_frames && course.sector_delta_frames > 0
+                 [255, 118, 102]
+               else
+                 [130, 235, 255]
+               end
+        fy = config.show_pace_notes ? 128.0 : 56.0
         Window.draw_text(
-          cx, 54.0, course.sector_flash_text,
+          center_x, fy, course.sector_flash_text,
           size: 24, color: fcol, align: :center, valign: :center,
           outline_width: 3.0, outline_color: [14, 16, 22], camera: false, z: 55.0
         )
+      end
+
+      # A-to-B ゴールバナー
+      if course.stage? && course.stage_finished?
+        bw = 380.0
+        bh = 132.0
+        bx = center_x - bw * 0.5
+        by = SCREEN_H * 0.5 - bh * 0.5 - 24.0
+        Window.draw_rect(bx, by, bw, bh, color: [16, 22, 32], alpha: 232, border_color: [255, 212, 72], border_width: 2.5, radius: 12.0, camera: false, z: 58.0)
+        title_txt = course.lap_flash_best ? "STAGE CLEAR — NEW BEST!" : "STAGE CLEAR!"
+        title_col = course.lap_flash_best ? [255, 224, 72] : [130, 235, 255]
+        Window.draw_text(center_x, by + 28.0, title_txt, size: 22, color: title_col, align: :center, valign: :center, camera: false, z: 59.0)
+        t_str = course.last_lap_frames ? RallyDrift.format_time(course.last_lap_frames) : "--:--.--"
+        b_str = course.best_lap_frames ? RallyDrift.format_time(course.best_lap_frames) : "--:--.--"
+        Window.draw_text(center_x, by + 62.0, "TIME #{t_str}    BEST #{b_str}", size: 16, color: :white, align: :center, valign: :center, camera: false, z: 59.0)
+        Window.draw_text(center_x, by + 100.0, "Press [R] or [Enter] to Restart   |   [1-5] Switch Course", size: 12, color: [195, 210, 230], align: :center, valign: :center, camera: false, z: 59.0)
       end
 
       # 左下: ミニマップ
@@ -661,18 +913,133 @@ module RallyDrift
       gauge_right = panel_visible ? (SCREEN_W - 310.0) : (SCREEN_W - 16.0)
       draw_gauges(car, gauge_right)
 
-      # ベクトル凡例（左上パネル下）
-      if config.show_vectors
-        Window.draw_text(20.0, 178.0, "CYAN: Stick   GREEN: Velocity   ARC: Slip Angle", size: 11, color: [200, 215, 230], outline_width: 1.5, outline_color: [15, 18, 22], camera: false, z: 51.0)
-      end
-
       # 下部操作ガイド
-      pad_hint = Input.gamepad_connected?(0) ? "PAD: Stick/RT(A)/LT(B)/RB(X)/Start" : "KB READY"
+      pad_hint = Input.gamepad_connected?(0) ? "PAD: Ready" : "KB"
       Window.draw_text(
         18.0, SCREEN_H - 22.0,
-        "WASD:Dir  Space/Z:Gas  Shift/X:Brk  C:HB  R:Reset  Bksp:Track  V:Vec  G:Ghost  T:Tune  M:Mute  |  #{pad_hint}",
+        "WASD:Dir  Space/Z:Gas  Shift/X:Brk  C:HB  R:Reset  V:Vec  G:Ghost  B:Line  P:Notes  1-5:Course  T:Tune  M:Mute | #{pad_hint}",
         size: 11, color: [215, 225, 238], outline_width: 1.5, outline_color: [14, 18, 24], camera: false, z: 52.0
       )
+    end
+
+    def pace_severity_color(note)
+      return [255, 218, 68] if note.kind == :finish
+      case note.severity
+      when 1 then [255, 62, 62]
+      when 2 then [255, 128, 48]
+      when 3 then [255, 198, 52]
+      when 4 then [136, 226, 92]
+      else        [98, 214, 248]
+      end
+    end
+
+    def draw_pace_arrow(cx, cy, note, col, size)
+      r = size * 0.42
+      if note.kind == :finish
+        # チェッカーフラッグ風マーカー
+        sq = size * 0.24
+        Window.draw_rect(cx - sq, cy - sq, sq, sq, color: :white, camera: false, z: 56.0)
+        Window.draw_rect(cx,      cy - sq, sq, sq, color: [30, 34, 42], camera: false, z: 56.0)
+        Window.draw_rect(cx - sq, cy,      sq, sq, color: [30, 34, 42], camera: false, z: 56.0)
+        Window.draw_rect(cx,      cy,      sq, sq, color: :white, camera: false, z: 56.0)
+        Window.draw_rect(cx - sq, cy - sq, sq * 2.0, sq * 2.0, border_color: col, border_width: 1.8, camera: false, z: 56.5)
+        return
+      end
+
+      sign = note.direction == :right ? 1.0 : -1.0
+      w = size >= 34.0 ? 4.2 : 3.0
+      if note.severity == 1
+        # ヘアピン（U字折り返し矢印）
+        Window.draw_line(cx - sign * r * 0.55, cy + r * 0.72, cx - sign * r * 0.55, cy - r * 0.25, color: col, width: w, cap: :round, camera: false, z: 56.0)
+        Window.draw_line(cx - sign * r * 0.55, cy - r * 0.25, cx, cy - r * 0.65, color: col, width: w, cap: :round, camera: false, z: 56.0)
+        Window.draw_line(cx, cy - r * 0.65, cx + sign * r * 0.55, cy - r * 0.25, color: col, width: w, cap: :round, camera: false, z: 56.0)
+        Window.draw_line(cx + sign * r * 0.55, cy - r * 0.25, cx + sign * r * 0.55, cy + r * 0.68, color: col, width: w, cap: :round, camera: false, z: 56.0)
+        Window.draw_line(cx + sign * r * 0.55, cy + r * 0.68, cx + sign * r * 0.15, cy + r * 0.28, color: col, width: w, cap: :round, camera: false, z: 56.0)
+        Window.draw_line(cx + sign * r * 0.55, cy + r * 0.68, cx + sign * r * 0.95, cy + r * 0.28, color: col, width: w, cap: :round, camera: false, z: 56.0)
+      else
+        # 通常コーナー矢印（きつさに応じて曲げ角を強調）
+        bend = note.severity == 2 ? 0.85 : (note.severity == 3 ? 0.62 : (note.severity == 4 ? 0.42 : 0.28))
+        bx = cx - sign * r * 0.25
+        by = cy + r * 0.70
+        mx = bx
+        my = cy + r * 0.05
+        ex = mx + sign * r * bend * 1.15
+        ey = my - r * (0.90 - bend * 0.42)
+        Window.draw_line(bx, by, mx, my, color: col, width: w, cap: :round, camera: false, z: 56.0)
+        Window.draw_line(mx, my, ex, ey, color: col, width: w, cap: :round, camera: false, z: 56.0)
+        ang = Math.atan2(ey - my, ex - mx)
+        hd = size * 0.24
+        Window.draw_line(ex, ey, ex + Math.cos(ang + 2.5) * hd, ey + Math.sin(ang + 2.5) * hd, color: col, width: w, cap: :round, camera: false, z: 56.0)
+        Window.draw_line(ex, ey, ex + Math.cos(ang - 2.5) * hd, ey + Math.sin(ang - 2.5) * hd, color: col, width: w, cap: :round, camera: false, z: 56.0)
+      end
+    end
+
+    def draw_pace_notes(pace_notes, center_x)
+      pn = pace_notes.primary_note
+      sn = pace_notes.surface_note
+      return if pn.nil? && sn.nil?
+
+      top_y = 18.0
+      if pn
+        col = pace_severity_color(pn)
+        card_w = 230.0
+        card_h = 68.0
+        cx = center_x - (pace_notes.secondary_note ? 56.0 : 0.0)
+        x0 = cx - card_w * 0.5
+        Window.draw_rect(x0, top_y, card_w, card_h, color: [16, 20, 28], alpha: 222, border_color: col, border_width: 2.2, radius: 10.0, camera: false, z: 54.0)
+        draw_pace_arrow(x0 + 36.0, top_y + 32.0, pn, col, 40.0)
+
+        lbl = if pn.kind == :finish
+                "FINISH"
+              elsif pn.severity == 1
+                pn.direction == :right ? "R HAIRPIN" : "L HAIRPIN"
+              else
+                dir_s = pn.direction == :right ? "RIGHT" : "LEFT"
+                "#{dir_s} #{pn.label}"
+              end
+        Window.draw_text(x0 + 70.0, top_y + 12.0, lbl, size: 16, color: col, camera: false, z: 55.0)
+        dist_m = (pace_notes.primary_dist * 0.1).round
+        dist_s = dist_m <= 0 ? "NOW" : "#{dist_m}m"
+        Window.draw_text(x0 + 70.0, top_y + 34.0, dist_s, size: 18, color: :white, camera: false, z: 55.0)
+
+        # 接近バー
+        prog = RallyDrift.clamp(1.0 - pace_notes.primary_dist / PaceNoteSystem::LOOKAHEAD_DIST, 0.0, 1.0)
+        Window.draw_rect(x0 + 12.0, top_y + card_h - 10.0, card_w - 24.0, 5.0, color: [34, 40, 52], radius: 2.0, camera: false, z: 55.0)
+        Window.draw_rect(x0 + 12.0, top_y + card_h - 10.0, (card_w - 24.0) * prog, 5.0, color: col, radius: 2.0, camera: false, z: 56.0) if prog > 0.01
+
+        # 次コーナーのサブプレビュー
+        sec = pace_notes.secondary_note
+        if sec
+          scol = pace_severity_color(sec)
+          sx = x0 + card_w + 10.0
+          sw = 104.0
+          Window.draw_rect(sx, top_y + 6.0, sw, 56.0, color: [16, 20, 28], alpha: 205, border_color: scol, border_width: 1.5, radius: 8.0, camera: false, z: 54.0)
+          draw_pace_arrow(sx + 24.0, top_y + 34.0, sec, scol, 28.0)
+          slbl = if sec.kind == :finish
+                   "FIN"
+                 elsif sec.severity == 1
+                   sec.direction == :right ? "R HP" : "L HP"
+                 else
+                   "#{sec.direction == :right ? 'R' : 'L'}#{sec.severity}"
+                 end
+          Window.draw_text(sx + 48.0, top_y + 18.0, slbl, size: 13, color: scol, camera: false, z: 55.0)
+          sm = (pace_notes.secondary_dist * 0.1).round
+          Window.draw_text(sx + 48.0, top_y + 38.0, "#{sm}m", size: 11, color: [215, 226, 240], camera: false, z: 55.0)
+        end
+      end
+
+      # 路面変化予告ピル
+      if sn
+        vis = SURFACE_VISUALS[sn.surface]
+        scol = vis[:accent]
+        sm = (pace_notes.surface_dist * 0.1).round
+        pill_txt = "SURFACE -> #{vis[:label]}  (#{sm}m)"
+        pw = 224.0
+        px = center_x - pw * 0.5
+        py = pn ? (top_y + 74.0) : top_y
+        Window.draw_rect(px, py, pw, 22.0, color: [18, 22, 30], alpha: 218, border_color: scol, border_width: 1.5, radius: 11.0, camera: false, z: 54.0)
+        Window.draw_text(center_x, py + 11.0, pill_txt, size: 11, color: scol, align: :center, valign: :center, camera: false, z: 55.0)
+      end
     end
 
     def draw_minimap(course, car, cpus, ghost, config)
@@ -687,34 +1054,41 @@ module RallyDrift
       )
 
       pad = 12.0
-      iw = mw - pad * 2.0
-      ih = mh - pad * 2.0
       pxs = @map_pts_x
       pys = @map_pts_y
       sfs = @map_surf
       n = pxs.length
+      seg_count = course.stage? ? (n - 1) : n
       i = 0
-      while i < n
-        nxt = (i + 1) % n
-        x0 = mx + pad + pxs[i] * iw
-        y0 = my + pad + pys[i] * ih
-        x1 = mx + pad + pxs[nxt] * iw
-        y1 = my + pad + pys[nxt] * ih
-        col = sfs[i] == :gravel ? [206, 152, 86] : [132, 146, 168]
+      while i < seg_count
+        nxt = course.stage? ? (i + 1) : ((i + 1) % n)
+        x0 = mx + pad + pxs[i]
+        y0 = my + pad + pys[i]
+        x1 = mx + pad + pxs[nxt]
+        y1 = my + pad + pys[nxt]
+        col = SURFACE_VISUALS[sfs[i]][:map]
         Window.draw_line(x0, y0, x1, y1, color: col, width: 4.0, cap: :round, camera: false, z: 51.0)
         i += 1
       end
 
       # スタート点
-      st = course.samples[0]
-      sx = mx + pad + (st.x / WORLD_W) * iw
-      sy = my + pad + (st.y / WORLD_H) * ih
-      Window.draw_circle(sx, sy, 3.5, color: :white, camera: false, z: 52.0)
+      st = course.samples[course.start_idx]
+      sx = mx + pad + st.x * @map_scale + @map_off_x
+      sy = my + pad + st.y * @map_scale + @map_off_y
+      Window.draw_circle(sx, sy, 3.8, color: course.stage? ? [82, 238, 128] : :white, camera: false, z: 52.0)
+
+      # A-to-B ゴール点
+      if course.stage?
+        ft = course.samples[course.finish_idx]
+        fx = mx + pad + ft.x * @map_scale + @map_off_x
+        fy = my + pad + ft.y * @map_scale + @map_off_y
+        Window.draw_circle(fx, fy, 4.2, color: [255, 76, 72], border_color: :white, border_width: 1.2, camera: false, z: 52.1)
+      end
 
       # ゴーストマーカー
       if config.show_ghost && ghost.play_active?
-        gx = mx + pad + (ghost.play_x / WORLD_W) * iw
-        gy = my + pad + (ghost.play_y / WORLD_H) * ih
+        gx = mx + pad + ghost.play_x * @map_scale + @map_off_x
+        gy = my + pad + ghost.play_y * @map_scale + @map_off_y
         Window.draw_circle(gx, gy, 3.8, color: [80, 225, 255], alpha: 175, camera: false, z: 52.4)
       end
 
@@ -723,16 +1097,16 @@ module RallyDrift
         i = 0
         while i < cpus.length
           r = cpus[i]
-          rx = mx + pad + (r.car.x / WORLD_W) * iw
-          ry = my + pad + (r.car.y / WORLD_H) * ih
+          rx = mx + pad + r.car.x * @map_scale + @map_off_x
+          ry = my + pad + r.car.y * @map_scale + @map_off_y
           Window.draw_circle(rx, ry, 3.8, color: r.profile.body_color, border_color: [20, 24, 30], border_width: 0.9, camera: false, z: 52.6)
           i += 1
         end
       end
 
       # 自車マーカー
-      cx = mx + pad + (car.x / WORLD_W) * iw
-      cy = my + pad + (car.y / WORLD_H) * ih
+      cx = mx + pad + car.x * @map_scale + @map_off_x
+      cy = my + pad + car.y * @map_scale + @map_off_y
       Window.draw_circle(cx, cy, 4.5, color: [255, 215, 48], border_color: [20, 24, 30], border_width: 1.0, camera: false, z: 53.0)
     end
 
