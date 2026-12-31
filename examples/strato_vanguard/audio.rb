@@ -180,29 +180,44 @@ module StratoVanguard
       }
 
       mml = <<~MML
-        FM0: t168 @lead pC v14 q7 o5 l8
-          [ e4. g8 a4 b4 | >c8 <b8 a8 g8 e4 d4 | c4. e8 g4 a4 | b4. a8 g4 f#4
-            e4. g8 a4 >c4 | d8 c8 <b8 a8 b4 >d4 | e2 d4 c4 | <b2 r4 b8 >c8 ]
+        // --- FM0: Main Synth Lead (Intro 2 bars + Loop 16 bars) ---
+        FM0: t168 @lead pC v14 q7 o4 l8
+        FM0: r1 | r2 r8 o4 g8 a8 b8
+        FM0: L o5 e4. g8 a4 b4 | >c8 <b8 a8 g8 e4 d4 | c4. e8 g4 a4 | b4. a8 g4 f#4
+        FM0: o5 e4. g8 a4 >c4 | d8 c8 <b8 a8 b4 >d4 | e2 d4 c4 | <b2 r4 o4 b8 >c8
+        FM0: o5 e4. d8 c8 <b8 a8 g8 | a4. >c8 <b4 a4 | g4. a8 b4 >d4 | e2. r8 d8
+        FM0: o5 c4. e8 d4 c4 | <b4. >c8 d4 e4 | f#4 e8 d8 c4 <b4 | a2 r8 o4 g8 a8 b8
 
+        // --- FM1: Backing Brass ---
         FM1: t168 @brass P-22 v11 q7 o4 l4
-          [ e2 e2 | a2 g2 | c2 c2 | d2 b2
-            e2 a2 | g2 f#2 | c2 d2 | e2 e2 ]
+        FM1: e2 e2 | d2 e4 r4
+        FM1: L o4 e2 e2 | a2 g2 | c2 c2 | d2 <b2
+        FM1: o4 e2 a2 | g2 f#2 | c2 d2 | e2 e2
+        FM1: o4 c2 d2 | e2 c2 | d2 g2 | e2 d2
+        FM1: o4 c2 d2 | e2 f#2 | g2 d2 | e2 e2
 
+        // --- FM2: Driving Bass ---
         FM2: t168 @bass pC v14 q6 o2 l8
-          [ e e e e e e g e | a a a a g g g g | c c c c c c e c | d d d d <b b b b>
-            e e e e a a a a | g g g g f# f# f# f# | c c c c d d d d | e e e e e g f# d ]
+        FM2: e8 e8 e8 e8 e8 e8 e8 e8 | e8 e8 e8 e8 e8 g8 f#8 d8
+        FM2: L o2 e e e e e e g e | a a a a g g g g | c c c c c c e c | d d d d <b b b b
+        FM2: o2 e e e e a a a a | g g g g f# f# f# f# | c c c c d d d d | e e e e e g f# d
+        FM2: o2 c c c c d d d d | e e e e c c c c | d d d d g g g g | e e e e d d d d
+        FM2: o2 c c c c d d d d | e e e e f# f# f# f# | g g g g d d d d | e e e e e g f# d
 
+        // --- PCM0: Kick ---
         PCM0: t168 @kick pC v14 o4 l8
-          [ c r r c r r c r | c r r c r c r r | c r r c r r c r | c r c r c r r r
-            c r r c r r c r | c r r c r c r r | c r r c r r c r | c r c r c r c c ]
+        PCM0: c r r c r r c r | c r r c r c c r
+        PCM0: L [c r r c r r c r | c r r c r c r r | c r r c r r c r | c r c r c r r r]4
 
+        // --- PCM1: Snare ---
         PCM1: t168 @snare pC v12 o4 l8
-          [ r r c r r r c r | r r c r r r c c | r r c r r r c r | r r c r r c c c
-            r r c r r r c r | r r c r r r c c | r r c r r r c r | r r c r c16 c16 c c ]
+        PCM1: r r c r r r c r | r r c r r c16 c16 c c
+        PCM1: L [r r c r r r c r | r r c r r r c c | r r c r r r c r | r r c r r c16 c16 c c]4
 
+        // --- PCM2: Hi-Hat ---
         PCM2: t168 @hat pC v10 o4 l8
-          [ c c c c c c c c | c c c c c c c c | c c c c c c c c | c c c c c c c c
-            c c c c c c c c | c c c c c c c c | c c c c c c c c | c c c c c c c c ]
+        PCM2: c c c c c c c c | c c c c c c c c
+        PCM2: L [c c c c c c c c]16
       MML
 
       Zenoo::Synth.mml(mml, patches: patches, volume: 0.30, sample_rate: SAMPLE_RATE, bus: :bgm)

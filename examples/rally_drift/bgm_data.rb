@@ -291,7 +291,7 @@ module RallyDrift
     // =========================================================================
     // FM6: Cool Dark FM Riff (Left -10, Enters in B & C)
     // =========================================================================
-    FM6: t138 @fm_dark_lead P-10 v9 q6 o4
+    FM6: t138 @fm_dark_lead P-10 v6 q6 o4
     // Intro (Bars 1-2)
     FM6: r1 | r1
     // Section A (Bars 3-10): Let Bass & Drums shine! Subtle call on bar 6 & 10
@@ -301,7 +301,7 @@ module RallyDrift
     FM6: g4. e8 r4 g8 a8 | f#4. d8 r2 | e4. <b8 r4 >e8 g8 | f#2 r2
     FM6: g4. e8 g8 a8 b8 g8 | a4. f#8 a8 b8 >d8< a8 | b4. g8 >d4. c8 | <b8 r8 b8 r8 r2
     // Section C (Bars 19-26): Punchy Rally Minor Pentatonic Riff
-    FM6: v10 o5 e8. d16 <b8 a8 g8. a16 b8 >d8 | <b8. a16 g8 e8 g8. a16 b8 >d8
+    FM6: v7 o5 e8. d16 <b8 a8 g8. a16 b8 >d8 | <b8. a16 g8 e8 g8. a16 b8 >d8
     FM6: e8. d16 c8 <b8 a8 g8 e8 g8 | a4. g8 f#4. d8
     FM6: e8. g16 b8 a8 g8. e16 d8 e8 | g8. a16 b8 >d8 <b8. a16 g8 e8
     FM6: a8. b16 >c8 d8 e8. d16 c8 <a8 | b8 r8 b8 r8 r2

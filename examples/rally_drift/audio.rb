@@ -6,8 +6,8 @@ require_relative "bgm_data"
 
 module RallyDrift
   class AudioBank
-    # 効果音（エンジン・スキール・砂利・衝突）を主役にするため BGM は控えめの音量に設定
-    BGM_VOLUME = 0.07
+    # 効果音（エンジン・スキール・砂利・衝突）と両立するバランスで BGM 音量を設定
+    BGM_VOLUME = 0.24
 
     def initialize(silent: false)
       @silent = silent
@@ -43,7 +43,7 @@ module RallyDrift
         p2 = (t * 190.0) % 1.0
         p3 = (t * 47.5) % 1.0
         s = (p1 * 2.0 - 1.0) * 0.45 + (p2 * 2.0 - 1.0) * 0.22 + Math.sin(p3 * Math::PI * 2.0) * 0.35
-        eng_pcm[i] = s * 0.35
+        eng_pcm[i] = Math.tanh(s * 1.4) * 0.62
         i += 1
       end
       @engine_sound = Sound.from_pcm(eng_pcm, channels: 1, sample_rate: sr, bus: :se, max_polyphony: 1)
@@ -128,35 +128,35 @@ module RallyDrift
 
       spd_ratio = RallyDrift.clamp(car.speed / config.max_speed, 0.0, 1.15)
       @engine_sound.pitch  = 0.65 + spd_ratio * 1.40 + car.throttle * 0.18
-      @engine_sound.volume = 0.07 + car.throttle * 0.08 + spd_ratio * 0.05
+      @engine_sound.volume = 0.16 + car.throttle * 0.16 + spd_ratio * 0.12
 
       slide = RallyDrift.clamp((car.slip_angle.abs - 0.12) * 1.6, 0.0, 1.0)
       drift_lv = RallyDrift.clamp(car.drift_amount * 0.75 + slide * 0.55, 0.0, 1.0) * RallyDrift.clamp(car.speed / 180.0, 0.0, 1.0)
 
       if car.surface == :tarmac
-        @tarmac_skid.volume = drift_lv * 0.24
+        @tarmac_skid.volume = drift_lv * 0.30
         @tarmac_skid.pitch  = 0.90 + drift_lv * 0.25
         @gravel_skid.volume = 0.0
       elsif car.surface == :wet
-        @tarmac_skid.volume = drift_lv * 0.14
+        @tarmac_skid.volume = drift_lv * 0.18
         @tarmac_skid.pitch  = 0.72 + drift_lv * 0.18
-        roll = RallyDrift.clamp(car.speed / 420.0, 0.0, 1.0) * 0.07
-        @gravel_skid.volume = RallyDrift.clamp(roll + drift_lv * 0.16, 0.0, 0.24)
+        roll = RallyDrift.clamp(car.speed / 420.0, 0.0, 1.0) * 0.09
+        @gravel_skid.volume = RallyDrift.clamp(roll + drift_lv * 0.20, 0.0, 0.28)
         @gravel_skid.pitch  = 1.15 + spd_ratio * 0.35
       elsif car.surface == :snow
         @tarmac_skid.volume = 0.0
-        roll = RallyDrift.clamp(car.speed / 420.0, 0.0, 1.0) * 0.08
-        @gravel_skid.volume = RallyDrift.clamp(roll + drift_lv * 0.22, 0.0, 0.30)
+        roll = RallyDrift.clamp(car.speed / 420.0, 0.0, 1.0) * 0.10
+        @gravel_skid.volume = RallyDrift.clamp(roll + drift_lv * 0.26, 0.0, 0.34)
         @gravel_skid.pitch  = 1.25 + spd_ratio * 0.30
       elsif car.surface == :mud
         @tarmac_skid.volume = 0.0
-        roll = RallyDrift.clamp(car.speed / 420.0, 0.0, 1.0) * 0.12
-        @gravel_skid.volume = RallyDrift.clamp(roll + drift_lv * 0.30, 0.0, 0.38)
+        roll = RallyDrift.clamp(car.speed / 420.0, 0.0, 1.0) * 0.14
+        @gravel_skid.volume = RallyDrift.clamp(roll + drift_lv * 0.34, 0.0, 0.40)
         @gravel_skid.pitch  = 0.58 + spd_ratio * 0.30
       else
         @tarmac_skid.volume = 0.0
-        roll = RallyDrift.clamp(car.speed / 420.0, 0.0, 1.0) * 0.10
-        @gravel_skid.volume = RallyDrift.clamp(roll + drift_lv * 0.28, 0.0, 0.36)
+        roll = RallyDrift.clamp(car.speed / 420.0, 0.0, 1.0) * 0.12
+        @gravel_skid.volume = RallyDrift.clamp(roll + drift_lv * 0.32, 0.0, 0.40)
         @gravel_skid.pitch  = 0.78 + spd_ratio * 0.45
       end
     end
