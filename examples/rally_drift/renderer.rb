@@ -7,7 +7,7 @@ module RallyDrift
     def initialize(course)
       @look_x = 0.0
       @look_y = 0.0
-      @cam_offset_x = SCREEN_W * 0.42
+      @cam_offset_x = SCREEN_W * 0.50
 
       # 舗装白煙パーティクル
       @smoke_emitter = ParticleEmitter.new(
@@ -190,10 +190,10 @@ module RallyDrift
       end
     end
 
-    def reset_camera(camera, car, panel_visible)
+    def reset_camera(camera, car)
       @look_x = 0.0
       @look_y = 0.0
-      @cam_offset_x = panel_visible ? SCREEN_W * 0.40 : SCREEN_W * 0.50
+      @cam_offset_x = SCREEN_W * 0.50
       camera.offset_x = @cam_offset_x
       camera.offset_y = SCREEN_H * 0.50
       camera.x = car.x
@@ -201,15 +201,14 @@ module RallyDrift
       camera.zoom = 1.02
     end
 
-    def update(camera, car, cpus, config, panel_visible)
-      # 速度先読み＋パネル表示時の左寄せオフセット
+    def update(camera, car, cpus, config)
+      # 速度先読み（フル画面中央基準）
       target_look_x = car.vx * 0.27
       target_look_y = car.vy * 0.27
       @look_x = RallyDrift.lerp(@look_x, target_look_x, 0.08)
       @look_y = RallyDrift.lerp(@look_y, target_look_y, 0.08)
 
-      target_ox = panel_visible ? SCREEN_W * 0.40 : SCREEN_W * 0.50
-      @cam_offset_x = RallyDrift.lerp(@cam_offset_x, target_ox, 0.12)
+      @cam_offset_x = SCREEN_W * 0.50
       camera.offset_x = @cam_offset_x
       camera.offset_y = SCREEN_H * 0.50
 
@@ -239,7 +238,9 @@ module RallyDrift
       @spray_emitter.update
     end
 
-    def render(course, car, cpus, ghost, pace_notes, config, camera, panel_visible)
+    def render(course, car, cpus, ghost, pace_notes, config, camera, countdown_frames: 0, go_flash_frames: 0, champ_stage_idx: nil, champ_total: 5, champ_ghost: nil)
+      is_champ   = !champ_stage_idx.nil?
+      line_ghost = is_champ ? champ_ghost : ghost
       Window.camera(camera) do
         draw_background(course, camera)
         draw_course_meshes(course)
@@ -252,8 +253,9 @@ module RallyDrift
           end
         end
 
-        if config.show_ghost_line && ghost.line_mesh
-          Window.draw(0.0, 0.0, ghost.line_mesh, anchor: :top_left, camera: true, z: 8.0)
+        if config.show_ghost_line && line_ghost
+          lmesh = line_ghost.line_mesh_for_lap(course.lap_count)
+          Window.draw(0.0, 0.0, lmesh, anchor: :top_left, camera: true, z: 8.0) if lmesh
         end
 
         draw_gates(course)
@@ -263,12 +265,13 @@ module RallyDrift
         @spray_emitter.draw(z: 16.4, camera: true)
         @smoke_emitter.draw(z: 17.0, camera: true)
 
-        if config.show_ghost && ghost.play_active?
-          g_brk = (ghost.play_action == ACTION_BRAKE || ghost.play_action == ACTION_HANDBRAKE)
+        if config.show_ghost && line_ghost && line_ghost.play_active?
+          g_brk = (line_ghost.play_action == ACTION_BRAKE || line_ghost.play_action == ACTION_HANDBRAKE)
+          g_lbl = (is_champ && line_ghost.reference_line?) ? "ACE GHOST" : "GHOST"
           draw_car_body(
-            ghost.play_x, ghost.play_y, ghost.play_h, ghost.play_w,
+            line_ghost.play_x, line_ghost.play_y, line_ghost.play_h, line_ghost.play_w,
             [80, 225, 255], [220, 252, 255], [140, 240, 255],
-            g_brk, 118, 19.2, true, "GHOST"
+            g_brk, 118, 19.2, true, g_lbl
           )
         end
 
@@ -289,7 +292,7 @@ module RallyDrift
 
         draw_car_body(
           car.x, car.y, car.heading, car.front_wheel_angle,
-          [32, 92, 205], [250, 208, 48], [250, 208, 48],
+          config.body_color, config.stripe_color, config.wing_color,
           (car.brake > 0.1 || car.handbrake), 255, 20.0, false, nil
         )
         draw_props(course, camera)
@@ -298,7 +301,7 @@ module RallyDrift
 
       Window.flush
       Window.without_camera do
-        draw_hud(course, car, cpus, ghost, pace_notes, config, panel_visible)
+        draw_hud(course, car, cpus, ghost, pace_notes, config, countdown_frames, go_flash_frames, champ_stage_idx, champ_total, champ_ghost)
       end
     end
 
@@ -716,82 +719,106 @@ module RallyDrift
       end
     end
 
-    def draw_hud(course, car, cpus, ghost, pace_notes, config, panel_visible)
+    def draw_hud(course, car, cpus, ghost, pace_notes, config, countdown_frames, go_flash_frames, champ_stage_idx, champ_total, champ_ghost)
       # 左上: コース名・ラップタイム・デルタ・ゴースト・路面・スリップステータス
       hud_h = 196.0
       Window.draw_rect(
-        14.0, 14.0, 276.0, hud_h,
+        14.0, 14.0, 286.0, hud_h,
         color: [18, 22, 30], alpha: 215, border_color: [72, 86, 108], border_width: 1.5,
         radius: 8.0, camera: false, z: 50.0
       )
 
       # コース名 + モードバッジ
-      mode_txt = course.stage? ? "A-B STAGE" : "CIRCUIT"
-      mode_col = course.stage? ? [255, 198, 76] : [132, 200, 245]
+      mode_txt = if champ_stage_idx
+                   "STAGE #{champ_stage_idx + 1}/#{champ_total}"
+                 elsif course.stage?
+                   "A-B STAGE"
+                 else
+                   "FREE RUN"
+                 end
+      mode_col = champ_stage_idx ? [255, 214, 68] : (course.stage? ? [255, 198, 76] : [132, 200, 245])
       Window.draw_text(26.0, 19.0, course.name, size: 11, color: [195, 212, 232], camera: false, z: 51.0)
-      Window.draw_text(278.0, 19.0, mode_txt, size: 10, color: mode_col, align: :right, camera: false, z: 51.0)
+      Window.draw_text(288.0, 19.0, mode_txt, size: 10, color: mode_col, align: :right, camera: false, z: 51.0)
 
-      pos_str = ""
+      rank = 1
       if config.show_cpus
         player_prog = course.stage? ? car.track_progress : ((course.lap_count - 1).to_f + car.track_progress)
-        rank = 1
         i = 0
         while i < cpus.length
           rank += 1 if cpus[i].total_progress > player_prog
           i += 1
         end
-        pos_str = "POS #{rank}/#{cpus.length + 1}"
       end
 
-      head_lbl = course.stage? ? "STAGE" : "LAP #{course.lap_count}"
+      head_lbl = if course.stage?
+                   "STAGE"
+                 elsif course.race_total_laps
+                   "LAP #{course.lap_count}/#{course.race_total_laps}"
+                 else
+                   "LAP #{course.lap_count}"
+                 end
       Window.draw_text(
-        26.0, 34.0, "#{head_lbl}   #{RallyDrift.format_time(course.lap_frames)}",
+        26.0, 34.0, "#{head_lbl}  #{RallyDrift.format_time(course.lap_frames)}",
         size: 19, color: :white, camera: false, z: 51.0
       )
-      if pos_str != ""
+      if config.show_cpus
+        r_txt = case rank
+                when 1 then "1ST"
+                when 2 then "2ND"
+                when 3 then "3RD"
+                else        "#{rank}TH"
+                end
+        r_col = rank == 1 ? [255, 218, 68] : (rank == 2 ? [210, 220, 235] : (rank == 3 ? [218, 154, 96] : [165, 178, 198]))
         Window.draw_text(
-          278.0, 38.0, pos_str,
-          size: 13, color: [255, 220, 88], align: :right, camera: false, z: 51.0
+          288.0, 36.0, r_txt,
+          size: 18, color: r_col, align: :right, camera: false, z: 51.0
         )
       end
 
+      is_champ = !champ_stage_idx.nil?
       best_str = course.best_lap_frames ? RallyDrift.format_time(course.best_lap_frames) : "--:--.--"
       last_str = course.last_lap_frames ? RallyDrift.format_time(course.last_lap_frames) : "--:--.--"
       Window.draw_text(26.0, 59.0, "BEST #{best_str}   LAST #{last_str}", size: 12, color: [185, 200, 220], camera: false, z: 51.0)
 
-      # リアルタイム・デルタタイム表示 + 中央ゼロのデルタバー
-      delta_f = ghost.compute_delta(course.lap_frames, car.track_progress, course.next_sector, course.stage?)
-      if delta_f
-        d_col = delta_f <= 0.0 ? [80, 240, 128] : [255, 92, 86]
-        Window.draw_text(26.0, 76.0, "DELTA", size: 11, color: [165, 182, 204], camera: false, z: 51.0)
-        Window.draw_text(134.0, 75.0, RallyDrift.format_delta(delta_f), size: 13, color: d_col, align: :right, camera: false, z: 51.0)
-
-        dbx = 142.0
-        dby = 78.0
-        dbw = 136.0
-        Window.draw_rect(dbx, dby, dbw, 9.0, color: [30, 36, 46], radius: 3.0, camera: false, z: 51.0)
-        dmid = dbx + dbw * 0.5
-        dr = RallyDrift.clamp(delta_f / 180.0, -1.0, 1.0) # ±3.0秒でフルスケール
-        if dr.abs > 0.02
-          fw = dr.abs * dbw * 0.5
-          fx = dr < 0.0 ? dmid - fw : dmid
-          Window.draw_rect(fx, dby + 1.0, fw, 7.0, color: d_col, radius: 2.0, camera: false, z: 52.0)
-        end
-        Window.draw_line(dmid, dby - 1.0, dmid, dby + 10.0, color: :white, width: 1.4, camera: false, z: 53.0)
+      if is_champ
+        Window.draw_text(26.0, 76.0, "TOTAL #{RallyDrift.format_time(course.race_total_frames)}", size: 12, color: [255, 218, 92], camera: false, z: 51.0)
+        Window.draw_text(288.0, 76.0, "MACHINE: #{config.car_spec.name}", size: 11, color: config.body_color, align: :right, camera: false, z: 51.0)
       else
-        ghost_str = if !config.show_ghost && !config.show_ghost_line
-                      "GHOST: OFF"
-                    elsif ghost.has_best?
-                      "GHOST BEST: #{RallyDrift.format_time(ghost.best_lap_frames)}"
-                    else
-                      course.stage? ? "GHOST: Reach FINISH to record" : "GHOST: Finish 1 lap to record"
-                    end
-        ghost_col = ghost.has_best? ? [100, 232, 255] : [150, 165, 185]
-        Window.draw_text(26.0, 76.0, ghost_str, size: 11, color: ghost_col, camera: false, z: 51.0)
+        # リアルタイム・デルタタイム表示 + 中央ゼロのデルタバー（フリーラン専用）
+        delta_f = ghost.compute_delta(course.lap_frames, car.track_progress, course.next_sector, course.stage?)
+        if delta_f
+          d_col = delta_f <= 0.0 ? [80, 240, 128] : [255, 92, 86]
+          Window.draw_text(26.0, 76.0, "DELTA", size: 11, color: [165, 182, 204], camera: false, z: 51.0)
+          Window.draw_text(134.0, 75.0, RallyDrift.format_delta(delta_f), size: 13, color: d_col, align: :right, camera: false, z: 51.0)
+
+          dbx = 142.0
+          dby = 78.0
+          dbw = 136.0
+          Window.draw_rect(dbx, dby, dbw, 9.0, color: [30, 36, 46], radius: 3.0, camera: false, z: 51.0)
+          dmid = dbx + dbw * 0.5
+          dr = RallyDrift.clamp(delta_f / 180.0, -1.0, 1.0) # ±3.0秒でフルスケール
+          if dr.abs > 0.02
+            fw = dr.abs * dbw * 0.5
+            fx = dr < 0.0 ? dmid - fw : dmid
+            Window.draw_rect(fx, dby + 1.0, fw, 7.0, color: d_col, radius: 2.0, camera: false, z: 52.0)
+          end
+          Window.draw_line(dmid, dby - 1.0, dmid, dby + 10.0, color: :white, width: 1.4, camera: false, z: 53.0)
+        else
+          ghost_str = if !config.show_ghost && !config.show_ghost_line
+                        "GHOST: OFF"
+                      elsif ghost.has_best?
+                        "GHOST BEST: #{RallyDrift.format_time(ghost.best_lap_frames)}"
+                      else
+                        course.stage? ? "GHOST: Reach FINISH to record" : "GHOST: Finish 1 lap to record"
+                      end
+          ghost_col = ghost.has_best? ? [100, 232, 255] : [150, 165, 185]
+          Window.draw_text(26.0, 76.0, ghost_str, size: 11, color: ghost_col, camera: false, z: 51.0)
+        end
       end
 
-      if ghost.save_notice_timer > 0
-        Window.draw_text(278.0, 95.0, "AUTO-SAVED", size: 10, color: [96, 240, 145], align: :right, camera: false, z: 51.0)
+      saved_notice = ghost.save_notice_timer > 0 || (champ_ghost && champ_ghost.save_notice_timer > 0)
+      if saved_notice
+        Window.draw_text(288.0, 95.0, "AUTO-SAVED", size: 10, color: [96, 240, 145], align: :right, camera: false, z: 51.0)
       end
 
       # 進行度バー（A-to-B ではゴールまでの進捗を一目で把握）
@@ -834,10 +861,28 @@ module RallyDrift
       end
       Window.draw_line(mid_x, bar_y - 1.0, mid_x, bar_y + 11.0, color: :white, width: 1.5, camera: false, z: 53.0)
 
-      # ゴースト走行ライン凡例（HUD パネル下）
-      legend_y = 216.0
-      if config.show_ghost_line && ghost.has_best?
-        Window.draw_rect(14.0, legend_y, 276.0, 24.0, color: [16, 20, 28], alpha: 195, border_color: [62, 74, 94], border_width: 1.0, radius: 5.0, camera: false, z: 50.0)
+      # 操作色分けライン凡例（チャンピオンシップ: ACE / 3周ベストライン、フリーラン: 1周ベストライン）
+      legend_y   = 216.0
+      line_ghost = is_champ ? champ_ghost : ghost
+      if config.show_ghost_line && line_ghost && line_ghost.has_best?
+        if is_champ
+          hdr_txt = if line_ghost.reference_line?
+                      "ACE GUIDE LINE [B]"
+                    elsif course.stage?
+                      "YOUR BEST LINE [B]"
+                    else
+                      "YOUR BEST LINE LAP #{course.lap_count}/#{course.race_total_laps || 3} [B]"
+                    end
+          hdr_col = line_ghost.reference_line? ? [255, 118, 112] : [255, 218, 88]
+          Window.draw_rect(14.0, legend_y, 286.0, 40.0, color: [16, 20, 28], alpha: 195, border_color: [62, 74, 94], border_width: 1.0, radius: 5.0, camera: false, z: 50.0)
+          Window.draw_text(22.0, legend_y + 4.0, hdr_txt, size: 10, color: hdr_col, camera: false, z: 51.0)
+          row_y = legend_y + 18.0
+          legend_y += 44.0
+        else
+          Window.draw_rect(14.0, legend_y, 286.0, 24.0, color: [16, 20, 28], alpha: 195, border_color: [62, 74, 94], border_width: 1.0, radius: 5.0, camera: false, z: 50.0)
+          row_y = legend_y + 2.0
+          legend_y += 28.0
+        end
         items = [
           [ACTION_ACCEL, "GAS"],
           [ACTION_DRIFT, "DRIFT"],
@@ -850,12 +895,11 @@ module RallyDrift
         while i < items.length
           it = items[i]
           col = RallyDrift.action_color(it[0])
-          Window.draw_rect(lx, legend_y + 8.0, 10.0, 8.0, color: col, radius: 2.0, camera: false, z: 51.0)
-          Window.draw_text(lx + 13.0, legend_y + 6.0, it[1], size: 10, color: [220, 232, 245], camera: false, z: 51.0)
-          lx += (it[1].length > 3 ? 54.0 : 48.0)
+          Window.draw_rect(lx, row_y + 6.0, 10.0, 8.0, color: col, radius: 2.0, camera: false, z: 51.0)
+          Window.draw_text(lx + 13.0, row_y + 4.0, it[1], size: 10, color: [220, 232, 245], camera: false, z: 51.0)
+          lx += (it[1].length > 3 ? 56.0 : 50.0)
           i += 1
         end
-        legend_y += 28.0
       end
 
       # ベクトル凡例
@@ -863,8 +907,19 @@ module RallyDrift
         Window.draw_text(18.0, legend_y, "CYAN: Stick   GREEN: Velocity   ARC: Slip Angle", size: 11, color: [200, 215, 230], outline_width: 1.5, outline_color: [15, 18, 22], camera: false, z: 51.0)
       end
 
-      # プレイ領域の中央 X
-      center_x = panel_visible ? SCREEN_W * 0.40 : SCREEN_W * 0.50
+      # プレイ領域の中央 X（フル画面）
+      center_x = SCREEN_W * 0.50
+
+      # カウントダウン / GO! 演出
+      if countdown_frames > 0
+        sec_num = ((countdown_frames - 1) / 60) + 1
+        lamp_col = sec_num == 1 ? [255, 198, 52] : [255, 68, 62]
+        Window.draw_rect(center_x - 106.0, SCREEN_H * 0.5 - 64.0, 212.0, 118.0, color: [14, 18, 26], alpha: 210, border_color: lamp_col, border_width: 3.0, radius: 14.0, camera: false, z: 60.0)
+        Window.draw_text(center_x, SCREEN_H * 0.5 - 12.0, sec_num.to_s, size: 72, color: lamp_col, align: :center, valign: :center, outline_width: 4.0, outline_color: [10, 12, 18], camera: false, z: 61.0)
+        Window.draw_text(center_x, SCREEN_H * 0.5 + 38.0, "GET READY!", size: 13, color: [215, 228, 244], align: :center, valign: :center, camera: false, z: 61.0)
+      elsif go_flash_frames > 0
+        Window.draw_text(center_x, SCREEN_H * 0.5 - 24.0, "GO!", size: 84, color: [82, 245, 132], align: :center, valign: :center, outline_width: 5.0, outline_color: [12, 18, 14], camera: false, z: 61.0)
+      end
 
       # ペースノート（上部中央）
       if config.show_pace_notes && pace_notes
@@ -890,8 +945,8 @@ module RallyDrift
         )
       end
 
-      # A-to-B ゴールバナー
-      if course.stage? && course.stage_finished?
+      # フリーラン用 A-to-B ゴールバナー（チャンピオンシップでは専用リザルト画面が出る）
+      if champ_stage_idx.nil? && course.stage? && course.stage_finished?
         bw = 380.0
         bh = 132.0
         bx = center_x - bw * 0.5
@@ -907,17 +962,21 @@ module RallyDrift
       end
 
       # 左下: ミニマップ
-      draw_minimap(course, car, cpus, ghost, config)
+      draw_minimap(course, car, cpus, line_ghost, config, true)
 
-      # 右下計器（パネル表示時は干渉しないよう左へスライド）
-      gauge_right = panel_visible ? (SCREEN_W - 310.0) : (SCREEN_W - 16.0)
-      draw_gauges(car, gauge_right)
+      # 右下計器（フル画面）
+      draw_gauges(car, SCREEN_W - 16.0)
 
       # 下部操作ガイド
       pad_hint = Input.gamepad_connected?(0) ? "PAD: Ready" : "KB"
+      guide = if is_champ
+                "WASD:Dir  Space/Z:Gas  Shift/X:Brk  C/L:HB  R:Restart  V:Vec  G:Ghost  B:Line  P:Notes  M:Mute  Esc:Menu | #{pad_hint}"
+              else
+                "WASD:Dir  Space/Z:Gas  Shift/X:Brk  C/L:HB  R:Reset  V:Vec  G:Ghost  B:Line  P:Notes  O:CPU  1-5:Course  M:Mute  Esc:Menu | #{pad_hint}"
+              end
       Window.draw_text(
         18.0, SCREEN_H - 22.0,
-        "WASD:Dir  Space/Z:Gas  Shift/X:Brk  C:HB  R:Reset  V:Vec  G:Ghost  B:Line  P:Notes  1-5:Course  T:Tune  M:Mute | #{pad_hint}",
+        guide,
         size: 11, color: [215, 225, 238], outline_width: 1.5, outline_color: [14, 18, 24], camera: false, z: 52.0
       )
     end
@@ -1042,7 +1101,7 @@ module RallyDrift
       end
     end
 
-    def draw_minimap(course, car, cpus, ghost, config)
+    def draw_minimap(course, car, cpus, ghost, config, show_ghost_dot)
       mx = 14.0
       my = SCREEN_H - 180.0
       mw = 210.0
@@ -1086,7 +1145,7 @@ module RallyDrift
       end
 
       # ゴーストマーカー
-      if config.show_ghost && ghost.play_active?
+      if show_ghost_dot && config.show_ghost && ghost && ghost.play_active?
         gx = mx + pad + ghost.play_x * @map_scale + @map_off_x
         gy = my + pad + ghost.play_y * @map_scale + @map_off_y
         Window.draw_circle(gx, gy, 3.8, color: [80, 225, 255], alpha: 175, camera: false, z: 52.4)

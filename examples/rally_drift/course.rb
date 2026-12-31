@@ -24,6 +24,14 @@ module RallyDrift
       @verge_r = vis[:verge][0]
       @verge_g = vis[:verge][1]
       @verge_b = vis[:verge][2]
+
+      # 事前計算レーシングライン（アウト・イン・アウト最適化パス＆速度包絡線）
+      @race_x     = x.to_f
+      @race_y     = y.to_f
+      @race_tx    = 1.0
+      @race_ty    = 0.0
+      @race_curv  = 0.0
+      @race_speed = 600.0
     end
 
     def x; @x; end
@@ -63,6 +71,19 @@ module RallyDrift
     def verge_g=(v); @verge_g = v.to_f; end
     def verge_b; @verge_b; end
     def verge_b=(v); @verge_b = v.to_f; end
+
+    def race_x; @race_x; end
+    def race_x=(v); @race_x = v.to_f; end
+    def race_y; @race_y; end
+    def race_y=(v); @race_y = v.to_f; end
+    def race_tx; @race_tx; end
+    def race_tx=(v); @race_tx = v.to_f; end
+    def race_ty; @race_ty; end
+    def race_ty=(v); @race_ty = v.to_f; end
+    def race_curv; @race_curv; end
+    def race_curv=(v); @race_curv = v.to_f; end
+    def race_speed; @race_speed; end
+    def race_speed=(v); @race_speed = v.to_f; end
   end
 
   class TrackQuery
@@ -199,8 +220,12 @@ module RallyDrift
       @lap_flash_best      = false
       @lap_event           = :none
       @stage_finished      = false
+      @race_total_laps     = nil
+      @race_total_frames   = 0
+      @race_finished       = false
 
       build_samples
+      build_racing_line
       build_meshes
       build_gates
       build_props
@@ -249,6 +274,9 @@ module RallyDrift
     def sector_flash_text; @sector_flash_text; end
     def lap_flash_best; @lap_flash_best; end
     def stage_finished?; @stage_finished; end
+    def race_total_laps; @race_total_laps; end
+    def race_total_frames; @race_total_frames; end
+    def race_finished?; @race_finished; end
 
     def consume_lap_event
       ev = @lap_event
@@ -256,7 +284,7 @@ module RallyDrift
       ev
     end
 
-    def reset_lap
+    def reset_lap(race_total_laps: nil)
       @lap_count           = 1
       @lap_frames          = 0
       @cur_sectors         = [nil, nil, nil]
@@ -267,6 +295,9 @@ module RallyDrift
       @lap_flash_best      = false
       @lap_event           = :none
       @stage_finished      = false
+      @race_total_laps     = race_total_laps
+      @race_total_frames   = 0
+      @race_finished       = false
     end
 
     def start_pose
@@ -276,9 +307,11 @@ module RallyDrift
 
     def update_lap(car, ghost = nil)
       @sector_flash -= 1 if @sector_flash > 0
+      return if @race_finished
       return if stage? && @stage_finished
 
       @lap_frames += 1
+      @race_total_frames += 1
 
       p = car.track_progress
       if stage?
@@ -304,7 +337,12 @@ module RallyDrift
           @sector_flash = 210
           prefix = is_best ? "NEW BEST!  " : "FINISH!  "
           @sector_flash_text = "#{prefix}#{RallyDrift.format_time(@lap_frames)}"
-          @lap_event = :lap
+          if @race_total_laps
+            @race_finished = true
+            @lap_event = :race_finish
+          else
+            @lap_event = :lap
+          end
         end
       else
         if @next_sector == 1 && p >= 0.25 && p < 0.50
@@ -325,11 +363,16 @@ module RallyDrift
           @sector_flash = 150
           prefix = is_best ? "NEW BEST LAP!  " : "LAP #{@lap_count}  "
           @sector_flash_text = "#{prefix}#{RallyDrift.format_time(@lap_frames)}"
-          @lap_count += 1
-          @lap_frames = 0
-          @cur_sectors = [nil, nil, nil]
-          @next_sector = 1
-          @lap_event = :lap
+          if @race_total_laps && @lap_count >= @race_total_laps
+            @race_finished = true
+            @lap_event = :race_finish
+          else
+            @lap_count += 1
+            @lap_frames = 0
+            @cur_sectors = [nil, nil, nil]
+            @next_sector = 1
+            @lap_event = :lap
+          end
         end
       end
     end
@@ -339,6 +382,7 @@ module RallyDrift
       n = @samples.length
       is_stage = stage?
       max_seg = is_stage ? (n - 2) : (n - 1)
+      hint_idx = nil if hint_idx && (hint_idx < 0 || hint_idx > max_seg)
       best_idx = 0
       best_d2  = 1.0e18
       best_cx  = 0.0
@@ -659,6 +703,155 @@ module RallyDrift
         cs.verge_r = vr / cnt
         cs.verge_g = vg / cnt
         cs.verge_b = vb / cnt
+        i += 1
+      end
+    end
+
+    def build_racing_line
+      n = @samples.length
+      return if n < 4
+      is_stage = stage?
+
+      # 1. アウト・イン・アウト最小曲率パスの反復緩和（ガウス・ザイデル風）
+      lat = Array.new(n, 0.0)
+      px  = Array.new(n, 0.0)
+      py  = Array.new(n, 0.0)
+      i = 0
+      while i < n
+        px[i] = @samples[i].x
+        py[i] = @samples[i].y
+        i += 1
+      end
+
+      iter = 0
+      while iter < 50
+        i = 0
+        while i < n
+          if is_stage && (i < 6 || i >= n - 6)
+            lat[i] = 0.0
+            i += 1
+            next
+          end
+          pi = is_stage ? (i - 1) : ((i - 1) % n)
+          ni = is_stage ? (i + 1) : ((i + 1) % n)
+          mx = (px[pi] + px[ni]) * 0.5
+          my = (py[pi] + py[ni]) * 0.5
+          s  = @samples[i]
+          dx = mx - s.x
+          dy = my - s.y
+          tgt_lat = dx * s.nx + dy * s.ny
+          max_a = s.half_width - 20.0
+          max_b = s.half_width * 0.76
+          max_l = max_a < max_b ? max_a : max_b
+          max_l = 12.0 if max_l < 12.0
+          tgt_lat = RallyDrift.clamp(tgt_lat, -max_l, max_l)
+          new_lat = lat[i] + (tgt_lat - lat[i]) * 0.58
+          lat[i]  = new_lat
+          px[i]   = s.x + s.nx * new_lat
+          py[i]   = s.y + s.ny * new_lat
+          i += 1
+        end
+        iter += 1
+      end
+
+      # 2. 最適化ライン上の接線・セグメント長・曲率 kappa [1/px] 算出
+      ds = Array.new(n, 1.0)
+      tx = Array.new(n, 1.0)
+      ty = Array.new(n, 0.0)
+      i = 0
+      while i < n
+        ni = is_stage ? (i + 1 < n ? i + 1 : n - 1) : ((i + 1) % n)
+        dx = px[ni] - px[i]
+        dy = py[ni] - py[i]
+        d  = Math.hypot(dx, dy)
+        ds[i] = d > 1.0 ? d : 1.0
+        pi = is_stage ? (i > 0 ? i - 1 : 0) : ((i - 1) % n)
+        vx = px[ni] - px[pi]
+        vy = py[ni] - py[pi]
+        vl = Math.hypot(vx, vy)
+        tx[i] = vl > 1.0e-5 ? (vx / vl) : @samples[i].tx
+        ty[i] = vl > 1.0e-5 ? (vy / vl) : @samples[i].ty
+        i += 1
+      end
+
+      kappa = Array.new(n, 0.0)
+      i = 0
+      while i < n
+        pi = is_stage ? (i - 2 < 0 ? 0 : i - 2) : ((i - 2) % n)
+        ni = is_stage ? (i + 2 >= n ? n - 1 : i + 2) : ((i + 2) % n)
+        a0 = Math.atan2(ty[pi], tx[pi])
+        a1 = Math.atan2(ty[ni], tx[ni])
+        d_arc = 0.0
+        k = pi
+        steps = 0
+        while steps < 4
+          break if is_stage && k >= n - 1
+          d_arc += ds[k]
+          k = is_stage ? (k + 1) : ((k + 1) % n)
+          steps += 1
+        end
+        kappa[i] = d_arc > 1.0 ? (RallyDrift.wrap_angle(a1 - a0).abs / d_arc) : 0.0
+        i += 1
+      end
+
+      # 3. 物理限界コーナリング速度 + 後ろ向きブレーキング包絡線
+      spd = Array.new(n, 0.0)
+      i = 0
+      while i < n
+        surf = @samples[i].surface
+        sp   = SURFACE_PARAMS[surf]
+        a_lat_max = case surf
+                    when :tarmac then 560.0
+                    when :wet    then 380.0
+                    when :gravel then 280.0
+                    when :mud    then 185.0
+                    when :snow   then 155.0
+                    else              150.0
+                    end
+        max_v = 850.0 * sp[:speed_mul]
+        v_lim = Math.sqrt(a_lat_max / (kappa[i] + 1.0e-5))
+        v_lim = max_v if v_lim > max_v
+        v_lim = 165.0 if v_lim < 165.0
+        spd[i] = v_lim
+        i += 1
+      end
+
+      # 後ろ向きブレーキング伝搬（周回は 2 周分でシームレス接続）
+      passes = is_stage ? 1 : 2
+      pass_i = 0
+      while pass_i < passes
+        i = is_stage ? (n - 2) : (n - 1)
+        while i >= 0
+          nxt = is_stage ? (i + 1) : ((i + 1) % n)
+          surf = @samples[i].surface
+          surf_brk = case surf
+                     when :tarmac then 1.00
+                     when :wet    then 0.80
+                     when :gravel then 0.72
+                     when :mud    then 0.62
+                     when :snow   then 0.56
+                     else              0.52
+                     end
+          a_brk = 720.0 * surf_brk
+          v_safe = Math.sqrt(spd[nxt] * spd[nxt] + 2.0 * a_brk * ds[i])
+          spd[i] = v_safe if v_safe < spd[i]
+          i -= 1
+        end
+        pass_i += 1
+      end
+
+      # 4. 前後 3 点移動平均で速度ノイズを除去し CourseSample に格納
+      i = 0
+      while i < n
+        pi = is_stage ? (i > 0 ? i - 1 : 0) : ((i - 1) % n)
+        ni = is_stage ? (i + 1 < n ? i + 1 : n - 1) : ((i + 1) % n)
+        s = @samples[i]
+        s.race_x     = px[i]
+        s.race_y     = py[i]
+        s.race_tx    = tx[i]
+        s.race_ty    = ty[i]
+        s.race_curv  = kappa[i]
+        s.race_speed = (spd[pi] + spd[i] + spd[ni]) / 3.0
         i += 1
       end
     end

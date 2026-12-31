@@ -87,8 +87,11 @@ module RallyDrift
         wave: :triangle, freq: 115.0, min_freq: 36.0, slide: -0.65,
         attack: 0.004, sustain: 0.04, decay: 0.16, volume: 0.48, sample_rate: sr
       )
-      @sector_se = SoundEffect.sweep(660.0, 990.0, 0.14, wave: :triangle, volume: 0.22, sample_rate: sr)
-      @lap_se    = SoundEffect.sweep(523.0, 1046.0, 0.28, wave: :triangle, volume: 0.28, sample_rate: sr)
+      @sector_se    = SoundEffect.sweep(660.0, 990.0, 0.14, wave: :triangle, volume: 0.22, sample_rate: sr)
+      @lap_se       = SoundEffect.sweep(523.0, 1046.0, 0.28, wave: :triangle, volume: 0.28, sample_rate: sr)
+      @cd_tick_se   = SoundEffect.synthesize(wave: :triangle, freq: 520.0, min_freq: 520.0, slide: 0.0, attack: 0.005, sustain: 0.08, decay: 0.08, volume: 0.28, sample_rate: sr)
+      @cd_go_se     = SoundEffect.sweep(880.0, 1320.0, 0.22, wave: :triangle, volume: 0.34, sample_rate: sr)
+      @victory_se   = SoundEffect.sweep(523.0, 1568.0, 0.42, wave: :triangle, volume: 0.36, sample_rate: sr)
     end
 
     def muted?; @muted; end
@@ -158,6 +161,27 @@ module RallyDrift
       end
     end
 
+    # メニュー / カウントダウン / リザルト画面用：走行ループ効果音（エンジン・スキール・砂利）を確実に消音
+    def silence_driving_loops(config)
+      return if @silent
+      start unless @started
+
+      @muted = !config.sound_enabled
+      @engine_sound.volume = 0.0
+      @tarmac_skid.volume  = 0.0
+      @gravel_skid.volume  = 0.0
+
+      if @bgm
+        if @muted
+          @bgm.pause if @bgm.playing?
+        elsif @bgm.paused?
+          @bgm.resume
+        elsif !@bgm.playing?
+          @bgm.play
+        end
+      end
+    end
+
     def play_wall_hit(power)
       return if @silent || @muted
       @wall_thud.volume = 0.20 + power * 0.42
@@ -172,6 +196,21 @@ module RallyDrift
     def play_lap
       return if @silent || @muted
       @lap_se.play
+    end
+
+    def play_countdown_tick
+      return if @silent || @muted
+      @cd_tick_se.play
+    end
+
+    def play_countdown_go
+      return if @silent || @muted
+      @cd_go_se.play
+    end
+
+    def play_victory
+      return if @silent || @muted
+      @victory_se.play
     end
   end
 end

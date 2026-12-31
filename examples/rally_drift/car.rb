@@ -126,6 +126,8 @@ module RallyDrift
       @v_fwd = 0.0
       @v_lat = 0.0
       @drift_state = :grip
+      @track_seg_idx  = 0
+      @track_progress = 0.0
       @wall_hit_power = 0.0
       @wall_hit_count = 0
       @skid_active = false
@@ -134,6 +136,13 @@ module RallyDrift
         @skid_count = 0
       end
       sync_rear_wheels
+    end
+
+    def sync_track(course)
+      q = course.query_position(@x, @y, nil)
+      @track_seg_idx  = q.seg_idx
+      @track_progress = q.progress
+      @surface        = q.surface
     end
 
     def recover_to_track(course)

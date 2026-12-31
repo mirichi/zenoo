@@ -11,6 +11,7 @@ module RallyDrift
   DEG2RAD = Math::PI / 180.0
 
   BARRIER_MARGIN = 115.0
+  RACE_LAPS      = 3
 
   SURFACE_TARMAC  = :tarmac
   SURFACE_GRAVEL  = :gravel
@@ -169,25 +170,96 @@ module RallyDrift
     format("%+.2fs", sec)
   end
 
+  class CarSpec
+    def initialize(
+      id, name, subtitle,
+      body_color, stripe_color, wing_color,
+      oversteer_gain, counter_gain, drift_trigger_deg,
+      yaw_damping_drift, steer_power,
+      tarmac_drift_lat, gravel_drift_lat, max_speed,
+      stat_speed, stat_drift, stat_stability
+    )
+      @id                = id
+      @name              = name
+      @subtitle          = subtitle
+      @body_color        = body_color
+      @stripe_color      = stripe_color
+      @wing_color        = wing_color
+      @oversteer_gain    = oversteer_gain.to_f
+      @counter_gain      = counter_gain.to_f
+      @drift_trigger_deg = drift_trigger_deg.to_f
+      @yaw_damping_drift = yaw_damping_drift.to_f
+      @steer_power       = steer_power.to_f
+      @tarmac_drift_lat  = tarmac_drift_lat.to_f
+      @gravel_drift_lat  = gravel_drift_lat.to_f
+      @max_speed         = max_speed.to_f
+      @stat_speed        = stat_speed
+      @stat_drift        = stat_drift
+      @stat_stability    = stat_stability
+    end
+
+    def id; @id; end
+    def name; @name; end
+    def subtitle; @subtitle; end
+    def body_color; @body_color; end
+    def stripe_color; @stripe_color; end
+    def wing_color; @wing_color; end
+    def oversteer_gain; @oversteer_gain; end
+    def counter_gain; @counter_gain; end
+    def drift_trigger_deg; @drift_trigger_deg; end
+    def yaw_damping_drift; @yaw_damping_drift; end
+    def steer_power; @steer_power; end
+    def tarmac_drift_lat; @tarmac_drift_lat; end
+    def gravel_drift_lat; @gravel_drift_lat; end
+    def max_speed; @max_speed; end
+    def stat_speed; @stat_speed; end
+    def stat_drift; @stat_drift; end
+    def stat_stability; @stat_stability; end
+  end
+
+  CAR_TYPES = [
+    CarSpec.new(
+      :mild, "MILD", "STABLE GRIP",
+      [36, 172, 118], [245, 250, 248], [245, 250, 248],
+      10.5, 1.40, 29.0, 8.6, 26.0, 3.9, 2.65, 780.0,
+      76, 62, 95
+    ),
+    CarSpec.new(
+      :rally, "RALLY", "ALL-ROUNDER",
+      [32, 92, 205], [250, 208, 48], [250, 208, 48],
+      14.0, 1.25, 24.0, 7.2, 24.5, 3.1, 2.05, 850.0,
+      86, 82, 80
+    ),
+    CarSpec.new(
+      :wild, "WILD", "PRO DRIFT",
+      [142, 48, 224], [255, 224, 56], [255, 224, 56],
+      18.5, 1.25, 19.0, 5.8, 25.0, 2.5, 1.65, 920.0,
+      98, 98, 56
+    )
+  ].freeze
+
   class TuningConfig
     def initialize
       @oversteer_gain    = 14.0
       @counter_gain      = 1.25
       @drift_trigger_deg = 24.0
       @yaw_damping_drift = 7.2
-      @steer_power       = 24.0
+      @steer_power       = 24.5
       @tarmac_drift_lat  = 3.1
       @gravel_drift_lat  = 2.05
-      @max_speed         = 840.0
-      @show_vectors      = true
+      @max_speed         = 850.0
+      @show_vectors      = false
       @show_cpus         = true
       @show_ghost        = true
       @show_ghost_line   = true
       @show_pace_notes   = false
       @course_index      = 0
+      @car_type_index    = 1
+      @game_mode         = :championship
       @sound_enabled     = true
       @rumble_enabled    = true
       @preset_name       = :rally
+      apply_car_type(1)
     end
 
     def oversteer_gain; @oversteer_gain; end
@@ -232,6 +304,16 @@ module RallyDrift
     def course_index; @course_index; end
     def course_index=(v); @course_index = v.to_i; end
 
+    def car_type_index; @car_type_index; end
+    def car_spec; CAR_TYPES[@car_type_index]; end
+
+    def game_mode; @game_mode; end
+    def game_mode=(v); @game_mode = v; end
+
+    def body_color; CAR_TYPES[@car_type_index].body_color; end
+    def stripe_color; CAR_TYPES[@car_type_index].stripe_color; end
+    def wing_color; CAR_TYPES[@car_type_index].wing_color; end
+
     def sound_enabled; @sound_enabled; end
     def sound_enabled=(v); @sound_enabled = v ? true : false; end
 
@@ -240,38 +322,28 @@ module RallyDrift
 
     def preset_name; @preset_name; end
 
+    def apply_car_type(idx)
+      i = idx.to_i
+      i = 0 if i < 0
+      i = CAR_TYPES.length - 1 if i >= CAR_TYPES.length
+      @car_type_index    = i
+      spec               = CAR_TYPES[i]
+      @oversteer_gain    = spec.oversteer_gain
+      @counter_gain      = spec.counter_gain
+      @drift_trigger_deg = spec.drift_trigger_deg
+      @yaw_damping_drift = spec.yaw_damping_drift
+      @steer_power       = spec.steer_power
+      @tarmac_drift_lat  = spec.tarmac_drift_lat
+      @gravel_drift_lat  = spec.gravel_drift_lat
+      @max_speed         = spec.max_speed
+      @preset_name       = spec.id
+    end
+
     def apply_preset(name)
       case name
-      when :rally
-        @oversteer_gain    = 14.0
-        @counter_gain      = 1.25
-        @drift_trigger_deg = 24.0
-        @yaw_damping_drift = 7.2
-        @steer_power       = 24.0
-        @tarmac_drift_lat  = 3.1
-        @gravel_drift_lat  = 2.05
-        @max_speed         = 840.0
-        @preset_name       = :rally
-      when :wild
-        @oversteer_gain    = 20.0
-        @counter_gain      = 1.25
-        @drift_trigger_deg = 18.0
-        @yaw_damping_drift = 5.5
-        @steer_power       = 24.0
-        @tarmac_drift_lat  = 2.4
-        @gravel_drift_lat  = 1.55
-        @max_speed         = 960.0
-        @preset_name       = :wild
-      when :mild
-        @oversteer_gain    = 9.8
-        @counter_gain      = 1.35
-        @drift_trigger_deg = 31.0
-        @yaw_damping_drift = 8.6
-        @steer_power       = 25.0
-        @tarmac_drift_lat  = 3.8
-        @gravel_drift_lat  = 2.55
-        @max_speed         = 640.0
-        @preset_name       = :mild
+      when :mild  then apply_car_type(0)
+      when :rally then apply_car_type(1)
+      when :wild  then apply_car_type(2)
       else
         raise ArgumentError, "Unknown preset: #{name.inspect}"
       end
