@@ -295,8 +295,8 @@ Window.bg_color = [16, 22, 32]
 audio.start unless test_mode
 
 Window.loop(RallyDrift::SCREEN_W, RallyDrift::SCREEN_H, "RALLY DRIFT — Top-Down Counter-Steer Championship", msaa: 4) do
-  # 共通ミュート切替
-  if Input.key_push?(:m)
+  # 共通ミュート切替（名前入力モーダル表示中は文字入力と競合するため無効化）
+  if Input.key_push?(:m) && !(state == :menu && menu_ui.name_modal_open?)
     config.sound_enabled = !config.sound_enabled
   end
 
