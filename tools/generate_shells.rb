@@ -11,19 +11,14 @@ WEB_DIR = File.join(BASE_DIR, "examples", "web")
 DOCS_DIR = (ENV["DOCS_DIR"] && !ENV["DOCS_DIR"].empty?) ? ENV["DOCS_DIR"] : File.join(File.dirname(BASE_DIR), "zenoo-pages", "examples")
 
 DOCS_MAP = {
-  "shell.html" => "vector",
   "shell_articulated.html" => "articulated",
-  "shell_atlas.html" => "atlas",
   "shell_billiards.html" => "billiards",
   "shell_canvas_mesh.html" => "canvas_mesh",
-  "shell_clip.html" => "clip",
-  "shell_collision.html" => "collision",
   "shell_coords.html" => "coords",
   "shell_danmaku.html" => "danmaku",
   "shell_font.html" => "font",
   "shell_game.html" => "game",
   "shell_gui.html" => "gui",
-  "shell_image.html" => "image",
   "shell_jelly_slice.html" => "jelly_slice",
   "shell_mesh_deform.html" => "mesh_deform",
   "shell_neon_abyss.html" => "neon_abyss",
@@ -31,38 +26,21 @@ DOCS_MAP = {
   "shell_particles.html" => "particles",
   "shell_procedural_runner.html" => "procedural_runner",
   "shell_rally_drift.html" => "rally_drift",
-  "shell_scene.html" => "scene",
   "shell_skinned_mesh.html" => "skinned_mesh",
-  "shell_sound.html" => "sound",
   "shell_sound_generator.html" => "sound_generator",
   "shell_sprite_animation.html" => "sprite_animation",
   "shell_strato_vanguard.html" => "strato_vanguard",
   "shell_suncoast_run.html" => "suncoast_run",
-  "shell_tween.html" => "tween",
   "shell_wire_rush.html" => "wire_rush",
   "shell_zero_gravity.html" => "zero_gravity"
 }.freeze
 
 DEMOS = {
-  "shell.html" => {
-    title: "Zenoo Vector Graphics Showcase (Spinel Wasm)",
-    heading: "ZENOO VECTOR GRAPHICS SHOWCASE",
-    desc: "HTML5 Canvas 2D Style API &amp; Shader Gradients | Powered by Spinel AOT &amp; WebGL 2.0",
-    src: "https://github.com/mirichi/zenoo/blob/master/examples/demo_vector_graphics.rb",
-    menu: false
-  },
   "shell_articulated.html" => {
     title: "Zenoo 2D Articulated Sprite &amp; Hierarchical Collision (Spinel Wasm)",
     heading: "Zenoo 2D Articulated Sprite &amp; Hierarchy",
     desc: "Pure Ruby + WebGL 2.0 (Spinel AOT) | 2Dボーン・親子階層コライダー同期",
     src: "https://github.com/mirichi/zenoo/blob/master/examples/demo_articulated_sprite.rb",
-    menu: false
-  },
-  "shell_atlas.html" => {
-    title: "Zenoo Texture Atlas Showcase (Spinel Wasm)",
-    heading: "ZENOO TEXTURE ATLAS &amp; SUB-IMAGE SHOWCASE",
-    desc: "Image#sub_image &amp; Auto-Batching (1 Draw Call) | Powered by Spinel AOT &amp; WebGL 2.0",
-    src: "https://github.com/mirichi/zenoo/blob/master/examples/demo_texture_atlas.rb",
     menu: false
   },
   "shell_billiards.html" => {
@@ -77,20 +55,6 @@ DEMOS = {
     heading: "Zenoo Canvas to Mesh &amp; Vector Sprites",
     desc: "Pure Ruby + WebGL 2.0 (Spinel AOT) | Canvas 描画の VBO メッシュ化・1ドローコール大量バッチ描画",
     src: "https://github.com/mirichi/zenoo/blob/master/examples/demo_canvas_mesh.rb",
-    menu: false
-  },
-  "shell_clip.html" => {
-    title: "Zenoo Hardware Clipping Showcase (Spinel Wasm)",
-    heading: "ZENOO HARDWARE CLIPPING SHOWCASE",
-    desc: "Window.clip (local: false vs local: true) | Powered by Spinel AOT &amp; WebGL 2.0",
-    src: "https://github.com/mirichi/zenoo/blob/master/examples/demo_window_clip.rb",
-    menu: false
-  },
-  "shell_collision.html" => {
-    title: "Zenoo GJK Collision Playground (Spinel Wasm)",
-    heading: "ZENOO GJK COLLISION PLAYGROUND",
-    desc: "Pure Ruby GJK Algorithm × Spinel AOT Transpiler × WebGL 2.0",
-    src: "https://github.com/mirichi/zenoo/blob/master/examples/demo_collision.rb",
     menu: false
   },
   "shell_coords.html" => {
@@ -142,13 +106,6 @@ DEMOS = {
     src: "https://github.com/mirichi/zenoo/blob/master/examples/game_rally_drift.rb",
     menu: false
   },
-  "shell_image.html" => {
-    title: "Zenoo Sprite & Blend Modes Showcase (Spinel Wasm)",
-    heading: "Zenoo: Sprite &amp; Blend Modes Showcase",
-    desc: "Rotation / Scale / Flip / Pivot / offset_mode / Alpha / :alpha, :add, :multiply Blend",
-    src: "https://github.com/mirichi/zenoo/blob/master/examples/demo_draw_image.rb",
-    menu: false
-  },
   "shell_jelly_slice.html" => {
     title: "Jelly Slice — Soft-Body Puzzle (Spinel Wasm)",
     heading: "JELLY SLICE — SOFT-BODY PUZZLE",
@@ -191,25 +148,11 @@ DEMOS = {
     src: "https://github.com/mirichi/zenoo/blob/master/examples/gpu_particles.rb",
     menu: false
   },
-  "shell_scene.html" => {
-    title: "Zenoo Scene & Transition Demo (Spinel Wasm)",
-    heading: "ZENOO SCENE &amp; TRANSITION DEMO",
-    desc: "Stack-based Scenes, Transitions, Below Freeze/Live | Powered by Spinel AOT &amp; WebGL 2.0",
-    src: "https://github.com/mirichi/zenoo/blob/master/examples/demo_scene.rb",
-    menu: false
-  },
   "shell_skinned_mesh.html" => {
     title: "Zenoo 2D SkinnedMesh &amp; Bone Demo (Spinel Wasm)",
     heading: "Zenoo 2D SkinnedMesh &amp; Bone",
     desc: "Pure Ruby + WebGL 2.0 (Spinel AOT) | 頂点シェーダースキニング &amp; 重みマップ (Weight Map)",
     src: "https://github.com/mirichi/zenoo/blob/master/examples/demo_skinned_mesh.rb",
-    menu: false
-  },
-  "shell_sound.html" => {
-    title: "Zenoo Audio & Sound Demo (Spinel Wasm)",
-    heading: "Zenoo Audio & Sound Engine",
-    desc: "miniaudio + stb_vorbis + SoundEffect (PCM Synthesis) on WebAssembly",
-    src: "https://github.com/mirichi/zenoo/blob/master/examples/demo_sound.rb",
     menu: false
   },
   "shell_sound_generator.html" => {
@@ -240,13 +183,6 @@ DEMOS = {
     src: "https://github.com/mirichi/zenoo/blob/master/examples/game_suncoast_run.rb",
     menu: false
   },
-  "shell_tween.html" => {
-    title: "Zenoo Tween & Easing Animation (Spinel Wasm)",
-    heading: "ZENOO TWEEN &amp; EASING ANIMATION",
-    desc: "Fluid Method Chaining &amp; Event Triggering × Spinel AOT Transpiler × WebGL 2.0",
-    src: "https://github.com/mirichi/zenoo/blob/master/examples/demo_tween.rb",
-    menu: false
-  },
   "shell_zero_gravity.html" => {
     title: "Zenoo Zero-Gravity Immediate-Mode Physics (Spinel Wasm)",
     heading: "ZENOO ZERO-GRAVITY 2D RIGID BODY PHYSICS",
@@ -274,7 +210,7 @@ def generate_targets(targets = nil)
     targets.each do |t|
       name = t.strip
       name = "#{name}.html" unless name.end_with?(".html")
-      name = "shell_#{name}" if !name.start_with?("shell_") && name != "shell.html"
+      name = "shell_#{name}" unless name.start_with?("shell_")
       target_keys[name] = true
     end
 

@@ -29,21 +29,19 @@ DXRuby に着想を得た直感的な API を備え、デスクトップ（CRuby
 Spinel AOT コンパイラにより WebAssembly 出力に対応しており、ブラウザ上で動作するインタラクティブデモを GitHub Pages にて公開しています。
 👉 **[Zenoo WebAssembly Showcase (GitHub Pages)](https://mirichi.github.io/zenoo/)**
 
-`./tools/build_pages.sh` を実行すると、隣接ディレクトリ `../zenoo-pages/examples/` に WebAssembly 向けにビルドされた **全 25 種類のデモ・ツール** とポータルハブ（`index.html`）が生成されます（また `./tools/build_samples.sh` により `samples/` 配下の基礎サンプル群が `../zenoo-pages/samples/` に出力されます）。
+`./tools/build_pages.sh` を実行すると、隣接ディレクトリ `../zenoo-pages/examples/` に WebAssembly 向けにビルドされた **全 22 種類のデモ・ツール** とポータルハブ（`index.html`）が生成されます（また `./tools/build_samples.sh` により `samples/` 配下の基礎サンプル群が `../zenoo-pages/samples/` に出力されます）。
 
 | デモ名 | 出力パス (`../zenoo-pages/examples/`) | 内容 |
 |---|---|---|
 | **Zenoo Portal** | `index.html` | 全デモを一覧・起動できるポータルハブ |
 | **Survival Shooting** | `game/` | 群がる敵を倒しオーブで強化する 2D サバイバルアクション |
+| **Jelly Slice** | `jelly_slice/` | Pure Ruby XPBD 軟体物理 × 動的 `Zenoo::Mesh` 変形 × ラインスライス分裂パズル |
+| **STRATO VANGUARD** | `strato_vanguard/` | `Simple3D` × カスタム GLSL × マルチロックオンミサイル × YM2151 FM 音源の 3D レールシューター |
+| **SUNCOAST RUN** | `suncoast_run/` | 擬似 3D 道路メッシュ × GLSL シェーダー × YM2151 FM 音源の海辺アーケードレース |
+| **RALLY DRIFT** | `rally_drift/` | 3車種・全5コース・カウンターステア物理の見下ろし型 2D ラリードリフトゲーム |
+| **WIRE RUSH** | `wire_rush/` | FBO Bloom・GPU 破片 4,096 片・`Bone` IK・FM BGM のワンボタンワイヤーアクション |
 | **Retained Mode GUI & Windows** | `gui/` | Pure Ruby Sprite ベースの保持モード UI・リサイズ可能ウィンドウ・各種ウィジェット |
 | **SDF Font & Sinclair** | `font/` | ハイブリッドSDF/ビットマップ動的アトラス、高品質日本語・袋文字・8x8 レトロ文字 |
-| **Vector Graphics** | `vector/` | Canvas 2D 互換 API、ベジエ曲線、多角形分割、グラデーション |
-| **Sprite & Blend Modes** | `image/` | GPU Instanced な回転・拡縮・反転・ピボット・加算/乗算ブレンド合成 |
-| **Texture Atlas & sub_image** | `atlas/` | FBO への動的ベイク、sub_image ゼロアロケーション切り出し、1ドローコール描画 |
-| **Hardware Clipping** | `clip/` | glScissor ハードウェアクリッピング、画面全体マスクとローカルビューポート |
-| **Audio & Sound Synthesis** | `sound/` | miniaudio & Ogg Vorbis、DXRuby風動的波形合成 (SoundEffect) |
-| **2D Collision Playground** | `collision/` | GJK 2D 凸図形衝突判定、円・カプセル・OBB・凸多角形リアルタイム交差 |
-| **Tween & Easing Animation** | `tween/` | 10種以上のイージング関数、メソッドチェーン (.to/.delay/.call/.yoyo)、時間軸イベント発火 |
 | **Sprite Coords Visualizer** | `coords/` | スプライト配置基準(Anchor)・支点(Pivot)・コライダーOffset相互作用可視化 |
 | **Billiards & 3D Rolling Shader** | `billiards/` | めり込み解消 (MTV) 2D 剛体物理＆フラグメントシェーダーによる 3D クオータニオン転がり球体レンダリング |
 | **Zero-Gravity Physics** | `zero_gravity/` | 即時モード 2D 剛体物理 (PhysicsSprite / SAT / MTV) による無重力反発・投擲・摩擦スピン |
@@ -53,7 +51,6 @@ Spinel AOT コンパイラにより WebAssembly 出力に対応しており、�
 | **2D SkinnedMesh & Bone** | `skinned_mesh/` | GPU 頂点スキニング、ボーン連動、ウェイトマップによるリアルタイムメッシュ変形 |
 | **Canvas to Mesh & Vector Sprites** | `canvas_mesh/` | Canvas ベクターパスの VBO メッシュ化＆120個のベクター弾幕 1 ドローコール一括描画 |
 | **2D Mesh Deformation** | `mesh_deform/` | 2ストリーム VBO パイプライン、旗の波打ち・`Ribbon` 軌跡剣閃・4隅バイリニア自由変形 |
-| **Scene & Transition** | `scene/` | スタック型シーン管理（描画キュー保持によるフリーズ・ポーズ・トランジション演出） |
 | **Diagonal Sprite & Tilemap** | `sprite_animation/` | 斜め4方向スプライト反転アニメ &amp; 行単位 Mesh による多層 Yソート Tilemap |
 | **Procedural Runner & Sword IK** | `procedural_runner/` | 2D ボーン・楕円接地 IK によるプロシージャル歩行＆腕 IK 剣撃デモ |
 | **NEON ABYSS: Luminous Leviathan & 2D GI** | `neon_abyss/` | 2D グローバルイルミネーション・発光リヴァイアサン（`Bone` / `Ribbon` / `Particle` 複合演出） |
@@ -192,7 +189,7 @@ bin/zenoo serve wasm
 WSL2 または Linux 環境で以下を実行します：
 
 ```bash
-# ショーケース全 25 デモ＆ツールを ../zenoo-pages/examples/ に出力
+# ショーケース全 22 デモ＆ツールを ../zenoo-pages/examples/ に出力
 ./tools/build_pages.sh
 
 # 基礎サンプル集 (samples/*.rb) を ../zenoo-pages/samples/ に出力

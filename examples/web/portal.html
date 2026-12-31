@@ -90,27 +90,6 @@
     .card.font::before {
       background: linear-gradient(90deg, #f59e0b, #ef4444);
     }
-    .card.vector::before {
-      background: linear-gradient(90deg, #10b981, #06b6d4);
-    }
-    .card.image::before {
-      background: linear-gradient(90deg, #ec4899, #8b5cf6);
-    }
-    .card.atlas::before {
-      background: linear-gradient(90deg, #38bdf8, #f59e0b);
-    }
-    .card.clip::before {
-      background: linear-gradient(90deg, #14b8a6, #3b82f6);
-    }
-    .card.sound::before {
-      background: linear-gradient(90deg, #38bdf8, #818cf8);
-    }
-    .card.collision::before {
-      background: linear-gradient(90deg, #f43f5e, #fb923c);
-    }
-    .card.tween::before {
-      background: linear-gradient(90deg, #a855f7, #06b6d4);
-    }
     .card.coords::before {
       background: linear-gradient(90deg, #0ea5e9, #10b981);
     }
@@ -159,13 +138,6 @@
     .card.game .card-tag { color: #00ffcc; }
     .card.gui .card-tag { color: #c084fc; }
     .card.font .card-tag { color: #fbbf24; }
-    .card.vector .card-tag { color: #34d399; }
-    .card.image .card-tag { color: #f472b6; }
-    .card.atlas .card-tag { color: #38bdf8; }
-    .card.clip .card-tag { color: #2dd4bf; }
-    .card.sound .card-tag { color: #38bdf8; }
-    .card.collision .card-tag { color: #fb7185; }
-    .card.tween .card-tag { color: #c084fc; }
     .card.coords .card-tag { color: #38bdf8; }
     .card.particles .card-tag { color: #f59e0b; }
     .card.danmaku .card-tag { color: #ec4899; }
@@ -238,67 +210,6 @@
     .card.font .btn-launch:hover {
       background: #fbbf24;
       box-shadow: 0 0 20px rgba(245, 158, 11, 0.4);
-    }
-    .card.vector .btn-launch {
-      background: #10b981;
-      color: #0b0d14;
-    }
-    .card.vector .btn-launch:hover {
-      background: #34d399;
-      box-shadow: 0 0 20px rgba(52, 211, 153, 0.4);
-    }
-    .card.image .btn-launch {
-      background: #ec4899;
-      color: #fff;
-    }
-    .card.image .btn-launch:hover {
-      background: #f43f5e;
-      box-shadow: 0 0 20px rgba(244, 63, 94, 0.4);
-    }
-    .card.atlas .btn-launch {
-      background: #0284c7;
-      color: #fff;
-    }
-    .card.atlas .btn-launch:hover {
-      background: #38bdf8;
-      color: #0b0d14;
-      box-shadow: 0 0 20px rgba(56, 189, 248, 0.4);
-    }
-    .card.clip .btn-launch {
-      background: #0d9488;
-      color: #fff;
-    }
-    .card.clip .btn-launch:hover {
-      background: #2dd4bf;
-      color: #0b0d14;
-      box-shadow: 0 0 20px rgba(45, 212, 191, 0.4);
-    }
-    .card.sound .btn-launch {
-      background: #4f46e5;
-      color: #fff;
-    }
-    .card.sound .btn-launch:hover {
-      background: #818cf8;
-      color: #0b0d14;
-      box-shadow: 0 0 20px rgba(129, 140, 248, 0.4);
-    }
-    .card.collision .btn-launch {
-      background: #f43f5e;
-      color: #fff;
-    }
-    .card.collision .btn-launch:hover {
-      background: #fb7185;
-      color: #0b0d14;
-      box-shadow: 0 0 20px rgba(244, 63, 94, 0.4);
-    }
-    .card.tween .btn-launch {
-      background: #8b5cf6;
-      color: #fff;
-    }
-    .card.tween .btn-launch:hover {
-      background: #a78bfa;
-      color: #0b0d14;
-      box-shadow: 0 0 20px rgba(167, 139, 250, 0.4);
     }
     .card.coords .btn-launch {
       background: #0284c7;
@@ -398,17 +309,6 @@
       text-decoration: underline;
     }
   
-    .card.scene::before {
-      background: linear-gradient(90deg, #ec4899, #38bdf8);
-    }
-    .card.scene .btn-launch {
-      background: #ec4899;
-      color: #fff;
-    }
-    .card.scene .btn-launch:hover {
-      background: #f43f5e;
-      box-shadow: 0 0 20px rgba(244, 63, 94, 0.4);
-    }
     .card.sound_generator::before {
       background: linear-gradient(90deg, #f59e0b, #10b981);
     }
@@ -775,151 +675,6 @@
       </div>
     </div>
 
-    <!-- Vector Graphics Demo Card -->
-    <div class="card vector">
-      <div>
-        <div class="card-tag">Vector Engine</div>
-        <h2>Vector Graphics</h2>
-        <p class="desc">
-          HTML5 Canvas 2D 互換のベクターグラフィックス API。パス構築、ベジエ曲線、耳刈り取り法 (Ear Clipping) 多角形分割、GPU シェーダーグラデーションを体験できます。
-        </p>
-        <ul class="features">
-          <li>HTML5 Canvas 2D 互換 API (move_to, line_to, bezier_curve_to)</li>
-          <li>耳刈り取り法 (Ear Clipping) によるリアルタイム多角形メッシュ化</li>
-          <li>GPU 高精度シェーダーによる線形 &amp; 放射グラデーション</li>
-        </ul>
-      </div>
-      <div class="card-actions">
-        <a href="vector/" class="btn-launch">ベクターデモを起動 (Launch Demo) →</a>
-        <a href="https://github.com/mirichi/zenoo/blob/master/examples/demo_vector_graphics.rb" target="_blank" rel="noopener noreferrer" class="btn-source-card">📄 ソース</a>
-      </div>
-    </div>
-
-    <!-- Image & Blend Modes Demo Card -->
-    <div class="card image">
-      <div>
-        <div class="card-tag">Sprite Engine</div>
-        <h2>Sprite &amp; Blend Modes</h2>
-        <p class="desc">
-          Window.draw_image の新機能ショーケース。回転、拡大縮小・反転、ピボット位置指定、アルファ透過、ブレンド合成（通常・加算・乗算）を GPU Instancing で一括描画します。
-        </p>
-        <ul class="features">
-          <li>回転 (angle:)・拡大縮小/反転 (scale:)・ピボット指定 (pivot:)</li>
-          <li>基準点配置モード (offset_mode: :top_left / :center)</li>
-          <li>:alpha, :add (加算発光), :multiply (乗算影) のブレンド合成</li>
-        </ul>
-      </div>
-      <div class="card-actions">
-        <a href="image/" class="btn-launch">画像・合成デモを起動 (Launch Demo) →</a>
-        <a href="https://github.com/mirichi/zenoo/blob/master/examples/demo_draw_image.rb" target="_blank" rel="noopener noreferrer" class="btn-source-card">📄 ソース</a>
-      </div>
-    </div>
-
-    <!-- Texture Atlas & sub_image Demo Card -->
-    <div class="card atlas">
-      <div>
-        <div class="card-tag">Texture Atlas</div>
-        <h2>Texture Atlas &amp; sub_image</h2>
-        <p class="desc">
-          1枚のテクスチャ (256x256) から切り出した sub_image 群を、自動バッチ結合により単一ドローコールで超高速描画。FBO への動的ベイクやリアルタイムテクスチャインスペクターを体験できます。
-        </p>
-        <ul class="features">
-          <li>Image#sub_image (ゼロアロケーション部分参照)</li>
-          <li>Image.render_to (スロット領域への自動クリッピング描画)</li>
-          <li>同一テクスチャIDによる自動バッチ結合 (1 ドローコール)</li>
-          <li>Window.draw_image の src_rect サンプリング</li>
-        </ul>
-      </div>
-      <div class="card-actions">
-        <a href="atlas/" class="btn-launch">アトラスデモを起動 (Launch Demo) →</a>
-        <a href="https://github.com/mirichi/zenoo/blob/master/examples/demo_texture_atlas.rb" target="_blank" rel="noopener noreferrer" class="btn-source-card">📄 ソース</a>
-      </div>
-    </div>
-
-    <!-- Hardware Clipping Demo Card -->
-    <div class="card clip">
-      <div>
-        <div class="card-tag">Clipping Engine</div>
-        <h2>Hardware Clipping &amp; Dual Coordinates</h2>
-        <p class="desc">
-          glScissor を用いたハードウェアクリッピング機能。画面全体の座標系を維持するグローバルマスクと、左上 (0, 0) を原点とするローカルビューポートの2系統座標系を体験できます。
-        </p>
-        <ul class="features">
-          <li>Window.clip(local: false) - Ebitengine風親座標マスク</li>
-          <li>Window.clip(local: true) - UI/スクロール用ローカル相対座標系</li>
-          <li>入れ子クリップ (Nested Clip) の交差判定自動算出</li>
-          <li>GPU レベルのピクセル単位ハードウェア切り抜き</li>
-        </ul>
-      </div>
-      <div class="card-actions">
-        <a href="clip/" class="btn-launch">クリップデモを起動 (Launch Demo) →</a>
-        <a href="https://github.com/mirichi/zenoo/blob/master/examples/demo_window_clip.rb" target="_blank" rel="noopener noreferrer" class="btn-source-card">📄 ソース</a>
-      </div>
-    </div>
-
-    <!-- Audio & Sound Demo Card -->
-    <div class="card sound">
-      <div>
-        <div class="card-tag">Audio Engine</div>
-        <h2>Audio &amp; Sound Synthesis</h2>
-        <p class="desc">
-          miniaudio &amp; stb_vorbis によるオーディオエンジン。Ogg Vorbis 音楽再生や、DXRuby 風のリアルタイム動的波形生成 (SoundEffect / PCM 合成) をブラウザ上で体験できます。
-        </p>
-        <ul class="features">
-          <li>miniaudio &amp; Web Audio API による低遅延再生</li>
-          <li>stb_vorbis による Ogg Vorbis 透過デコード &amp; ストリーミング</li>
-          <li>SoundEffect による動的波形生成 (サイン波・矩形波・スイープ・ノイズ)</li>
-          <li>音量・ピッチ・パン・ループのリアルタイムコントロール</li>
-        </ul>
-      </div>
-      <div class="card-actions">
-        <a href="sound/" class="btn-launch">サウンドデモを起動 (Launch Demo) →</a>
-        <a href="https://github.com/mirichi/zenoo/blob/master/examples/demo_sound.rb" target="_blank" rel="noopener noreferrer" class="btn-source-card">📄 ソース</a>
-      </div>
-    </div>
-
-    <!-- 2D Collision Playground Demo Card -->
-    <div class="card collision">
-      <div>
-        <div class="card-tag">Collision Engine</div>
-        <h2>2D Collision Playground</h2>
-        <p class="desc">
-          GJK / SAT による高精度な2D凸図形衝突判定エンジン。円、点、矩形 (AABB)、OBB、直線 (line)、カプセル (segment)、三角形、任意多角形のリアルタイム交差判定を体験できます。
-        </p>
-        <ul class="features">
-          <li>円・矩形・OBB・線分・カプセル・三角形・多角形の総当たり判定</li>
-          <li>左ボタンドラッグで平行移動、右ボタンドラッグで回転操作</li>
-          <li>Dirty フラグによる座標・頂点キャッシュの遅延自動評価</li>
-          <li>DXRuby 風の直感的かつ高速な API 設計</li>
-        </ul>
-      </div>
-      <div class="card-actions">
-        <a href="collision/" class="btn-launch">衝突判定デモを起動 (Launch Demo) →</a>
-        <a href="https://github.com/mirichi/zenoo/blob/master/examples/demo_collision.rb" target="_blank" rel="noopener noreferrer" class="btn-source-card">📄 ソース</a>
-      </div>
-    </div>
-
-    <!-- Tween & Easing Animation Demo Card -->
-    <div class="card tween">
-      <div>
-        <div class="card-tag">Animation Engine</div>
-        <h2>Tween &amp; Easing Animation</h2>
-        <p class="desc">
-          直感的なメソッドチェーンによる Tween &amp; Easing アニメーション。各種イージング関数の視覚的比較、時間軸イベント (.call)、クリック追従補間を体験できます。
-        </p>
-        <ul class="features">
-          <li>10種類以上のイージング関数 (Bounce, Elastic, Back, Quad 等)</li>
-          <li>流れるようなチェーン記述 (.to, .delay, .call, .loop, .yoyo)</li>
-          <li>.call { ... } による時間軸イベント発火 (SE再生・状態切替)</li>
-          <li>Tween.kill による上書き＆クリック追従スムーズ移動</li>
-        </ul>
-      </div>
-      <div class="card-actions">
-        <a href="tween/" class="btn-launch">Tween デモを起動 (Launch Demo) →</a>
-        <a href="https://github.com/mirichi/zenoo/blob/master/examples/demo_tween.rb" target="_blank" rel="noopener noreferrer" class="btn-source-card">📄 ソース</a>
-      </div>
-    </div>
-
     <!-- Sprite Coords & Collision Visualizer Demo Card -->
     <div class="card coords">
       <div>
@@ -1132,28 +887,6 @@
       <div class="card-actions">
         <a href="mesh_deform/" class="btn-launch">メッシュ変形デモ起動 (Launch Demo) →</a>
         <a href="https://github.com/mirichi/zenoo/blob/master/examples/demo_mesh_deform.rb" target="_blank" rel="noopener noreferrer" class="btn-source-card">📄 ソース</a>
-      </div>
-    </div>
-
-    <!-- Scene Management & Transition Demo Card -->
-    <div class="card scene">
-      <div>
-        <div class="card-tag">Scene &amp; State Machine</div>
-        <h2>Scene &amp; Transition Demo</h2>
-        <p class="desc">
-          Pure Ruby によるスタック型シーン管理システム (Zenoo::Scene)。フェード遷移 (黒/白)、背景静止 (:freeze) と背景動作継続 (:live) のスタック重ね合わせ、インラインブロックダイアログをGUIで体験できます。
-        </p>
-        <ul class="features">
-          <li>メソッド1個 (call) で更新と描画を兼ねる超シンプル設計</li>
-          <li>スタック操作 (change / push / pop) とフェードイン・アウト</li>
-          <li>below: :freeze による背景スナップショット静止表示 (Zオーダー完全分離)</li>
-          <li>below: :live による背景ゲーム動作継続オーバーレイ</li>
-          <li>クラス不要のブロック構文による即席ダイアログ (Scene.push { ... })</li>
-        </ul>
-      </div>
-      <div class="card-actions">
-        <a href="scene/" class="btn-launch">シーンデモ起動 (Launch Demo) →</a>
-        <a href="https://github.com/mirichi/zenoo/blob/master/examples/demo_scene.rb" target="_blank" rel="noopener noreferrer" class="btn-source-card">📄 ソース</a>
       </div>
     </div>
 
