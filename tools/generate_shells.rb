@@ -36,6 +36,7 @@ DOCS_MAP = {
   "shell_sound.html" => "sound",
   "shell_sound_generator.html" => "sound_generator",
   "shell_sprite_animation.html" => "sprite_animation",
+  "shell_strato_vanguard.html" => "strato_vanguard",
   "shell_suncoast_run.html" => "suncoast_run",
   "shell_tween.html" => "tween",
   "shell_wire_rush.html" => "wire_rush",
@@ -135,9 +136,9 @@ DEMOS = {
     menu: false
   },
   "shell_rally_drift.html" => {
-    title: "RALLY DRIFT LAB — Top-Down Counter-Steer Racer (Spinel Wasm)",
-    heading: "RALLY DRIFT LAB — TOP-DOWN COUNTER-STEER RACER",
-    desc: "絶対方向スティック × オーバーステア巻き込み × カウンターステア | 舗装/グラベル路面差・CPU3台・ゴースト並走・物理調整UI | Powered by Spinel AOT &amp; WebGL 2.0",
+    title: "RALLY DRIFT — Top-Down Counter-Steer Rally Championship (Spinel Wasm)",
+    heading: "RALLY DRIFT — TOP-DOWN COUNTER-STEER RALLY CHAMPIONSHIP",
+    desc: "3車種(MILD/RALLY/WILD) × 全5コース(周回3＋A-to-B峠・多路面SS2) | CHAMPIONSHIP / FREE RUN・ペースノート・操作色分けゴーストライン・デルタタイム・自動保存＆削除 | Powered by Spinel AOT &amp; WebGL 2.0",
     src: "https://github.com/mirichi/zenoo/blob/master/examples/game_rally_drift.rb",
     menu: false
   },
@@ -223,6 +224,13 @@ DEMOS = {
     heading: "ZENOO DIAGONAL SPRITE &amp; MULTI-LAYER TILEMAP",
     desc: "斜め4方向スプライト (右下/右上) &amp; 行単位多層YソートTilemap | Powered by Spinel AOT",
     src: "https://github.com/mirichi/zenoo/blob/master/examples/demo_sprite_animation.rb",
+    menu: false
+  },
+  "shell_strato_vanguard.html" => {
+    title: "STRATO VANGUARD — High-Speed 3D Surface Rail Shooter (Spinel Wasm)",
+    heading: "STRATO VANGUARD — HIGH-SPEED 3D SURFACE RAIL SHOOTER",
+    desc: "Simple3D × Custom GLSL Shaders × Rolling Horizon × Multi-Lock Missiles × YM2151 FM Synth | Powered by Spinel AOT &amp; WebGL 2.0",
+    src: "https://github.com/mirichi/zenoo/blob/master/examples/game_strato_vanguard.rb",
     menu: false
   },
   "shell_suncoast_run.html" => {

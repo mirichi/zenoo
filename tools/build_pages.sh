@@ -106,6 +106,7 @@ DEMOS=(
     "wire_rush|WIRE RUSH One-Finger Wire Action|wire_rush|examples/game_wire_rush.rb|examples/web/shell_wire_rush.html"
     "suncoast_run|SUNCOAST RUN: Coastal Highway Racer|suncoast_run|examples/game_suncoast_run.rb|examples/web/shell_suncoast_run.html"
     "rally_drift|RALLY DRIFT LAB: Top-Down Counter-Steer Racer|rally_drift|examples/game_rally_drift.rb|examples/web/shell_rally_drift.html"
+    "strato_vanguard|STRATO VANGUARD: High-Speed 3D Surface Rail Shooter|strato_vanguard|examples/game_strato_vanguard.rb|examples/web/shell_strato_vanguard.html"
 )
 
 # ターゲット検証 (all または定義済みターゲットか)
@@ -320,4 +321,5 @@ echo " JellySlice : ${DOCS_DIR}/jelly_slice/index.html"
 echo " WireRush   : ${DOCS_DIR}/wire_rush/index.html"
 echo " SuncoastRun: ${DOCS_DIR}/suncoast_run/index.html"
 echo " RallyDrift : ${DOCS_DIR}/rally_drift/index.html"
+echo " StratoVang : ${DOCS_DIR}/strato_vanguard/index.html"
 echo "=========================================================="

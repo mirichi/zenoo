@@ -506,6 +506,21 @@
       color: #0b0d14;
       box-shadow: 0 0 20px rgba(255, 64, 180, 0.45);
     }
+    .card.strato_vanguard::before {
+      background: linear-gradient(90deg, #38bdf8, #2563eb, #fb923c);
+    }
+    .card.strato_vanguard .card-tag {
+      color: #38bdf8;
+    }
+    .card.strato_vanguard .btn-launch {
+      background: linear-gradient(135deg, #38bdf8, #2563eb);
+      color: #ffffff;
+    }
+    .card.strato_vanguard .btn-launch:hover {
+      background: linear-gradient(135deg, #2563eb, #fb923c);
+      color: #0b0d14;
+      box-shadow: 0 0 22px rgba(56, 189, 248, 0.45);
+    }
 
     .card-actions {
       display: flex;
@@ -630,6 +645,28 @@
       <div class="card-actions">
         <a href="jelly_slice/" class="btn-launch">ゲームをプレイ (Play Game) →</a>
         <a href="https://github.com/mirichi/zenoo/blob/master/examples/game_jelly_slice.rb" target="_blank" rel="noopener noreferrer" class="btn-source-card">📄 ソース</a>
+      </div>
+    </div>
+
+    <!-- STRATO VANGUARD 3D Rail Shooter Card -->
+    <div class="card strato_vanguard">
+      <div>
+        <div class="card-tag">3D Rail Shooter</div>
+        <h2>STRATO VANGUARD</h2>
+        <p class="desc">
+          超低空・超高速で地表を駆け抜ける 3D レールシューティング。傾くロールカメラとラジアルブラーでアフターバーナー級の疾走感を出しつつ、二重照準・バレルロール・マルチロックオンミサイルで編隊や巨大要塞を撃ち抜きます。
+        </p>
+        <ul class="features">
+          <li>Simple3D (MSAA 4x + 深度付き FBO) × スペキュラ＆リムライト 3D シェーダー</li>
+          <li>1 ドローコール超高速地表スクロール &amp; 傾くロールカメラ＋ブースト時ラジアルブラー</li>
+          <li>二重照準・最大 4 体マルチロックオンミサイル・敵弾リフレクトのバレルロール</li>
+          <li>3 セクター連続遷移（草原→夕焼け渓谷→要塞グリッド）&amp; 巨大ボス「VALKYRIE」</li>
+          <li>YM2151 FM 音源 168BPM ロック BGM・ジェット音・キーボード/パッド/スマホ対応</li>
+        </ul>
+      </div>
+      <div class="card-actions">
+        <a href="strato_vanguard/" class="btn-launch">ゲームをプレイ (Play Game) →</a>
+        <a href="https://github.com/mirichi/zenoo/blob/master/examples/game_strato_vanguard.rb" target="_blank" rel="noopener noreferrer" class="btn-source-card">📄 ソース</a>
       </div>
     </div>
 
