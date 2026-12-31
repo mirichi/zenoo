@@ -105,7 +105,7 @@ DEMOS=(
     "jelly_slice|Jelly Slice Soft-Body Puzzle|jelly_slice|examples/game_jelly_slice.rb|examples/web/shell_jelly_slice.html"
     "wire_rush|WIRE RUSH One-Finger Wire Action|wire_rush|examples/game_wire_rush.rb|examples/web/shell_wire_rush.html"
     "suncoast_run|SUNCOAST RUN: Coastal Highway Racer|suncoast_run|examples/game_suncoast_run.rb|examples/web/shell_suncoast_run.html"
-    "rally_drift|RALLY DRIFT LAB: Top-Down Counter-Steer Racer|rally_drift|examples/game_rally_drift.rb|examples/web/shell_rally_drift.html"
+    "rally_drift|RALLY DRIFT: Top-Down Counter-Steer Rally Championship|rally_drift|examples/game_rally_drift.rb|examples/web/shell_rally_drift.html"
     "strato_vanguard|STRATO VANGUARD: High-Speed 3D Surface Rail Shooter|strato_vanguard|examples/game_strato_vanguard.rb|examples/web/shell_strato_vanguard.html"
 )
 
