@@ -25,6 +25,7 @@
 
 require_relative "../lib/zenoo"
 require "zenoo/ext/virtual_pad"
+require "zenoo/ext/ui"
 require_relative "rally_drift/constants"
 require_relative "rally_drift/courses"
 require_relative "rally_drift/course"
@@ -32,6 +33,7 @@ require_relative "rally_drift/pace_notes"
 require_relative "rally_drift/car"
 require_relative "rally_drift/cpu_driver"
 require_relative "rally_drift/ghost"
+require_relative "rally_drift/online"
 require_relative "rally_drift/audio"
 require_relative "rally_drift/renderer"
 require_relative "rally_drift/menu_ui"
@@ -40,9 +42,17 @@ test_mode = !ENV["ZENOO_TEST_FRAMES"].nil? && !ENV["ZENOO_TEST_FRAMES"].empty?
 
 config      = RallyDrift::TuningConfig.new
 ghost       = RallyDrift::GhostSystem.new
+rival_ghost = RallyDrift::GhostSystem.new
 champ_ghost = RallyDrift::GhostSystem.new
+online      = RallyDrift::OnlineClient.new
+# シングルスレッド Wasm (GitHub Pages 等) でのリアルタイム FM BGM 音飛び対策
+Audio.buffer_frames = 4096
+Profiler.enabled = false
 audio       = RallyDrift::AudioBank.new(silent: test_mode)
 menu_ui     = RallyDrift::MenuUI.new
+
+rival_course_key = nil
+pending_rival_labels = {}
 
 # 起動時に全 5 コースのプレビューと車種別ベストタイム（3 車種 x 5 コース）を収集
 previews = []
@@ -118,6 +128,7 @@ place_grid = lambda do |race_laps|
   end
   course.reset_lap(race_total_laps: race_laps)
   ghost.reset_recording
+  rival_ghost.reset_recording
   champ_ghost.reset_recording
   champ_lap_breaks[0] = nil
   champ_lap_breaks[1] = nil
@@ -138,6 +149,8 @@ load_course = lambda do |idx, is_champ|
   if is_champ
     # チャンピオンシップではゴースト車体は非表示、ラインは「優勝済みなら自己最速3周分 / 未優勝ならACE」を表示
     ghost.clear_best
+    rival_ghost.clear_best
+    rival_course_key = nil
     course.best_lap_frames = best_times_by_car[car_i][idx]
     ckey = champ_save_key_for.call(course, config)
     loaded = !test_mode && champ_ghost.load_for_course(ckey, course.world_w, course.world_h, multi_lap: course.circuit?)
@@ -145,12 +158,18 @@ load_course = lambda do |idx, is_champ|
   elsif !test_mode
     champ_ghost.clear_best
     key = save_key_for.call(course, config)
+    if rival_course_key != key
+      rival_ghost.clear_best
+      rival_course_key = nil
+    end
     ghost.load_for_course(key, course.world_w, course.world_h)
     best_times_by_car[car_i][idx] = ghost.best_lap_frames
     course.best_lap_frames = ghost.best_lap_frames
   else
     champ_ghost.clear_best
     ghost.clear_best
+    rival_ghost.clear_best
+    rival_course_key = nil
     course.best_lap_frames = nil
   end
   race_laps = is_champ ? (course.stage? ? 1 : RallyDrift::RACE_LAPS) : nil
@@ -281,6 +300,28 @@ Window.loop(RallyDrift::SCREEN_W, RallyDrift::SCREEN_H, "RALLY DRIFT — Top-Dow
     config.sound_enabled = !config.sound_enabled
   end
 
+  # オンライン通信の毎フレームポーリング＆ダウンロード済みゴースト反映
+  online.poll
+  dl = online.consume_downloaded_ghost
+  if dl
+    dl_entry = dl[0]
+    dl_key   = dl[1]
+    dl_text  = dl[2]
+    cur_key  = "#{RallyDrift::COURSES[config.course_index].id}_#{config.car_spec.id}"
+    if dl_key == cur_key
+      dl_course = RallyDrift::Course.new(RallyDrift::COURSES[config.course_index])
+      lbl = pending_rival_labels[dl_entry.id] || dl_entry.player_name
+      if rival_ghost.load_from_text(dl_text, dl_key, dl_course.world_w, dl_course.world_h, rival_label: lbl)
+        rival_course_key = dl_key
+        menu_ui.close_ranking_modal
+        online.show_notice("LOADED #{lbl}", color: [255, 196, 86], frames: 180)
+        start_free_run.call(config.course_index)
+      else
+        online.show_notice("INVALID GHOST DATA", color: [255, 112, 102], frames: 180)
+      end
+    end
+  end
+
   # バーチャルパッドは走行中のみ有効
   pad_on = (state == :racing)
   pad.enabled = pad_on
@@ -288,13 +329,31 @@ Window.loop(RallyDrift::SCREEN_W, RallyDrift::SCREEN_H, "RALLY DRIFT — Top-Dow
 
   if state == :menu
     audio.silence_driving_loops(config)
-    action = menu_ui.update_menu(config)
+    action = menu_ui.update_menu(config, online: online, rival_ghost: rival_ghost, audio: audio)
+    cur_key = "#{RallyDrift::COURSES[config.course_index].id}_#{config.car_spec.id}"
     if action == :start_game
       if config.game_mode == :championship
         start_championship.call(0)
       else
         start_free_run.call(config.course_index)
       end
+    elsif action == :save_name
+      online.set_player_name(menu_ui.edited_player_name)
+    elsif action == :open_ranking
+      online.request_leaderboard(cur_key, force: false)
+    elsif action == :refresh_ranking
+      online.request_leaderboard(cur_key, force: true)
+    elsif action == :select_online_ghost
+      ent = menu_ui.selected_online_entry
+      if ent && online.enabled?
+        rk = menu_ui.selected_online_rank
+        pending_rival_labels[ent.id] = rk > 0 ? "##{rk} #{ent.player_name}" : ent.player_name
+        online.request_ghost(ent, cur_key)
+      end
+    elsif action == :use_my_ghost
+      rival_ghost.clear_best
+      rival_course_key = nil
+      menu_ui.show_delete_notice("TARGET: MY BEST GHOST")
     elsif action == :delete_selected
       ci  = config.course_index
       mi  = config.car_type_index
@@ -306,6 +365,8 @@ Window.loop(RallyDrift::SCREEN_W, RallyDrift::SCREEN_H, "RALLY DRIFT — Top-Dow
       end
       best_times_by_car[mi][ci] = nil
       ghost.clear_best
+      rival_ghost.clear_best
+      rival_course_key = nil
       champ_ghost.clear_best
       menu_ui.show_delete_notice("CLEARED #{RallyDrift::COURSES[ci].short_name} (#{RallyDrift::CAR_TYPES[mi].name})")
     elsif action == :delete_car
@@ -322,6 +383,8 @@ Window.loop(RallyDrift::SCREEN_W, RallyDrift::SCREEN_H, "RALLY DRIFT — Top-Dow
         ci += 1
       end
       ghost.clear_best
+      rival_ghost.clear_best
+      rival_course_key = nil
       champ_ghost.clear_best
       menu_ui.show_delete_notice("CLEARED ALL #{RallyDrift::CAR_TYPES[mi].name} RECORDS")
     elsif action == :delete_all
@@ -341,10 +404,12 @@ Window.loop(RallyDrift::SCREEN_W, RallyDrift::SCREEN_H, "RALLY DRIFT — Top-Dow
         mi += 1
       end
       ghost.clear_best
+      rival_ghost.clear_best
+      rival_course_key = nil
       champ_ghost.clear_best
       menu_ui.show_delete_notice("CLEARED ALL SAVED RECORDS")
     end
-    menu_ui.draw_menu(config, best_times_by_car[config.car_type_index], previews)
+    menu_ui.draw_menu(config, best_times_by_car[config.car_type_index], previews, online: online, rival_ghost: rival_ghost)
   else
     is_champ = (config.game_mode == :championship)
     champ_idx_disp = is_champ ? champ_stage_idx : nil
@@ -362,6 +427,7 @@ Window.loop(RallyDrift::SCREEN_W, RallyDrift::SCREEN_H, "RALLY DRIFT — Top-Dow
         state = :racing
       end
       if Input.key_push?(:escape) || menu_ui.update_hud_menu_button
+        audio.play_menu_cancel
         audio.silence_driving_loops(config)
         Window.bg_color = [16, 22, 32]
         state = :menu
@@ -380,6 +446,7 @@ Window.loop(RallyDrift::SCREEN_W, RallyDrift::SCREEN_H, "RALLY DRIFT — Top-Dow
       go_flash_frames -= 1 if go_flash_frames > 0
 
       if Input.key_push?(:escape) || menu_ui.update_hud_menu_button
+        audio.play_menu_cancel
         Window.bg_color = [16, 22, 32]
         state = :menu
       end
@@ -445,12 +512,14 @@ Window.loop(RallyDrift::SCREEN_W, RallyDrift::SCREEN_H, "RALLY DRIFT — Top-Dow
       end
 
       ghost.tick_timers
+      rival_ghost.tick_timers
       champ_ghost.tick_timers
       unless course.stage? && course.stage_finished?
         ghost.record_frame(car)
         champ_ghost.record_frame(car) if is_champ
       end
-      course.update_lap(car, ghost)
+      display_ghost = (!is_champ && rival_ghost.has_best?) ? rival_ghost : ghost
+      course.update_lap(car, display_ghost)
 
       lap_ev = course.consume_lap_event
       if lap_ev == :sector
@@ -474,6 +543,10 @@ Window.loop(RallyDrift::SCREEN_W, RallyDrift::SCREEN_H, "RALLY DRIFT — Top-Dow
             skey,
             auto_save: !test_mode
           )
+          if !is_champ && !test_mode && online.enabled? && online.has_player_name? && course.lap_flash_best && ghost.has_best?
+            gtext = ghost.export_best_text(skey)
+            online.submit_record(skey, course.last_lap_frames, gtext) if gtext
+          end
         else
           ghost.reset_recording
         end
@@ -529,7 +602,7 @@ Window.loop(RallyDrift::SCREEN_W, RallyDrift::SCREEN_H, "RALLY DRIFT — Top-Dow
         play_f = champ_ghost.reference_line? ? course.lap_frames : course.race_total_frames
         champ_ghost.update_playback(play_f, config.show_ghost)
       else
-        ghost.update_playback(course.lap_frames, config.show_ghost)
+        display_ghost.update_playback(course.lap_frames, config.show_ghost)
       end
       pace_notes.update(car.track_progress * course.total_length, course.total_length, course.circuit?)
       renderer.update(camera, car, cpus, config)
@@ -540,10 +613,10 @@ Window.loop(RallyDrift::SCREEN_W, RallyDrift::SCREEN_H, "RALLY DRIFT — Top-Dow
       end
 
       renderer.render(
-        course, car, cpus, ghost, pace_notes, config, camera,
+        course, car, cpus, display_ghost, pace_notes, config, camera,
         countdown_frames: 0, go_flash_frames: go_flash_frames,
         champ_stage_idx: champ_idx_disp, champ_total: RallyDrift::COURSES.length,
-        champ_ghost: champ_ghost
+        champ_ghost: champ_ghost, online: online
       )
       menu_ui.draw_hud_menu_button
     elsif state == :race_result
@@ -557,7 +630,7 @@ Window.loop(RallyDrift::SCREEN_W, RallyDrift::SCREEN_H, "RALLY DRIFT — Top-Dow
       )
       is_final = (champ_stage_idx >= RallyDrift::COURSES.length - 1)
       menu_ui.draw_race_result(course, last_standings, last_player_rank, champ_stage_idx, RallyDrift::COURSES.length, last_is_win, is_final)
-      ev = menu_ui.update_race_result(last_is_win, guard_frames)
+      ev = menu_ui.update_race_result(last_is_win, guard_frames, audio: audio)
       if ev == :next
         if is_final
           champ_total_frames = 0
@@ -588,7 +661,7 @@ Window.loop(RallyDrift::SCREEN_W, RallyDrift::SCREEN_H, "RALLY DRIFT — Top-Dow
         champ_ghost: champ_ghost
       )
       menu_ui.draw_championship_clear(config, champ_stage_times, champ_total_frames)
-      ev = menu_ui.update_championship_clear(guard_frames)
+      ev = menu_ui.update_championship_clear(guard_frames, audio: audio)
       if ev == :replay
         start_championship.call(0)
       elsif ev == :menu

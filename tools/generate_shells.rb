@@ -46,7 +46,7 @@ DEMOS = {
   "shell_billiards.html" => {
     title: "Zenoo Billiards & 3D Rolling Shader (Spinel Wasm)",
     heading: "ZENOO BILLIARDS &amp; 3D ROLLING SHADER",
-    desc: "MTV (Penetration) 2D 剛体物理 + 3D クオータニオン転がりシェーダー",
+    desc: "TOI 連続衝突 2D 物理 + 3D クオータニオン転がりシェーダー",
     src: "https://github.com/mirichi/zenoo/blob/master/examples/demo_billiards.rb",
     menu: false
   },

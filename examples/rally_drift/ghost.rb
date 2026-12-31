@@ -37,6 +37,7 @@ module RallyDrift
       @prog_time_lut     = Array.new(DELTA_LUT_SIZE, -1.0)
       @save_notice_timer = 0
       @is_reference_line = false
+      @rival_label       = nil
     end
 
     def has_best?; @best_len > 0; end
@@ -46,6 +47,8 @@ module RallyDrift
     def line_mesh; @line_mesh; end
     def save_notice_timer; @save_notice_timer; end
     def reference_line?; @is_reference_line; end
+    def rival_label; @rival_label; end
+    def online_rival?; !@rival_label.nil?; end
 
     def line_mesh_for_lap(lap_count)
       if @lap_meshes.length > 0
@@ -142,6 +145,7 @@ module RallyDrift
       @lap_meshes        = []
       @save_notice_timer = 0
       @is_reference_line = false
+      @rival_label       = nil
       i = 0
       while i < DELTA_LUT_SIZE
         @prog_time_lut[i] = -1.0
@@ -325,6 +329,26 @@ module RallyDrift
       end
     end
 
+    def export_best_text(course_id)
+      return nil if @best_len == 0 || @best_lap_frames.nil?
+      serialize_best(course_id)
+    end
+
+    def load_from_text(text, course_id, world_w, world_h, rival_label: nil, multi_lap: false)
+      clear_best
+      reset_recording
+      return false if text.nil? || text.empty?
+
+      if deserialize_best(text, course_id)
+        @is_reference_line = false
+        @rival_label       = rival_label
+        rebuild_derived_data(world_w, world_h, multi_lap: multi_lap)
+        return true
+      end
+      clear_best
+      false
+    end
+
     def load_for_course(course_id, world_w, world_h, multi_lap: false)
       clear_best
       reset_recording
@@ -333,6 +357,7 @@ module RallyDrift
 
       if deserialize_best(text, course_id)
         @is_reference_line = false
+        @rival_label       = nil
         rebuild_derived_data(world_w, world_h, multi_lap: multi_lap)
         return true
       end

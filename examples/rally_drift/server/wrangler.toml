@@ -1,0 +1,13 @@
+# 参考用 Wrangler 設定（ブラウザ管理画面のみで運用する場合は不要です）
+name = "rally-drift-api"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rally-drift-db"
+database_id = "YOUR_D1_DATABASE_ID"
+
+# 本番で許可オリジンを制限したい場合はコメントを外して設定
+# [vars]
+# ALLOWED_ORIGINS = "https://YOUR_USERNAME.github.io"

@@ -89,9 +89,12 @@ module RallyDrift
       )
       @sector_se    = SoundEffect.sweep(660.0, 990.0, 0.14, wave: :triangle, volume: 0.22, sample_rate: sr)
       @lap_se       = SoundEffect.sweep(523.0, 1046.0, 0.28, wave: :triangle, volume: 0.28, sample_rate: sr)
-      @cd_tick_se   = SoundEffect.synthesize(wave: :triangle, freq: 520.0, min_freq: 520.0, slide: 0.0, attack: 0.005, sustain: 0.08, decay: 0.08, volume: 0.28, sample_rate: sr)
-      @cd_go_se     = SoundEffect.sweep(880.0, 1320.0, 0.22, wave: :triangle, volume: 0.34, sample_rate: sr)
-      @victory_se   = SoundEffect.sweep(523.0, 1568.0, 0.42, wave: :triangle, volume: 0.36, sample_rate: sr)
+      @cd_tick_se     = SoundEffect.synthesize(wave: :triangle, freq: 520.0, min_freq: 520.0, slide: 0.0, attack: 0.005, sustain: 0.08, decay: 0.08, volume: 0.28, sample_rate: sr)
+      @cd_go_se       = SoundEffect.sweep(880.0, 1320.0, 0.22, wave: :triangle, volume: 0.34, sample_rate: sr)
+      @victory_se     = SoundEffect.sweep(523.0, 1568.0, 0.42, wave: :triangle, volume: 0.36, sample_rate: sr)
+      @menu_move_se   = SoundEffect.synthesize(wave: :triangle, freq: 740.0, min_freq: 640.0, slide: 0.12, attack: 0.002, sustain: 0.020, decay: 0.032, volume: 0.22, sample_rate: sr)
+      @menu_decide_se = SoundEffect.sweep(587.0, 1174.0, 0.13, wave: :triangle, volume: 0.28, sample_rate: sr)
+      @menu_cancel_se = SoundEffect.sweep(520.0, 310.0, 0.09, wave: :triangle, volume: 0.22, sample_rate: sr)
     end
 
     def muted?; @muted; end
@@ -211,6 +214,21 @@ module RallyDrift
     def play_victory
       return if @silent || @muted
       @victory_se.play
+    end
+
+    def play_menu_move
+      return if @silent || @muted
+      @menu_move_se.play
+    end
+
+    def play_menu_decide
+      return if @silent || @muted
+      @menu_decide_se.play
+    end
+
+    def play_menu_cancel
+      return if @silent || @muted
+      @menu_cancel_se.play
     end
   end
 end

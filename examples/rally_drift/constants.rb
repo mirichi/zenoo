@@ -248,7 +248,7 @@ module RallyDrift
       @tarmac_drift_lat  = 3.1
       @gravel_drift_lat  = 2.05
       @max_speed         = 850.0
-      @show_vectors      = false
+      @show_vectors      = true
       @show_cpus         = true
       @show_ghost        = true
       @show_ghost_line   = true
