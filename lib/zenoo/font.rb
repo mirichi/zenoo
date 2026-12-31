@@ -8,6 +8,8 @@ module Zenoo
     SDF_BASE_SIZE = 64.0
     # 小サイズビットマップで水平 2x オーバーサンプリングを適用する最大物理ピクセル高さ
     BITMAP_OVERSAMPLE_MAX_PX = 72
+    # Ruby 側グリフキャッシュの上限エントリ数（連続ズーム・大量文字種での無限増殖を防止）
+    GLYPH_CACHE_MAX = 2048
 
     def path; @path; end     # フォントファイルのパス（メモリロード時は `nil`）
     def index; @index; end   # TTC コレクション内のフォント番号（0始まり）
@@ -42,11 +44,16 @@ module Zenoo
       @index = index
       @native = native
       @has_kerning = @native.has_kerning?
-      @metrics_cache = {}
-      @advance_cache = {}
-      @glyph_cache = {}
-      @atlas_generation = -1
-      @cache_epoch = -1
+      asc, desc, gap = @native.metrics(SDF_BASE_SIZE)
+      @base_ascent      = asc.to_f / SDF_BASE_SIZE
+      @base_descent     = desc.to_f / SDF_BASE_SIZE
+      @base_line_gap    = gap.to_f / SDF_BASE_SIZE
+      @base_line_height = @base_ascent - @base_descent + @base_line_gap
+      @advance_base_cache = {}
+      @glyph_cache        = {}
+      @glyph_cache_count  = 0
+      @atlas_generation   = -1
+      @cache_epoch        = -1
     end
 
     # 内部用: C 側アトラス世代またはループエポックの変化を検知し、グリフ／送り幅キャッシュを同期無効化する
@@ -55,7 +62,8 @@ module Zenoo
       epoch = Font.cache_epoch
       if @atlas_generation != gen || @cache_epoch != epoch
         @glyph_cache.clear
-        @advance_cache.clear
+        @glyph_cache_count = 0
+        @advance_base_cache.clear
         @atlas_generation = gen
         @cache_epoch = epoch
       end
@@ -67,15 +75,29 @@ module Zenoo
     # - 戻り値: `Hash` (`{ ascent:, descent:, line_gap:, line_height: }`)
     def metrics(size = 24.0)
       s = size.to_f
-      @metrics_cache[s] ||= begin
-        ascent, descent, line_gap = @native.metrics(s)
-        {
-          ascent: ascent,
-          descent: descent,
-          line_gap: line_gap,
-          line_height: (ascent - descent + line_gap)
-        }
-      end
+      s = 24.0 if s <= 0.0
+      {
+        ascent: @base_ascent * s,
+        descent: @base_descent * s,
+        line_gap: @base_line_gap * s,
+        line_height: @base_line_height * s
+      }
+    end
+
+    # 内部用: Hash 生成なしで指定サイズのアセント値を返す
+    # @api private
+    def ascent_for(size = 24.0)
+      s = size.to_f
+      s = 24.0 if s <= 0.0
+      @base_ascent * s
+    end
+
+    # 内部用: Hash 生成なしで指定サイズの行高さを返す
+    # @api private
+    def line_height_for(size = 24.0)
+      s = size.to_f
+      s = 24.0 if s <= 0.0
+      @base_line_height * s
     end
 
     # グリフの取得 (Ruby側でキャッシュして C拡張呼び出しと配列生成を最小化)
@@ -103,13 +125,22 @@ module Zenoo
                else
                  0
                end
+      s_key = (s * 4.0).round
       by_mode = (@glyph_cache[mode] ||= {})
       by_cp = (by_mode[cp] ||= {})
-      by_size = (by_cp[s] ||= {})
+      by_size = (by_cp[s_key] ||= {})
       g = by_size[px_key]
       if g.nil? && !by_size.key?(px_key)
+        if @glyph_cache_count >= GLYPH_CACHE_MAX
+          @glyph_cache.clear
+          @glyph_cache_count = 0
+          by_mode = (@glyph_cache[mode] ||= {})
+          by_cp = (by_mode[cp] ||= {})
+          by_size = (by_cp[s_key] ||= {})
+        end
         g = @native.get_glyph(cp, s, mode, eff_scale)
         by_size[px_key] = g
+        @glyph_cache_count += 1
       end
       g
     end
@@ -124,14 +155,7 @@ module Zenoo
       s = size.to_f
       s = 24.0 if s <= 0.0
       cp = char_or_cp.is_a?(String) ? char_or_cp.ord : char_or_cp.to_i
-      by_size = (@advance_cache[s] ||= {})
-      adv = by_size[cp]
-      unless adv
-        g = get_glyph(cp, s)
-        adv = g ? g[9].to_f : (s * 0.6)
-        by_size[cp] = adv
-      end
-      adv
+      base_advance_for_cp(cp) * s
     end
 
     # 2文字間のカーニング補正値（ピクセル単位）を取得します。
@@ -160,25 +184,19 @@ module Zenoo
       __sync_cache_generation
       s = size.to_f
       s = 24.0 if s <= 0.0
-      by_size = (@advance_cache[s] ||= {})
-      w = 0.0
+      base_sum = 0.0
+      kern_sum = 0.0
       prev_cp = 0
       has_kern = @has_kerning
       text.to_s.each_char do |ch|
         cp = ch.ord
         if has_kern && prev_cp != 0
-          w += @native.kerning(prev_cp, cp, s)
+          kern_sum += @native.kerning(prev_cp, cp, s)
         end
-        adv = by_size[cp]
-        unless adv
-          g = get_glyph(cp, s)
-          adv = g ? g[9].to_f : (s * 0.6)
-          by_size[cp] = adv
-        end
-        w += adv
+        base_sum += base_advance_for_cp(cp)
         prev_cp = cp
       end
-      w
+      base_sum * s + kern_sum
     end
 
     # デフォルトフォントを使用して文字列の描画幅（ピクセル単位）を計算します。
@@ -211,8 +229,7 @@ module Zenoo
           w = text_width(line, s)
           max_w = w if w > max_w
         end
-        m = metrics(s)
-        line_h = line_spacing ? (s * line_spacing.to_f) : (m[:line_height] || (s * 1.2))
+        line_h = line_spacing ? (s * line_spacing.to_f) : line_height_for(s)
         total_h = s + (lines.length - 1) * line_h
         [max_w, total_h]
       else
@@ -360,6 +377,18 @@ module Zenoo
         Native::FontHelper.set_atlas_image(img)
         img
       end
+    end
+
+    private
+
+    def base_advance_for_cp(cp)
+      adv_base = @advance_base_cache[cp]
+      unless adv_base
+        g = get_glyph(cp, SDF_BASE_SIZE, true)
+        adv_base = g ? (g[9].to_f / SDF_BASE_SIZE) : 0.6
+        @advance_base_cache[cp] = adv_base
+      end
+      adv_base
     end
   end
 end

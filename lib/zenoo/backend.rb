@@ -203,6 +203,28 @@ module Zenoo
       end
     end
 
+    # 配列指定時に新規配列を生成せず呼び出し元のワーク配列 `out` (4要素Float配列) へ直接書き込む内部高速版
+    # @api private
+    def self.normalize_color_into(col, out)
+      return CLEAR_F4 if col.nil?
+      return COLOR_MAP[col] if COLOR_MAP.key?(col)
+
+      if col.is_a?(Color)
+        col.to_f4
+      elsif col.is_a?(Array)
+        len = col.length
+        out[0] = (len > 0 ? col[0].to_f : 0.0) / 255.0
+        out[1] = (len > 1 ? col[1].to_f : 0.0) / 255.0
+        out[2] = (len > 2 ? col[2].to_f : 0.0) / 255.0
+        out[3] = (len > 3 ? col[3].to_f : 255.0) / 255.0
+        out
+      elsif col.is_a?(String)
+        Color.hex(col).to_f4
+      else
+        raise ArgumentError, "Unknown color: #{col.inspect}"
+      end
+    end
+
     # 各種色指定（`Color`・シンボル・`0..255` 配列・16進文字列・`nil`）を `Color` オブジェクト（RGBA 0..255）に変換する
     #
     # - `col` (`Color | Symbol | Array<Numeric> | String | nil`): ユーザー指定の色

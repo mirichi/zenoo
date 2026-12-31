@@ -1111,6 +1111,9 @@ module Zenoo
 
     DEFAULT_SHADOW_COLOR = [0, 0, 0, 180].freeze
     ZERO_COLOR_PARAMS = [0.0, 0.0, 0.0, 0.0].freeze
+    @_col_buf0 = [0.0, 0.0, 0.0, 1.0]
+    @_col_buf1 = [0.0, 0.0, 0.0, 1.0]
+    @_col_buf2 = [0.0, 0.0, 0.0, 1.0]
     ZERO_COLOR_RGBA = [0, 0, 0, 0].freeze
 
     # ----------------------------------------------------
@@ -1162,7 +1165,7 @@ module Zenoo
       return if color.nil? && border_color.nil? && image.nil? && (shadow_blur.nil? || shadow_blur.to_f <= 0.0)
 
       actual_color = color || (image ? :white : nil)
-      c_color = Backend.normalize_color(actual_color)
+      c_color = Backend.normalize_color_into(actual_color, @_col_buf0)
       af = __alpha_factor(alpha)
       b_mode = Backend.normalize_blend_mode(blend)
 
@@ -1227,14 +1230,14 @@ module Zenoo
       b0 = 0.0; b1 = 0.0; b2 = 0.0; b3 = 0.0
       if border_color
         b_width = (border_width || 1.0).to_f * cur_zoom
-        bc = Backend.normalize_color(border_color)
+        bc = Backend.normalize_color_into(border_color, @_col_buf1)
         b0 = bc[0].to_f; b1 = bc[1].to_f; b2 = bc[2].to_f; b3 = bc[3].to_f * alpha_f
       end
 
       s_blur = shadow_blur.to_f * cur_zoom
       s0 = 0.0; s1 = 0.0; s2 = 0.0; s3 = 0.0
       if s_blur > 0.0
-        sc = Backend.normalize_color(shadow_color || DEFAULT_SHADOW_COLOR)
+        sc = Backend.normalize_color_into(shadow_color || DEFAULT_SHADOW_COLOR, @_col_buf2)
         s0 = sc[0].to_f; s1 = sc[1].to_f; s2 = sc[2].to_f; s3 = sc[3].to_f * alpha_f
       end
 
@@ -1314,7 +1317,7 @@ module Zenoo
       return if color.nil? && border_color.nil? && image.nil? && (shadow_blur.nil? || shadow_blur.to_f <= 0.0)
 
       actual_color = color || (image ? :white : nil)
-      c_color = Backend.normalize_color(actual_color)
+      c_color = Backend.normalize_color_into(actual_color, @_col_buf0)
       af = __alpha_factor(alpha)
       b_mode = Backend.normalize_blend_mode(blend)
 
@@ -1385,7 +1388,7 @@ module Zenoo
       if (color.nil? || color == :white) && (alpha.nil? || alpha == 255)
         c0 = 1.0; c1 = 1.0; c2 = 1.0; c3 = 1.0
       else
-        c_color = Backend.normalize_color(color || :white)
+        c_color = Backend.normalize_color_into(color || :white, @_col_buf0)
         c0 = c_color[0].to_f; c1 = c_color[1].to_f; c2 = c_color[2].to_f; c3 = c_color[3].to_f
         if alpha && alpha != 255
           af = alpha.to_f / 255.0
@@ -1691,9 +1694,9 @@ module Zenoo
 
       if color.is_a?(Array) && color.length == 3 && (color[0].is_a?(Color) || color[0].is_a?(Symbol) || color[0].is_a?(Array) || color[0].is_a?(String))
         # 頂点ごとの色指定 [c1, c2, c3]
-        c1 = Backend.normalize_color(color[0])
-        c2 = Backend.normalize_color(color[1])
-        c3 = Backend.normalize_color(color[2])
+        c1 = Backend.normalize_color_into(color[0], @_col_buf0)
+        c2 = Backend.normalize_color_into(color[1], @_col_buf1)
+        c3 = Backend.normalize_color_into(color[2], @_col_buf2)
         Backend.stage_tri_colors(
           c1[0].to_f, c1[1].to_f, c1[2].to_f, c1[3].to_f * af,
           c2[0].to_f, c2[1].to_f, c2[2].to_f, c2[3].to_f * af,
@@ -1701,7 +1704,7 @@ module Zenoo
         )
         Backend.enqueue_triangle_grad(ax1, ay1, ax2, ay2, ax3, ay3, flat_primitive_shader, b_mode, z)
       else
-        c = Backend.normalize_color(color)
+        c = Backend.normalize_color_into(color, @_col_buf0)
         Backend.enqueue_triangle_flat(
           ax1, ay1, ax2, ay2, ax3, ay3,
           c[0].to_f, c[1].to_f, c[2].to_f, c[3].to_f * af,
@@ -1799,20 +1802,20 @@ module Zenoo
         rot_rad = Math.atan2(dy, dx)
       end
 
-      c_color = Backend.normalize_color(actual_color)
+      c_color = Backend.normalize_color_into(actual_color, @_col_buf0)
 
       b_width = 0.0
       b0 = 0.0; b1 = 0.0; b2 = 0.0; b3 = 0.0
       if border_color
         b_width = (border_width || 1.0).to_f * cur_zoom
-        bc = Backend.normalize_color(border_color)
+        bc = Backend.normalize_color_into(border_color, @_col_buf1)
         b0 = bc[0].to_f; b1 = bc[1].to_f; b2 = bc[2].to_f; b3 = bc[3].to_f * af
       end
 
       s_blur = shadow_blur.to_f * cur_zoom
       s0 = 0.0; s1 = 0.0; s2 = 0.0; s3 = 0.0
       if s_blur > 0.0
-        sc = Backend.normalize_color(shadow_color || DEFAULT_SHADOW_COLOR)
+        sc = Backend.normalize_color_into(shadow_color || DEFAULT_SHADOW_COLOR, @_col_buf2)
         s0 = sc[0].to_f; s1 = sc[1].to_f; s2 = sc[2].to_f; s3 = sc[3].to_f * af
       end
 
@@ -1994,13 +1997,12 @@ module Zenoo
       end
       f_size = 24.0 if f_size <= 0.0
 
-      metrics = target_font.metrics(f_size)
-      ascent = metrics[:ascent]
+      ascent = target_font.ascent_for(f_size)
       af = __alpha_factor(alpha)
       __prepare_text_draw(f_size, color, weight,
                           outline_width.to_f * txt_zoom, outline_color,
                           shadow_blur.to_f * txt_zoom, shadow_color,
-                          shadow_dx.to_f * txt_zoom, shadow_dy.to_f * txt_zoom, sdf, af)
+                          shadow_dx.to_f * txt_zoom, shadow_dy.to_f * txt_zoom, sdf, af, !block.nil?)
 
       Backend.begin_text
 
@@ -2011,7 +2013,7 @@ module Zenoo
       if str.include?("\n")
         lines = str.split("\n", -1)
         line_count = lines.length
-        line_h = line_spacing ? (f_size * line_spacing.to_f) : (metrics[:line_height] || (f_size * 1.2))
+        line_h = line_spacing ? (f_size * line_spacing.to_f) : target_font.line_height_for(f_size)
         total_h = f_size + (line_count - 1) * line_h
 
         cur_base_y = base_y
@@ -2088,37 +2090,40 @@ module Zenoo
     end
 
     def self.__prepare_text_draw(f_size, color, weight, outline_width, outline_color,
-                                 shadow_blur, shadow_color, shadow_dx, shadow_dy, sdf, alpha_f = 1.0)
+                                 shadow_blur, shadow_color, shadow_dx, shadow_dy, sdf, alpha_f = 1.0, has_block = false)
       @_txt_alpha_f = alpha_f
-      txt_c = Backend.normalize_color(color)
-      @_txt_color = txt_c
-      @_txt_color_rgba = [
-        (txt_c[0].to_f * 255.0).round,
-        (txt_c[1].to_f * 255.0).round,
-        (txt_c[2].to_f * 255.0).round,
-        (txt_c[3].to_f * 255.0).round
-      ].freeze
+      txt_c = Backend.normalize_color_into(color, @_col_buf0)
 
       outline_w = outline_width.to_f
       @_txt_outline_w = outline_w
-      out_c = (outline_w > 0.0) ? Backend.normalize_color(outline_color) : ZERO_COLOR_PARAMS
-      @_txt_outline_c = out_c
-      @_txt_outline_c_rgba = if outline_w > 0.0
-                               [
-                                 (out_c[0].to_f * 255.0).round,
-                                 (out_c[1].to_f * 255.0).round,
-                                 (out_c[2].to_f * 255.0).round,
-                                 (out_c[3].to_f * 255.0).round
-                               ].freeze
-                             else
-                               ZERO_COLOR_RGBA
-                             end
+      out_c = (outline_w > 0.0) ? Backend.normalize_color_into(outline_color, @_col_buf1) : ZERO_COLOR_PARAMS
 
       s_blur = shadow_blur.to_f
       s_dx = shadow_dx.to_f
       s_dy = shadow_dy.to_f
-      shd_c = (s_blur > 0.0 || s_dx != 0.0 || s_dy != 0.0) ? Backend.normalize_color(shadow_color || DEFAULT_SHADOW_COLOR) : ZERO_COLOR_PARAMS
-      @_txt_shadow_c = shd_c
+      shd_c = (s_blur > 0.0 || s_dx != 0.0 || s_dy != 0.0) ? Backend.normalize_color_into(shadow_color || DEFAULT_SHADOW_COLOR, @_col_buf2) : ZERO_COLOR_PARAMS
+
+      if has_block
+        @_txt_color = txt_c.equal?(@_col_buf0) ? txt_c.dup : txt_c
+        @_txt_color_rgba = [
+          (txt_c[0].to_f * 255.0).round,
+          (txt_c[1].to_f * 255.0).round,
+          (txt_c[2].to_f * 255.0).round,
+          (txt_c[3].to_f * 255.0).round
+        ].freeze
+        @_txt_outline_c = out_c.equal?(@_col_buf1) ? out_c.dup : out_c
+        @_txt_outline_c_rgba = if outline_w > 0.0
+                                 [
+                                   (out_c[0].to_f * 255.0).round,
+                                   (out_c[1].to_f * 255.0).round,
+                                   (out_c[2].to_f * 255.0).round,
+                                   (out_c[3].to_f * 255.0).round
+                                 ].freeze
+                               else
+                                 ZERO_COLOR_RGBA
+                               end
+        @_txt_shadow_c = shd_c.equal?(@_col_buf2) ? shd_c.dup : shd_c
+      end
 
       s_weight = weight.to_f
       @_txt_weight = s_weight

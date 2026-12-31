@@ -46,8 +46,10 @@ module Zenoo
 
     # ピボット解釈共通ヘルパー
     # @api private
+    DEFAULT_PIVOT = [0.5, 0.5].freeze
+
     def self.parse_pivot(val)
-      return [0.5, 0.5] if val.nil?
+      return DEFAULT_PIVOT if val.nil?
       if val.is_a?(Array)
         raise ArgumentError, "pivot array must not be empty" if val.empty?
         return [val[0].to_f, (val[1] || val[0]).to_f]
