@@ -170,8 +170,14 @@ COLOR_TEXT_GRAY    = Color.new(140, 140, 140)
 COLOR_PURPLE       = Color.new(210, 60, 255)
 COLOR_EXP_GREEN    = Color.new(50, 255, 130)
 COLOR_HEART_RED    = Color.new(255, 70, 90)
-COLOR_EXP_BAR_BG   = Color.new(30, 40, 35)
-COLOR_BOSS_HP      = Color.new(255, 60, 100)
+COLOR_EXP_BAR_BG      = Color.new(30, 40, 35)
+COLOR_BOSS_HP         = Color.new(255, 60, 100)
+COLOR_GOLD            = Color.new(255, 215, 60)
+COLOR_MAGENTA         = Color.new(255, 70, 210)
+COLOR_OVERDRIVE_BG    = Color.new(58, 42, 16, 235)
+COLOR_OVERDRIVE_HOVER = Color.new(100, 70, 22, 245)
+COLOR_CRIMSON         = Color.new(185, 18, 48)
+COLOR_DARK_CORE       = Color.new(45, 5, 20)
 
 # 画面 (タイトル / プレイ / ポーズ / レベルアップ / リザルト) は Zenoo::Scene で管理
 # → 末尾の「7. シーン」を参照
@@ -196,6 +202,8 @@ class Sfx
   BOSS_KILL = 7
   HEAL      = 8
   SELECT    = 9
+  LIGHTNING = 10
+  OVERDRIVE = 11
 
   def initialize
     @sounds = [
@@ -208,10 +216,12 @@ class Sfx
       SoundEffect.sweep(320, 50, 0.30, wave: :sawtooth, volume: 0.50),
       SoundEffect.noise(0.90, volume: 0.70, release: 0.70),
       SoundEffect.sweep(600, 1000, 0.20, wave: :triangle, volume: 0.35),
-      SoundEffect.tone(880, 0.04, wave: :square, volume: 0.15)
+      SoundEffect.tone(880, 0.04, wave: :square, volume: 0.15),
+      SoundEffect.sweep(2400, 420, 0.09, wave: :sawtooth, volume: 0.20),
+      SoundEffect.sweep(300, 1800, 0.50, wave: :square, volume: 0.35)
     ]
     # 同一フレームでの多重再生を防ぐクールダウン (フレーム数)
-    @cooldowns = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    @cooldowns = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
   end
 
   def tick
@@ -354,8 +364,12 @@ class GameParticleVfx
   end
 
   # オービター旋回刃の光の残像
-  def emit_orbiter_trail(x, y)
-    @star_emitter.burst(1, x: x, y: y, color: Color::CYAN, speed: 0.5, size: 9.0, lifetime: 16.8)
+  def emit_orbiter_trail(x, y, is_super = false)
+    if is_super
+      @star_emitter.burst(1, x: x, y: y, color: COLOR_MAGENTA, speed: 0.8, size: 12.0, lifetime: 18.0)
+    else
+      @star_emitter.burst(1, x: x, y: y, color: Color::CYAN, speed: 0.5, size: 9.0, lifetime: 16.8)
+    end
   end
 
   # 敵への弾着弾スパーク
@@ -379,6 +393,34 @@ class GameParticleVfx
     @poly_emitter.burst(45, x: x, y: y, color: Color::RED, speed: 5.0, size: 13.0, lifetime: 39.0)
     @spark_emitter.burst(35, x: x, y: y, color: COLOR_ORANGE, speed: 7.67, size: 9.0, lifetime: 27.0)
     @ring_emitter.burst(1, x: x, y: y, color: COLOR_ORANGE, size: 18.0, lifetime: 19.2)
+  end
+
+  # 超強化ミサイル広域爆発
+  def emit_super_missile_explosion(x, y)
+    @poly_emitter.burst(75, x: x, y: y, color: COLOR_MAGENTA, speed: 6.5, size: 16.0, lifetime: 45.0)
+    @spark_emitter.burst(60, x: x, y: y, color: COLOR_GOLD, speed: 9.5, size: 11.0, lifetime: 30.0)
+    @star_emitter.burst(20, x: x, y: y, color: Color::WHITE, speed: 6.0, size: 18.0, lifetime: 36.0)
+    @ring_emitter.burst(2, x: x, y: y, color: COLOR_MAGENTA, size: 28.0, lifetime: 24.0)
+  end
+
+  # 速度超強化のファントム衝撃波
+  def emit_phantom_pulse(x, y)
+    @ring_emitter.burst(2, x: x, y: y, color: Color::CYAN, size: 24.0, lifetime: 22.0)
+    @spark_emitter.burst(28, x: x, y: y, color: Color::CYAN, speed: 8.5, size: 9.5, lifetime: 24.0)
+    @poly_emitter.burst(18, x: x, y: y, color: Color::GREEN, speed: 5.5, size: 11.0, lifetime: 28.0)
+  end
+
+  # 重力シンギュラリティ電撃着弾
+  def emit_lightning_hit(x, y)
+    @spark_emitter.burst(16, x: x, y: y, color: COLOR_PURPLE, speed: 6.5, size: 8.5, lifetime: 18.0)
+    @star_emitter.burst(8, x: x, y: y, color: Color::CYAN, speed: 3.5, size: 14.0, lifetime: 22.0)
+  end
+
+  # 超強化 (OVERDRIVE) 解放演出
+  def emit_overdrive_unlock(x, y)
+    @star_emitter.burst(90, x: x, y: y, color: COLOR_GOLD, speed: 7.0, size: 22.0, lifetime: 60.0)
+    @spark_emitter.burst(70, x: x, y: y, color: COLOR_MAGENTA, speed: 9.0, size: 11.0, lifetime: 42.0)
+    @ring_emitter.burst(3, x: x, y: y, color: COLOR_GOLD, size: 30.0, lifetime: 30.0)
   end
 
   # 敵撃破時のポリゴン飛散 (通常 / エリート / ボス)
@@ -455,6 +497,58 @@ class DamageText
   end
 end
 
+# 重力シンギュラリティが放つ連鎖電撃アーク演出
+class LightningArc
+  def initialize(x1, y1, x2, y2)
+    @x1 = x1.to_f
+    @y1 = y1.to_f
+    @x2 = x2.to_f
+    @y2 = y2.to_f
+
+    dx = @x2 - @x1
+    dy = @y2 - @y1
+    len = Math.sqrt(dx * dx + dy * dy)
+    if len > 0.001
+      nx = -dy / len
+      ny = dx / len
+    else
+      nx = 0.0
+      ny = 0.0
+    end
+
+    j1 = (rand(45) - 22).to_f
+    j2 = (rand(45) - 22).to_f
+    @mx1 = @x1 + dx * 0.33 + nx * j1
+    @my1 = @y1 + dy * 0.33 + ny * j1
+    @mx2 = @x1 + dx * 0.66 + nx * j2
+    @my2 = @y1 + dy * 0.66 + ny * j2
+    @life = 10
+    @vanished = false
+  end
+
+  def vanish
+    @vanished = true
+  end
+
+  def vanished?
+    @vanished
+  end
+
+  def update
+    @life -= 1
+    vanish if @life <= 0
+  end
+
+  def draw
+    Window.draw_line(@x1, @y1, @mx1, @my1, color: COLOR_PURPLE, width: 6.0)
+    Window.draw_line(@mx1, @my1, @mx2, @my2, color: COLOR_PURPLE, width: 6.0)
+    Window.draw_line(@mx2, @my2, @x2, @y2, color: COLOR_PURPLE, width: 6.0)
+    Window.draw_line(@x1, @y1, @mx1, @my1, color: Color::WHITE, width: 2.0)
+    Window.draw_line(@mx1, @my1, @mx2, @my2, color: Color::WHITE, width: 2.0)
+    Window.draw_line(@mx2, @my2, @x2, @y2, color: Color::WHITE, width: 2.0)
+  end
+end
+
 # ==========================================
 # 2. 弾 & 近接武器 (Bullet, Missile, Orbiter)
 # ==========================================
@@ -465,25 +559,85 @@ class Bullet < Sprite
   def vy=(v); @vy = v; end
   def damage; @damage; end
   def damage=(v); @damage = v; end
+  def pierce; @pierce; end
+  def pierce=(v); @pierce = v; end
+  def kind; @kind; end
+  def kind=(v); @kind = v; end
+  def hit_color; @hit_color; end
+  def hit_color=(v); @hit_color = v; end
 
-  def initialize(x, y, angle, speed = 16.0, damage = 1)
+  def initialize(x, y, angle, speed = 16.0, damage = 1, pierce: 0, kind: :normal, max_dist: 1400.0)
     super(x, y, anchor: :center, pivot: :center)
-    @vx = speed * Math.cos(angle)
-    @vy = speed * Math.sin(angle)
+    @dir_x = Math.cos(angle)
+    @dir_y = Math.sin(angle)
+    @speed = speed
+    @vx = speed * @dir_x
+    @vy = speed * @dir_y
     @damage = damage
+    @pierce = pierce
+    @kind = kind
+    @max_dist = max_dist
     @traveled = 0.0
-    set_collider(:circle, radius: 2.5)
+    @hit_enemies = nil
+
+    case kind
+    when :laser
+      @hit_color = Color::CYAN
+      set_collider(:circle, radius: 7.0)
+    when :plasma
+      @hit_color = COLOR_GOLD
+      set_collider(:circle, radius: 5.5)
+    when :overclock
+      @hit_color = COLOR_GOLD
+      set_collider(:circle, radius: 3.5)
+    else
+      @hit_color = Color::YELLOW
+      set_collider(:circle, radius: 2.5)
+    end
+  end
+
+  def already_hit?(e)
+    return false unless @hit_enemies
+    i = 0
+    len = @hit_enemies.length
+    while i < len
+      return true if @hit_enemies[i] == e
+      i += 1
+    end
+    false
+  end
+
+  def record_hit(e)
+    @hit_enemies ||= []
+    @hit_enemies << e
+    @pierce -= 1
   end
 
   def update
     self.x += @vx
     self.y += @vy
-    @traveled += 16.0
-    vanish if @traveled > 1400.0
+    @traveled += @speed
+    vanish if @traveled > @max_dist
   end
 
   def draw
-    Window.draw_rect(self.x - 2.5, self.y - 2.5, 5.0, 5.0, color: Color::CYAN)
+    case @kind
+    when :laser
+      x1 = self.x - @dir_x * 18.0
+      y1 = self.y - @dir_y * 18.0
+      x2 = self.x + @dir_x * 12.0
+      y2 = self.y + @dir_y * 12.0
+      Window.draw_line(x1, y1, x2, y2, color: Color::CYAN, width: 7.0)
+      Window.draw_line(x1, y1, x2, y2, color: Color::WHITE, width: 3.0)
+    when :plasma
+      Window.draw_rect(self.x - 5.5, self.y - 5.5, 11.0, 11.0, color: COLOR_GOLD)
+      Window.draw_rect(self.x - 2.5, self.y - 2.5, 5.0, 5.0, color: Color::WHITE)
+    when :overclock
+      Window.draw_rect(self.x - 3.5, self.y - 3.5, 7.0, 7.0, color: COLOR_GOLD)
+      Window.draw_rect(self.x - 1.5, self.y - 1.5, 3.0, 3.0, color: Color::WHITE)
+    else
+      Window.draw_rect(self.x - 2.5, self.y - 2.5, 5.0, 5.0, color: Color::CYAN)
+    end
   end
 end
 
@@ -497,19 +651,38 @@ class Missile < Sprite
   def damage=(v); @damage = v; end
   def exploded; @exploded; end
   def exploded=(v); @exploded = v; end
+  def blast_radius; @blast_radius; end
+  def blast_radius=(v); @blast_radius = v; end
+  def is_super; @is_super; end
+  def is_super=(v); @is_super = v; end
 
-  def initialize(x, y, target_x, target_y)
+  def initialize(x, y, target_x, target_y, is_super: false, launch_angle: nil)
     super(x, y, anchor: :center, pivot: :center)
     dx = target_x - x
     dy = target_y - y
-    angle = Math.atan2(dy, dx)
-    @speed = 10.0
+    angle = launch_angle || Math.atan2(dy, dx)
+    @is_super = is_super
+    if is_super
+      @speed = 13.0
+      @max_speed = 14.0
+      @turn_accel = 1.1
+      @damage = 10
+      @blast_radius = 95.0
+      @life = 100
+      col_r = 6.0
+    else
+      @speed = 10.0
+      @max_speed = 11.0
+      @turn_accel = 0.7
+      @damage = 12
+      @blast_radius = 65.0
+      @life = 90
+      col_r = 4.0
+    end
     @vx = @speed * Math.cos(angle)
     @vy = @speed * Math.sin(angle)
-    @damage = 12
-    @life = 90
     @exploded = false
-    set_collider(:circle, radius: 4.0)
+    set_collider(:circle, radius: col_r)
   end
 
   def update(enemies, vfx = nil)
@@ -535,18 +708,22 @@ class Missile < Sprite
 
     if nearest
       angle = Math.atan2(nearest.y - self.y, nearest.x - self.x)
-      @vx += Math.cos(angle) * 0.7
-      @vy += Math.sin(angle) * 0.7
+      @vx += Math.cos(angle) * @turn_accel
+      @vy += Math.sin(angle) * @turn_accel
       speed = Math.sqrt(@vx * @vx + @vy * @vy)
-      if speed > 11.0
-        @vx = (@vx / speed) * 11.0
-        @vy = (@vy / speed) * 11.0
+      if speed > @max_speed
+        @vx = (@vx / speed) * @max_speed
+        @vy = (@vy / speed) * @max_speed
       end
     end
 
     self.x += @vx
     self.y += @vy
-    vfx.emit_thruster(self.x, self.y, Math.atan2(-@vy, -@vx), COLOR_ORANGE, 6.5) if vfx
+    if vfx
+      trail_color = @is_super ? COLOR_MAGENTA : COLOR_ORANGE
+      trail_size = @is_super ? 9.0 : 6.5
+      vfx.emit_thruster(self.x, self.y, Math.atan2(-@vy, -@vx), trail_color, trail_size)
+    end
   end
 
   def explode
@@ -555,7 +732,12 @@ class Missile < Sprite
   end
 
   def draw
-    Window.draw_rect(self.x - 4.0, self.y - 4.0, 8.0, 8.0, color: Color::RED)
+    if @is_super
+      Window.draw_rect(self.x - 6.0, self.y - 6.0, 12.0, 12.0, color: COLOR_MAGENTA)
+      Window.draw_rect(self.x - 3.0, self.y - 3.0, 6.0, 6.0, color: COLOR_GOLD)
+    else
+      Window.draw_rect(self.x - 4.0, self.y - 4.0, 8.0, 8.0, color: Color::RED)
+    end
   end
 end
 
@@ -563,16 +745,19 @@ end
 class Orbiter < Sprite
   def damage; @damage; end
   def damage=(v); @damage = v; end
+  def is_super; @is_super; end
+  def is_super=(v); @is_super = v; end
 
-  def initialize(index, total)
+  def initialize(index, total, radius: 125.0, speed: 0.08, damage: 2, hit_radius: 6.0, is_super: false)
     super(0.0, 0.0, anchor: :center, pivot: :center)
     @index = index
     @total = total
-    @radius = 125.0
+    @radius = radius
     @angle_rad = index * (2.0 * Math::PI / total)
-    @speed = 0.08
-    @damage = 2
-    set_collider(:circle, radius: 6.0)
+    @speed = speed
+    @damage = damage
+    @is_super = is_super
+    set_collider(:circle, radius: hit_radius)
   end
 
   def update(px, py)
@@ -582,8 +767,15 @@ class Orbiter < Sprite
   end
 
   def draw
-    Window.draw_rect(self.x - 6.0, self.y - 6.0, 12.0, 12.0, color: Color::CYAN)
-    Window.draw_rect(self.x - 3.0, self.y - 3.0, 6.0, 6.0, color: Color::WHITE)
+    if @is_super
+      Window.draw_rect(self.x - 11.0, self.y - 4.0, 22.0, 8.0, color: COLOR_MAGENTA)
+      Window.draw_rect(self.x - 4.0, self.y - 11.0, 8.0, 22.0, color: COLOR_MAGENTA)
+      Window.draw_rect(self.x - 6.0, self.y - 6.0, 12.0, 12.0, color: Color::CYAN)
+      Window.draw_rect(self.x - 3.0, self.y - 3.0, 6.0, 6.0, color: Color::WHITE)
+    else
+      Window.draw_rect(self.x - 6.0, self.y - 6.0, 12.0, 12.0, color: Color::CYAN)
+      Window.draw_rect(self.x - 3.0, self.y - 3.0, 6.0, 6.0, color: Color::WHITE)
+    end
   end
 end
 
@@ -605,7 +797,7 @@ class Item < Sprite
     set_collider(:circle, radius: 28.0) # 自機(12.0) + アイテム(28.0) = 40.0 で取得
   end
 
-  def update(px, py, magnet_radius)
+  def update(px, py, magnet_radius, magnet_overdrive = false)
     @life -= 1
     if @life <= 0
       vanish
@@ -618,7 +810,7 @@ class Item < Sprite
     if dist_sq < magnet_radius * magnet_radius
       dist = Math.sqrt(dist_sq)
       if dist > 0.1
-        speed = 14.0
+        speed = magnet_overdrive ? 28.0 : 14.0
         self.x += (dx / dist) * speed
         self.y += (dy / dist) * speed
       end
@@ -679,7 +871,7 @@ class Enemy < Sprite
   def self.init_atlas
     return if @atlas
 
-    @atlas = Image.new(512, 512)
+    @atlas = Image.new(1024, 1024)
     @sprites = {}
 
     configs = {
@@ -703,6 +895,96 @@ class Enemy < Sprite
       bake_enemy_poly(s_flash, cfg[:sides], cfg[:radius], Color::WHITE, line_w)
 
       @sprites[type] = { false => s_normal, true => s_flash }
+    end
+
+    # 5分専用ボス: 12芒星スパイク型 (:overlord)
+    ov_size = 280
+    ov_y = 432
+    ov_normal = @atlas.sub_image(0, ov_y, ov_size, ov_size)
+    bake_overlord_star(ov_normal, COLOR_CRIMSON, COLOR_DARK_CORE, COLOR_GOLD, COLOR_GOLD, COLOR_ORANGE)
+
+    ov_flash = @atlas.sub_image(ov_size, ov_y, ov_size, ov_size)
+    bake_overlord_star(ov_flash, Color::WHITE, Color::WHITE, Color::WHITE, Color::WHITE, Color::WHITE)
+
+    @sprites[:overlord] = { false => ov_normal, true => ov_flash }
+  end
+
+  def self.bake_overlord_star(slot, fill_color, inner_color, core_color, edge_color, accent_color)
+    Image.render_to(slot) do
+      Window.clear(Color.new(0, 0, 0, 0))
+      cx = slot.width * 0.5
+      cy = slot.height * 0.5
+
+      # 1. 12芒星 (24頂点: 外半径 130 / 内半径 82)
+      spikes = 12
+      total_v = spikes * 2
+      step = 2.0 * Math::PI / total_v
+      verts = []
+      total_v.times do |i|
+        a = i * step
+        r = (i % 2 == 0) ? 130.0 : 82.0
+        verts << [cx + r * Math.cos(a), cy + r * Math.sin(a)]
+      end
+      total_v.times do |i|
+        v1 = verts[i]
+        v2 = verts[(i + 1) % total_v]
+        Window.draw_triangle(cx, cy, v2[0], v2[1], v1[0], v1[1], color: fill_color)
+      end
+
+      # 2. 内側12角形フレーム (半径 62)
+      inner_step = 2.0 * Math::PI / spikes
+      inner_verts = []
+      spikes.times do |i|
+        a = i * inner_step
+        inner_verts << [cx + 62.0 * Math.cos(a), cy + 62.0 * Math.sin(a)]
+      end
+      spikes.times do |i|
+        v1 = inner_verts[i]
+        v2 = inner_verts[(i + 1) % spikes]
+        Window.draw_triangle(cx, cy, v2[0], v2[1], v1[0], v1[1], color: inner_color)
+      end
+
+      # 3. 中心6角形コア (半径 32)
+      core_sides = 6
+      core_step = 2.0 * Math::PI / core_sides
+      core_verts = []
+      core_sides.times do |i|
+        a = i * core_step
+        core_verts << [cx + 32.0 * Math.cos(a), cy + 32.0 * Math.sin(a)]
+      end
+      core_sides.times do |i|
+        v1 = core_verts[i]
+        v2 = core_verts[(i + 1) % core_sides]
+        Window.draw_triangle(cx, cy, v2[0], v2[1], v1[0], v1[1], color: core_color)
+      end
+
+      # 4. 中心核 (半径 13)
+      nuc_sides = 8
+      nuc_step = 2.0 * Math::PI / nuc_sides
+      nuc_verts = []
+      nuc_sides.times do |i|
+        a = i * nuc_step
+        nuc_verts << [cx + 13.0 * Math.cos(a), cy + 13.0 * Math.sin(a)]
+      end
+      nuc_sides.times do |i|
+        v1 = nuc_verts[i]
+        v2 = nuc_verts[(i + 1) % nuc_sides]
+        Window.draw_triangle(cx, cy, v2[0], v2[1], v1[0], v1[1], color: Color::WHITE)
+      end
+
+      # 5. 外周24辺の縁取り
+      total_v.times do |i|
+        v1 = verts[i]
+        v2 = verts[(i + 1) % total_v]
+        Window.draw_line(v1[0], v1[1], v2[0], v2[1], color: edge_color, width: 3.5)
+      end
+
+      # 6. 内側の12個の谷頂点同士を結ぶ幾何学ライン
+      spikes.times do |i|
+        v1 = verts[i * 2 + 1]
+        v2 = verts[((i + 1) % spikes) * 2 + 1]
+        Window.draw_line(v1[0], v1[1], v2[0], v2[1], color: accent_color, width: 1.5)
+      end
     end
   end
 
@@ -734,7 +1016,7 @@ class Enemy < Sprite
     end
   end
 
-  def initialize(px, py, type = :normal, hp_mult = 1.0, spawn_ang = nil)
+  def initialize(px, py, type = :normal, hp_mult = 1.0, spawn_ang = nil, speed_mult = 1.0)
     # 全方位楕円リングスポーン (カメラ外周 360 度から包囲進軍)
     spawn_ang ||= rand(360) * (Math::PI / 180.0)
     rx = 750.0 + rand(120).to_f
@@ -781,6 +1063,17 @@ class Enemy < Sprite
       @score_value = 300
       @is_boss = true
       @hit_radius = @radius * Math.cos(Math::PI / @sides)
+    when :overlord
+      @sides = 12
+      @radius = 130.0
+      base_hp = 320
+      @hp = [(base_hp * hp_mult).round, 320].max
+      @max_hp = @hp
+      @base_speed = 1.65
+      @color = COLOR_CRIMSON
+      @score_value = 1000
+      @is_boss = true
+      @hit_radius = 96.0
     else
       @sides = 4
       @radius = 27.0
@@ -794,7 +1087,7 @@ class Enemy < Sprite
     end
 
     # 速度の個体差 (±15% のゆらぎ: 前後の重なり分散)
-    @speed = @is_boss ? @base_speed : (@base_speed * (0.85 + rand(31) * 0.01))
+    @speed = @is_boss ? (@base_speed * speed_mult) : (@base_speed * speed_mult * (0.85 + rand(31) * 0.01))
 
     set_collider(:circle, radius: @hit_radius)
   end
@@ -805,7 +1098,7 @@ class Enemy < Sprite
   end
 
   # 画面外遠方に置き去りにされた敵を、回収位置と自機から計算して逆方向（逃げ先の前方）に即座に再配置
-  def relocate_opposite(px, py, hp_mult = 1.0)
+  def relocate_opposite(px, py, hp_mult = 1.0, speed_mult = 1.0)
     # 敵から自機へ向かうベクトル（自機から見て敵の真逆方向）
     opposite_ang = Math.atan2(py - self.y, px - self.x)
     ang = opposite_ang + (rand(91) - 45) * (Math::PI / 180.0)
@@ -821,6 +1114,7 @@ class Enemy < Sprite
               end
     @hp = [base_hp, (base_hp * hp_mult).round, hp_mult.to_i].max
     @max_hp = @hp
+    @speed = @base_speed * speed_mult * (0.85 + rand(31) * 0.01)
     @flash = 0
     self.image = Enemy.sprites[@type][false]
   end
@@ -829,7 +1123,7 @@ class Enemy < Sprite
     angle_rad = Math.atan2(py - self.y, px - self.x)
     self.x += @speed * Math.cos(angle_rad)
     self.y += @speed * Math.sin(angle_rad)
-    @rotation += 0.03
+    @rotation += (@type == :overlord ? 0.045 : 0.03)
     self.angle = @rotation * (180.0 / Math::PI)
     if @flash > 0
       @flash -= 1
@@ -842,12 +1136,24 @@ class Enemy < Sprite
 
     if (@max_hp > 1 && @hp < @max_hp) || @is_boss
       bar_w = @radius * 2.0
-      bar_h = @is_boss ? 10.0 : 6.0
+      bar_h = if @type == :overlord
+                12.0
+              elsif @is_boss
+                10.0
+              else
+                6.0
+              end
       bar_y = self.y - @radius - (@is_boss ? 24.0 : 16.0)
       hp_ratio = @hp.to_f / @max_hp
       hp_ratio = 0.0 if hp_ratio < 0.0
       Window.draw_rect(self.x - bar_w * 0.5, bar_y, bar_w, bar_h, color: COLOR_HP_GRAY, z: 1.0)
-      hp_color = @is_boss ? COLOR_BOSS_HP : Color::GREEN
+      hp_color = if @type == :overlord
+                   COLOR_GOLD
+                 elsif @is_boss
+                   COLOR_BOSS_HP
+                 else
+                   Color::GREEN
+                 end
       Window.draw_rect(self.x - bar_w * 0.5, bar_y, bar_w * hp_ratio, bar_h, color: hp_color, z: 1.0)
     end
   end
@@ -897,6 +1203,16 @@ class Player < Sprite
   def fired=(v); @fired = v; end
   def hit_radius; @hit_radius; end
   def hit_radius=(v); @hit_radius = v; end
+  def shape_overdrive; @shape_overdrive; end
+  def shape_overdrive=(v); @shape_overdrive = v; end
+  def speed_overdrive; @speed_overdrive; end
+  def speed_overdrive=(v); @speed_overdrive = v; end
+  def fire_rate_overdrive; @fire_rate_overdrive; end
+  def fire_rate_overdrive=(v); @fire_rate_overdrive = v; end
+  def magnet_overdrive; @magnet_overdrive; end
+  def magnet_overdrive=(v); @magnet_overdrive = v; end
+  def phantom_pulse_ready; @phantom_pulse_ready; end
+  def phantom_pulse_ready=(v); @phantom_pulse_ready = v; end
 
   def rebuild_shape
     # 正三角形 (外接半径 42.0) の内接円 (21.0) 程度のコンパクトな当たり判定
@@ -925,6 +1241,15 @@ class Player < Sprite
     @exp = 0
     @level = 1
     @fired = false  # このフレームにメインショットを撃ったか (効果音用)
+    @shape_overdrive = false
+    @speed_overdrive = false
+    @fire_rate_overdrive = false
+    @magnet_overdrive = false
+    @phantom_pulse_ready = false
+    @phantom_dist = 0.0
+    @afterimages = []
+    @afterimage_timer = 0
+    @omega_rot = 0.0
     @input_mode = Input.gamepad_connected?(0) ? :gamepad : :mouse
     @last_mouse_x = Input.mouse_x
     @last_mouse_y = Input.mouse_y
@@ -933,12 +1258,12 @@ class Player < Sprite
 
   # 次のレベルに必要な経験値 (レベルが上がるにつれて段階的に増加)
   def exp_to_next
-    # 初期は50、序盤はテンポよく上がり、敵大群が押し寄せるLv10以降は必要量を増やして連続停止を緩和
+    # 序盤(Lv1〜8)は立ち上がりやすく、中盤以降は必要量を大きく増やして連続中断と早期カンストを防ぐ
     lv = @level - 1
-    req = 50 + lv * 40 + (lv * lv * 4)
-    if @level > 10
-      extra = @level - 10
-      req += extra * 100 + (extra * extra * 12)
+    req = 70 + lv * 70 + (lv * lv * 8)
+    if @level > 8
+      extra = @level - 8
+      req += extra * 220 + (extra * extra * 22)
     end
     req
   end
@@ -948,14 +1273,24 @@ class Player < Sprite
     return false if @invincible > 0
     @hp -= amount
     @hp = 0 if @hp < 0
-    @invincible = 45
+    @invincible = @speed_overdrive ? 55 : 45
     true
   end
 
   def rebuild_orbiters
     @orbiters = []
-    @orbiter_count.times do |i|
-      @orbiters << Orbiter.new(i, @orbiter_count)
+    if @orbiter_count >= 5
+      # 超強化: 内周3枚 (逆回転) + 外周5枚 (正回転) の二重ブレード旋回
+      3.times do |i|
+        @orbiters << Orbiter.new(i, 3, radius: 115.0, speed: -0.08, damage: 1, hit_radius: 8.0, is_super: true)
+      end
+      5.times do |i|
+        @orbiters << Orbiter.new(i, 5, radius: 170.0, speed: 0.09, damage: 2, hit_radius: 9.0, is_super: true)
+      end
+    else
+      @orbiter_count.times do |i|
+        @orbiters << Orbiter.new(i, @orbiter_count)
+      end
     end
   end
 
@@ -1064,12 +1399,46 @@ class Player < Sprite
     end
     self.angle = @rotation * (180.0 / Math::PI)
 
+    @rotation_prev = @rotation
+    @omega_rot -= 0.04
+
     # 移動時のジェット推進パーティクル
-    if (self.x - prev_x).abs > 0.1 || (self.y - prev_y).abs > 0.1
+    move_dx = self.x - prev_x
+    move_dy = self.y - prev_y
+    if move_dx.abs > 0.1 || move_dy.abs > 0.1
       rear_ang = @rotation + Math::PI
       tx = self.x + (@radius * 0.45) * Math.cos(rear_ang)
       ty = self.y + (@radius * 0.45) * Math.sin(rear_ang)
       vfx.emit_thruster(tx, ty, rear_ang, Color::CYAN, 6.0)
+    end
+
+    # 速度超強化: 残像記録 & 一定距離ごとのファントム衝撃波チャージ
+    if @speed_overdrive
+      move_dist = Math.sqrt(move_dx * move_dx + move_dy * move_dy)
+      if move_dist > 0.1
+        @phantom_dist += move_dist
+        if @phantom_dist >= 260.0
+          @phantom_dist -= 260.0
+          @phantom_pulse_ready = true
+        end
+        @afterimage_timer += 1
+        if @afterimage_timer >= 2
+          @afterimage_timer = 0
+          @afterimages.shift if @afterimages.size >= 5
+          @afterimages << [prev_x, prev_y, @rotation, 12]
+        end
+      end
+
+      kept = []
+      i = 0
+      len = @afterimages.length
+      while i < len
+        img = @afterimages[i]
+        img[3] -= 1
+        kept << img if img[3] > 0
+        i += 1
+      end
+      @afterimages = kept
     end
 
     # メインショット発射
@@ -1085,7 +1454,6 @@ class Player < Sprite
     if @missile_level > 0
       @missile_timer -= 1
       if @missile_timer <= 0
-        @missile_timer = 45 - (@missile_level * 5)
         nearest_enemy = nil
         min_dist_sq = 1_000_000_000.0
         enemies.each do |e|
@@ -1098,8 +1466,20 @@ class Player < Sprite
             nearest_enemy = e
           end
         end
-        if nearest_enemy
-          missiles << Missile.new(self.x, self.y, nearest_enemy.x, nearest_enemy.y)
+        if @missile_level >= 4
+          @missile_timer = 34
+          if nearest_enemy
+            base_ang = Math.atan2(nearest_enemy.y - self.y, nearest_enemy.x - self.x)
+            offsets = [-0.45, 0.0, 0.45]
+            offsets.each do |off|
+              missiles << Missile.new(self.x, self.y, nearest_enemy.x, nearest_enemy.y, is_super: true, launch_angle: base_ang + off)
+            end
+          end
+        else
+          @missile_timer = 45 - (@missile_level * 5)
+          if nearest_enemy
+            missiles << Missile.new(self.x, self.y, nearest_enemy.x, nearest_enemy.y)
+          end
         end
       end
     end
@@ -1107,43 +1487,66 @@ class Player < Sprite
     # オービター更新 & 軌跡パーティクル
     @orbiters.each do |orb|
       orb.update(self.x, self.y)
-      vfx.emit_orbiter_trail(orb.x, orb.y)
+      vfx.emit_orbiter_trail(orb.x, orb.y, orb.is_super)
     end
   end
 
   def fire_shots(bullets, vfx)
+    spd_bonus = @fire_rate_overdrive ? 5.0 : 0.0
+    max_dist = @fire_rate_overdrive ? 1150.0 : 1400.0
+
     # 1. 正面頂点からのショット (shot_level に応じた WAY 拡散)
     front_ang = @rotation
     front_vx = self.x + @radius * Math.cos(front_ang)
     front_vy = self.y + @radius * Math.sin(front_ang)
 
-    front_angles = []
-    case @shot_level
-    when 1
-      front_angles << front_ang
-    when 2
-      front_angles << (front_ang - 0.15)
-      front_angles << (front_ang + 0.15)
-    when 3
-      front_angles << (front_ang - 0.25)
-      front_angles << front_ang
-      front_angles << (front_ang + 0.25)
-    when 4
-      front_angles << (front_ang - 0.35)
-      front_angles << (front_ang - 0.15)
-      front_angles << (front_ang + 0.15)
-      front_angles << (front_ang + 0.35)
-    else # 5以上
-      front_angles << (front_ang - 0.4)
-      front_angles << (front_ang - 0.2)
-      front_angles << front_ang
-      front_angles << (front_ang + 0.2)
-      front_angles << (front_ang + 0.4)
-    end
+    if @shot_level >= 6
+      # 超強化: HYPER NOVA 7-WAY (中央1本は貫通レーザー、中間2本は貫通プラズマ、外側4本は通常/オーバークロック弾)
+      bullets << Bullet.new(front_vx, front_vy, front_ang, 22.0 + spd_bonus, 2, pierce: 2, kind: :laser, max_dist: max_dist)
+      vfx.emit_muzzle(front_vx, front_vy, front_ang)
 
-    front_angles.each do |ang|
-      bullets << Bullet.new(front_vx, front_vy, ang)
-      vfx.emit_muzzle(front_vx, front_vy, ang)
+      plasma_angles = [front_ang - 0.14, front_ang + 0.14]
+      plasma_angles.each do |ang|
+        bullets << Bullet.new(front_vx, front_vy, ang, 20.0 + spd_bonus, 1, pierce: 1, kind: :plasma, max_dist: max_dist)
+        vfx.emit_muzzle(front_vx, front_vy, ang)
+      end
+
+      outer_kind = @fire_rate_overdrive ? :overclock : :normal
+      outer_angles = [front_ang - 0.38, front_ang - 0.26, front_ang + 0.26, front_ang + 0.38]
+      outer_angles.each do |ang|
+        bullets << Bullet.new(front_vx, front_vy, ang, 18.0 + spd_bonus, 1, pierce: 0, kind: outer_kind, max_dist: max_dist)
+        vfx.emit_muzzle(front_vx, front_vy, ang)
+      end
+    else
+      front_angles = []
+      case @shot_level
+      when 1
+        front_angles << front_ang
+      when 2
+        front_angles << (front_ang - 0.15)
+        front_angles << (front_ang + 0.15)
+      when 3
+        front_angles << (front_ang - 0.25)
+        front_angles << front_ang
+        front_angles << (front_ang + 0.25)
+      when 4
+        front_angles << (front_ang - 0.35)
+        front_angles << (front_ang - 0.15)
+        front_angles << (front_ang + 0.15)
+        front_angles << (front_ang + 0.35)
+      else # 5
+        front_angles << (front_ang - 0.4)
+        front_angles << (front_ang - 0.2)
+        front_angles << front_ang
+        front_angles << (front_ang + 0.2)
+        front_angles << (front_ang + 0.4)
+      end
+
+      front_kind = @fire_rate_overdrive ? :overclock : :normal
+      front_angles.each do |ang|
+        bullets << Bullet.new(front_vx, front_vy, ang, 16.0 + spd_bonus, 1, kind: front_kind, max_dist: max_dist)
+        vfx.emit_muzzle(front_vx, front_vy, ang)
+      end
     end
 
     # 2. 正面以外の各頂点からも発射 (三角形なら残り2頂点、四角形なら残り3頂点...)
@@ -1153,13 +1556,58 @@ class Player < Sprite
         ang = @rotation + i.to_f * (2.0 * Math::PI / @sides.to_f)
         vx = self.x + @radius * Math.cos(ang)
         vy = self.y + @radius * Math.sin(ang)
-        bullets << Bullet.new(vx, vy, ang)
+        if @shape_overdrive
+          bullets << Bullet.new(vx, vy, ang, 18.0 + spd_bonus, 1, pierce: 1, kind: :plasma, max_dist: max_dist)
+        elsif @fire_rate_overdrive
+          bullets << Bullet.new(vx, vy, ang, 16.0 + spd_bonus, 1, kind: :overclock, max_dist: max_dist)
+        else
+          bullets << Bullet.new(vx, vy, ang)
+        end
         vfx.emit_muzzle(vx, vy, ang)
       end
     end
   end
 
   def draw
+    # 速度超強化の残像描画
+    if @speed_overdrive && @afterimages.size > 0
+      @afterimages.each do |img|
+        ax = img[0]
+        ay = img[1]
+        arot = img[2]
+        alpha = img[3] * 14
+        alpha = 200 if alpha > 200
+        ghost_color = Color.new(60, 240, 255, alpha)
+        @sides.times do |i|
+          a1 = arot + i * (2.0 * Math::PI / @sides)
+          a2 = arot + ((i + 1) % @sides) * (2.0 * Math::PI / @sides)
+          x1 = ax + @radius * Math.cos(a1)
+          y1 = ay + @radius * Math.sin(a1)
+          x2 = ax + @radius * Math.cos(a2)
+          y2 = ay + @radius * Math.sin(a2)
+          Window.draw_line(x1, y1, x2, y2, color: ghost_color, width: 2.0)
+        end
+      end
+    end
+
+    # オービター超強化時の二重プラズマ軌道リング
+    if @orbiter_count >= 5
+      inner_col = Color.new(120, 40, 140, 100)
+      outer_col = Color.new(40, 140, 160, 100)
+      segs = 24
+      step = 2.0 * Math::PI / segs
+      segs.times do |i|
+        a1 = i * step
+        a2 = (i + 1) * step
+        Window.draw_line(self.x + 115.0 * Math.cos(a1), self.y + 115.0 * Math.sin(a1),
+                         self.x + 115.0 * Math.cos(a2), self.y + 115.0 * Math.sin(a2),
+                         color: inner_col, width: 1.5)
+        Window.draw_line(self.x + 170.0 * Math.cos(a1), self.y + 170.0 * Math.sin(a1),
+                         self.x + 170.0 * Math.cos(a2), self.y + 170.0 * Math.sin(a2),
+                         color: outer_col, width: 1.5)
+      end
+    end
+
     # 無敵中は点滅 (本体のみ。オービターは常に描画)
     visible = @invincible <= 0 || ((@invincible / 4) % 2) == 0
     if visible
@@ -1176,6 +1624,21 @@ class Player < Sprite
         Window.draw_triangle(self.x, self.y, vx2, vy2, vx1, vy1, color: body_color)
         Window.draw_line(vx1, vy1, vx2, vy2, color: Color::WHITE, width: 1.5)
         Window.draw_rect(vx1 - 3.0, vy1 - 3.0, 6.0, 6.0, color: Color::WHITE)
+      end
+
+      # 形状超強化: 逆回転する黄金12角形オーラ枠 & 中心コア
+      if @shape_overdrive
+        outer_r = @radius * 1.18
+        12.times do |i|
+          a1 = @omega_rot + i * (2.0 * Math::PI / 12.0)
+          a2 = @omega_rot + ((i + 1) % 12) * (2.0 * Math::PI / 12.0)
+          ox1 = self.x + outer_r * Math.cos(a1)
+          oy1 = self.y + outer_r * Math.sin(a1)
+          ox2 = self.x + outer_r * Math.cos(a2)
+          oy2 = self.y + outer_r * Math.sin(a2)
+          Window.draw_line(ox1, oy1, ox2, oy2, color: COLOR_GOLD, width: 2.0)
+        end
+        Window.draw_rect(self.x - 5.0, self.y - 5.0, 10.0, 10.0, color: COLOR_GOLD)
       end
     end
 
@@ -1262,11 +1725,16 @@ class Game
       @vfx = GameParticleVfx.new
     end
     @damage_texts = []
+    @lightning_arcs = []
+    @gravity_charge = 0
+    @gravity_natural_timer = 0
+    @gravity_lightning_cd = 0
     @spawn_timer = 0
     @spawn_interval = 50.0
     @enemy_stock = 0
     @wave_minute = 0
     @boss_spawn_timer = 1200 # 20秒ごとに出現
+    @warning_timer = 0
 
     # 演出
     @hitstop = 0         # ヒットストップ残りフレーム
@@ -1302,9 +1770,25 @@ class Game
     @hitstop = frames if frames > @hitstop
   end
 
-  # 経過時間に応じた敵HP倍率 (60秒 = 3600フレームごとに約50%増加)
+  # 経過時間に応じた敵HP倍率 (4分までは線形、4分以降はサドンデス急上昇)
   def enemy_hp_multiplier
-    1.0 + (@frames_alive / 3600.0) * 0.5
+    min = @frames_alive / 3600.0
+    if min <= 4.0
+      1.0 + min * 0.5
+    else
+      over = min - 4.0
+      3.0 + over * 2.0 + (over * over * 2.5)
+    end
+  end
+
+  # 経過時間に応じた敵速度倍率 (4分以降は少しずつ加速)
+  def enemy_speed_multiplier
+    min = @frames_alive / 3600.0
+    if min <= 4.0
+      1.0
+    else
+      1.0 + (min - 4.0) * 0.35
+    end
   end
 
   # 経過時間に応じた敵同時上限数 (初期100体、1分=3600フレームごとに+100)
@@ -1312,17 +1796,36 @@ class Game
     100 + (@frames_alive / 3600) * 100
   end
 
-  def spawn_one_enemy(hp_mult)
+  def spawn_one_enemy(hp_mult, speed_mult = 1.0)
     px = @player.x
     py = @player.y
     r = rand(100)
-    if r < 40
-      @enemies << Enemy.new(px, py, :fast, hp_mult)
-    elsif r < 80
-      @enemies << Enemy.new(px, py, :normal, hp_mult)
+    if @frames_alive < 14400
+      type = if r < 40
+               :fast
+             elsif r < 80
+               :normal
+             else
+               :elite
+             end
+    elsif @frames_alive < 18000
+      type = if r < 10
+               :fast
+             elsif r < 40
+               :normal
+             else
+               :elite
+             end
     else
-      @enemies << Enemy.new(px, py, :elite, hp_mult)
+      type = if r < 15
+               :normal
+             elsif r < 95
+               :elite
+             else
+               :boss
+             end
     end
+    @enemies << Enemy.new(px, py, type, hp_mult, nil, speed_mult)
   end
 
   def spawn_enemies
@@ -1335,26 +1838,44 @@ class Game
     py = @player.y
     cull_sq = 1200.0 * 1200.0
     hp_mult = enemy_hp_multiplier
+    speed_mult = enemy_speed_multiplier
     limit = max_enemies
 
-    # 1分ごとの上限増加ウェーブ (1分: 黄色100体, 2分: 青100体, 3分: 赤100体, 4分: ボス)
+    # 1分ごとの上限増加ウェーブ (1分: 黄色100体, 2分: 青100体, 3分: 赤100体, 4分: ボス30体, 5分以降: OVERLORD大群)
     current_min = @frames_alive / 3600
     if current_min > @wave_minute
       @wave_minute = current_min
-      wave_type = case current_min
-                  when 1 then :fast
-                  when 2 then :normal
-                  when 3 then :elite
-                  when 4 then :boss
-                  else
-                    cycle = ((current_min - 1) % 4) + 1
-                    [:fast, :normal, :elite, :boss][cycle - 1]
-                  end
+      if current_min == 1
+        wave_type = :fast
+        count = 100
+      elsif current_min == 2
+        wave_type = :normal
+        count = 100
+      elsif current_min == 3
+        wave_type = :elite
+        count = 100
+      elsif current_min == 4
+        wave_type = :boss
+        count = 30
+      elsif current_min == 5
+        wave_type = :overlord
+        count = 36
+        add_shake(12.0)
+        @glitch_timer = 90
+        @warning_timer = 180
+        @sfx.play(Sfx::BOSS_KILL, 20)
+      else
+        wave_type = :overlord
+        count = 40 + (current_min - 5) * 15
+        add_shake(12.0)
+        @glitch_timer = 90
+        @warning_timer = 180
+        @sfx.play(Sfx::BOSS_KILL, 20)
+      end
 
-      count = (wave_type == :boss ? 30 : 100)
       count.times do |i|
         ang = (i.to_f / count.to_f) * (2.0 * Math::PI) + (rand(11) - 5) * (Math::PI / 180.0)
-        @enemies << Enemy.new(px, py, wave_type, hp_mult, ang)
+        @enemies << Enemy.new(px, py, wave_type, hp_mult, ang, speed_mult)
       end
     end
 
@@ -1364,31 +1885,48 @@ class Game
       dx = e.x - px
       dy = e.y - py
       if dx * dx + dy * dy > cull_sq
-        e.relocate_opposite(px, py, hp_mult)
+        e.relocate_opposite(px, py, hp_mult, speed_mult)
       end
     end
 
     # 上限枠に空きがあり、ストックがあるなら即座に補充
     if @enemy_stock > 0 && @enemies.size < limit
       slots = [limit - @enemies.size, @enemy_stock].min
-      slots.times { spawn_one_enemy(hp_mult) }
+      slots.times { spawn_one_enemy(hp_mult, speed_mult) }
       @enemy_stock -= slots
     end
 
     @spawn_timer -= 1
     if @spawn_timer <= 0
       @spawn_timer = @spawn_interval.to_i
-      if @enemies.size < limit
-        spawn_one_enemy(hp_mult)
-      else
-        @enemy_stock += 1
+      batch = if @frames_alive >= 18000
+                3
+              elsif @frames_alive >= 14400
+                2
+              else
+                1
+              end
+      batch.times do
+        if @enemies.size < limit
+          spawn_one_enemy(hp_mult, speed_mult)
+        else
+          @enemy_stock += 1
+        end
       end
     end
 
     @boss_spawn_timer -= 1
     if @boss_spawn_timer <= 0
-      @boss_spawn_timer = 1500 # 25秒ごと
-      @enemies << Enemy.new(px, py, :boss, hp_mult)
+      if @frames_alive >= 18000
+        @boss_spawn_timer = 300 # 5分以降: 5秒ごとにOVERLORD 2体
+        2.times { @enemies << Enemy.new(px, py, :overlord, hp_mult, nil, speed_mult) }
+      elsif @frames_alive >= 14400
+        @boss_spawn_timer = 600 # 4〜5分: 10秒ごとにボス2体
+        2.times { @enemies << Enemy.new(px, py, :boss, hp_mult, nil, speed_mult) }
+      else
+        @boss_spawn_timer = 1500 # 25秒ごと
+        @enemies << Enemy.new(px, py, :boss, hp_mult, nil, speed_mult)
+      end
     end
   end
 
@@ -1451,8 +1989,13 @@ class Game
 
     # 1. 通常弾 vs 敵 (Sprite.check: Sweep and Prune による一括高速判定)
     Sprite.check(@bullets, @enemies) do |b, e|
-      b.vanish
-      damage_enemy(e, b.damage, Color::YELLOW, b.x, b.y)
+      next if b.already_hit?(e)
+      damage_enemy(e, b.damage, b.hit_color, b.x, b.y)
+      if b.pierce > 0
+        b.record_hit(e)
+      else
+        b.vanish
+      end
     end
 
     # 2. ミサイル直撃 vs 敵 (Sprite.check)
@@ -1481,7 +2024,7 @@ class Game
     @missiles.each do |m|
       if m.exploded
         m.exploded = false
-        create_explosion(m.x, m.y, 65.0, m.damage)
+        create_explosion(m.x, m.y, m.blast_radius, m.damage, m.is_super)
       end
     end
 
@@ -1498,6 +2041,7 @@ class Game
           pick_heart(item)
         else
           @player.exp += item.value
+          @gravity_charge += 1 if @player.magnet_overdrive && @gravity_charge < 16
           @sfx.play(Sfx::GEM, 3)
           # 取得キラキラパーティクル
           gem_col = item.value > 10 ? COLOR_EXP_GREEN : Color::YELLOW
@@ -1638,19 +2182,115 @@ class Game
     end
   end
 
-  def create_explosion(x, y, radius, damage)
-    add_shake(2.5)
-    @sfx.play(Sfx::EXPLODE, 4)
-    # 爆発パーティクル
-    @vfx.emit_missile_explosion(x, y)
+  def create_explosion(x, y, radius, damage, is_super = false)
+    if is_super
+      add_shake(4.0)
+      @sfx.play(Sfx::EXPLODE, 4)
+      @vfx.emit_super_missile_explosion(x, y)
+    else
+      add_shake(2.5)
+      @sfx.play(Sfx::EXPLODE, 4)
+      # 爆発パーティクル
+      @vfx.emit_missile_explosion(x, y)
+    end
     # 範囲内の敵全員にダメージ
     @enemies.each do |e|
       next if e.vanished?
       dx = e.x - x
       dy = e.y - y
       if dx * dx + dy * dy < radius * radius
-        damage_enemy(e, damage, COLOR_ORANGE)
+        damage_enemy(e, damage, is_super ? COLOR_MAGENTA : COLOR_ORANGE)
       end
+    end
+  end
+
+  # 速度超強化: ファントム衝撃波 (周囲の敵にダメージ＆ノックバック)
+  def trigger_phantom_pulse
+    px = @player.x
+    py = @player.y
+    pulse_r = 105.0
+    pulse_r2 = pulse_r * pulse_r
+    @enemies.each do |e|
+      next if e.vanished?
+      dx = e.x - px
+      dy = e.y - py
+      d2 = dx * dx + dy * dy
+      if d2 < pulse_r2
+        damage_enemy(e, 8, Color::CYAN)
+        if !e.vanished? && d2 > 0.01
+          d = Math.sqrt(d2)
+          push = e.is_boss ? 5.0 : 40.0
+          e.x += (dx / d) * push
+          e.y += (dy / d) * push
+        end
+      end
+    end
+    @vfx.emit_phantom_pulse(px, py)
+    @sfx.play(Sfx::EXPLODE, 6)
+  end
+
+  # 磁石超強化: 重力シンギュラリティの連鎖電撃 (近い最大3体へ放電)
+  def trigger_gravity_lightning
+    px = @player.x
+    py = @player.y
+    max_d2 = 420.0 * 420.0
+    targets = []
+    dists = []
+
+    i = 0
+    len = @enemies.length
+    while i < len
+      e = @enemies[i]
+      if e && !e.vanished?
+        dx = e.x - px
+        dy = e.y - py
+        d2 = dx * dx + dy * dy
+        if d2 < max_d2
+          if targets.size < 3
+            targets << e
+            dists << d2
+            # 挿入ソートで昇順維持
+            j = targets.size - 1
+            while j > 0 && dists[j] < dists[j - 1]
+              tmp_d = dists[j - 1]
+              dists[j - 1] = dists[j]
+              dists[j] = tmp_d
+              tmp_e = targets[j - 1]
+              targets[j - 1] = targets[j]
+              targets[j] = tmp_e
+              j -= 1
+            end
+          elsif d2 < dists[2]
+            targets[2] = e
+            dists[2] = d2
+            j = 2
+            while j > 0 && dists[j] < dists[j - 1]
+              tmp_d = dists[j - 1]
+              dists[j - 1] = dists[j]
+              dists[j] = tmp_d
+              tmp_e = targets[j - 1]
+              targets[j - 1] = targets[j]
+              targets[j] = tmp_e
+              j -= 1
+            end
+          end
+        end
+      end
+      i += 1
+    end
+
+    return if targets.size == 0
+
+    @gravity_charge -= 10
+    @gravity_charge = 0 if @gravity_charge < 0
+    @gravity_lightning_cd = 36
+    @sfx.play(Sfx::LIGHTNING, 6)
+
+    targets.each do |e|
+      next if e.vanished?
+      @lightning_arcs << LightningArc.new(px, py, e.x, e.y)
+      @vfx.emit_lightning_hit(e.x, e.y)
+      damage_enemy(e, 14, COLOR_PURPLE)
     end
   end
 
@@ -1760,6 +2400,7 @@ class Game
     end
 
     @damage_flash -= 1 if @damage_flash > 0
+    @warning_timer -= 1 if @warning_timer > 0
 
     # ヒットストップ中はワールドを止める (カメラ減衰と描画のみ継続)
     if @hitstop > 0
@@ -1783,6 +2424,21 @@ class Game
       Profiler.measure(:player) do
         @player.update(@bullets, @missiles, @enemies, @vfx, @camera)
         @sfx.play(Sfx::SHOT, 4) if @player.fired
+        if @player.phantom_pulse_ready
+          @player.phantom_pulse_ready = false
+          trigger_phantom_pulse
+        end
+        if @player.magnet_overdrive
+          @gravity_lightning_cd -= 1 if @gravity_lightning_cd > 0
+          @gravity_natural_timer += 1
+          if @gravity_natural_timer >= 30
+            @gravity_natural_timer = 0
+            @gravity_charge += 1 if @gravity_charge < 16
+          end
+          if @gravity_charge >= 10 && @gravity_lightning_cd <= 0 && @enemies.size > 0
+            trigger_gravity_lightning
+          end
+        end
       end
     end
 
@@ -1800,8 +2456,9 @@ class Game
       separate_enemies
     end
 
-    @items.each { |i| i.update(@player.x, @player.y, @player.magnet_radius) }
+    @items.each { |i| i.update(@player.x, @player.y, @player.magnet_radius, @player.magnet_overdrive) }
     @vfx.update
+    @lightning_arcs.each(&:update)
     @damage_texts.each { |t| t.update }
 
     # 3. 当たり判定 (物理・衝突)
@@ -1815,6 +2472,7 @@ class Game
       Sprite.clean(@missiles)
       Sprite.clean(@enemies)
       Sprite.clean(@items)
+      Sprite.clean(@lightning_arcs)
       Sprite.clean(@damage_texts)
 
       # 敵を倒して空いた枠へ、ストックから即座にスポーン補充
@@ -1822,7 +2480,8 @@ class Game
       if @enemy_stock > 0 && @enemies.size < limit
         slots = [limit - @enemies.size, @enemy_stock].min
         hp_mult = enemy_hp_multiplier
-        slots.times { spawn_one_enemy(hp_mult) }
+        speed_mult = enemy_speed_multiplier
+        slots.times { spawn_one_enemy(hp_mult, speed_mult) }
         @enemy_stock -= slots
       end
     end
@@ -1865,6 +2524,7 @@ class Game
       @enemies.each { |e| e.draw if e.x >= cull_l && e.x <= cull_r && e.y >= cull_t && e.y <= cull_b }
       @bullets.each { |b| b.draw if b.x >= cull_l && b.x <= cull_r && b.y >= cull_t && b.y <= cull_b }
       @missiles.each(&:draw)
+      @lightning_arcs.each(&:draw)
       @player.draw unless @player_dead
       @vfx.draw
       @damage_texts.each { |d| d.draw if d.x >= cull_l && d.x <= cull_r && d.y >= cull_t && d.y <= cull_b }
@@ -1885,14 +2545,27 @@ class Game
   # ==========================================
   def upgrade_available?(idx)
     case idx
-    when 0 then @player.sides < 10
-    when 1 then @player.shot_level < 5
-    when 2 then @player.orbiter_count < 4
-    when 3 then @player.missile_level < 3
-    when 4 then @player.speed < 9.0
-    when 5 then @player.fire_rate > 3
-    when 6 then @player.magnet_radius < 460.0
+    when 0 then !@player.shape_overdrive
+    when 1 then @player.shot_level < 6
+    when 2 then @player.orbiter_count < 5
+    when 3 then @player.missile_level < 4
+    when 4 then !@player.speed_overdrive
+    when 5 then !@player.fire_rate_overdrive
+    when 6 then !@player.magnet_overdrive
     else true # HP全回復は常に選択可能
+    end
+  end
+
+  def upgrade_overdrive?(idx)
+    case idx
+    when 0 then @player.sides >= 10 && !@player.shape_overdrive
+    when 1 then @player.shot_level == 5
+    when 2 then @player.orbiter_count == 4
+    when 3 then @player.missile_level == 3
+    when 4 then @player.speed >= 9.0 && !@player.speed_overdrive
+    when 5 then @player.fire_rate <= 3 && !@player.fire_rate_overdrive
+    when 6 then @player.magnet_radius >= 460.0 && !@player.magnet_overdrive
+    else false
     end
   end
 
@@ -1916,10 +2589,17 @@ class Game
   end
 
   def execute_skill_upgrade(idx)
+    is_od = upgrade_overdrive?(idx)
     case idx
     when 0 # 形状強化
-      @player.sides += 1
-      @player.rebuild_shape
+      if is_od
+        @player.shape_overdrive = true
+        @player.sides = 12
+        @player.rebuild_shape
+      else
+        @player.sides += 1
+        @player.rebuild_shape
+      end
     when 1 # 拡散ショット
       @player.shot_level += 1
     when 2 # 近接回転刃 (オービター)
@@ -1928,19 +2608,55 @@ class Game
     when 3 # 追尾爆発ミサイル
       @player.missile_level += 1
     when 4 # 移動速度
-      @player.speed += 1.0
-    when 5 # 連射速度 (下限 3 を限度とする)
-      @player.fire_rate -= 2
-      @player.fire_rate = 3 if @player.fire_rate < 3
+      if is_od
+        @player.speed_overdrive = true
+        @player.speed = 10.5
+      else
+        @player.speed += 1.0
+      end
+    when 5 # 連射速度 (通常下限 3、超強化で 1)
+      if is_od
+        @player.fire_rate_overdrive = true
+        @player.fire_rate = 1
+      else
+        @player.fire_rate -= 2
+        @player.fire_rate = 3 if @player.fire_rate < 3
+      end
     when 6 # 磁石範囲
-      @player.magnet_radius += 60.0
+      if is_od
+        @player.magnet_overdrive = true
+        @player.magnet_radius = 1200.0
+      else
+        @player.magnet_radius += 60.0
+      end
     when 7 # HP全回復
       @player.hp = @player.max_hp
     end
-    @vfx.emit_levelup(@player.x, @player.y)
+
+    if is_od
+      @vfx.emit_overdrive_unlock(@player.x, @player.y)
+      add_shake(6.0)
+      @sfx.play(Sfx::OVERDRIVE, 10)
+    else
+      @vfx.emit_levelup(@player.x, @player.y)
+      @sfx.play(Sfx::HEAL, 4)
+    end
   end
 
   def upgrade_title(idx)
+    if upgrade_overdrive?(idx)
+      return case idx
+             when 0 then "* OMEGA SHAPE [OVERDRIVE]"
+             when 1 then "* HYPER NOVA [OVERDRIVE]"
+             when 2 then "* PLASMA CYCLONE [OVERDRIVE]"
+             when 3 then "* CLUSTER SALVO [OVERDRIVE]"
+             when 4 then "* PHANTOM OVERDRIVE [OVERDRIVE]"
+             when 5 then "* GATLING OVERCLOCK [OVERDRIVE]"
+             when 6 then "* GRAVITY SINGULARITY [OVERDRIVE]"
+             else "REPAIR"
+             end
+    end
+
     case idx
     when 0 then "UPGRADE SHAPE"
     when 1 then "SPREAD SHOT"
@@ -1954,6 +2670,19 @@ class Game
   end
 
   def upgrade_desc(idx)
+    if upgrade_overdrive?(idx)
+      return case idx
+             when 0 then "12-Star Core! ALL 12 vertices fire piercing plasma"
+             when 1 then "7-Way Laser Barrage! Center piercing beam + plasma spread"
+             when 2 then "8 Dual-Ring Blades! Inner 3 + Outer 5 rotating shredders"
+             when 3 then "3x Homing Salvo! Wide blast radius & faster multi-lock"
+             when 4 then "Speed 10.5 + Afterimage Shockwaves & longer invincibility"
+             when 5 then "2x Fire Rate (2f) + High-Speed Overclocked golden shots"
+             when 6 then "Wide Vacuum (1200) + Chain Lightning (3 targets) on pickup!"
+             else "Recover HP to full (#{@player.hp} -> #{@player.max_hp})"
+             end
+    end
+
     case idx
     when 0 then "Sides #{@player.sides} -> #{@player.sides + 1}  (more shots from every vertex)"
     when 1 then "Way #{@player.shot_level} -> #{@player.shot_level + 1}"
@@ -2051,6 +2780,12 @@ class Game
     Window.draw_rect(0.0, 710.0, 1280.0, 10.0, color: COLOR_EXP_BAR_BG, z: 5.0)
     Window.draw_rect(0.0, 710.0, 1280.0 * exp_ratio, 10.0, color: COLOR_EXP_GREEN, z: 5.0)
 
+    # 5分最終ウェーブ警告バナー
+    if @warning_timer > 0 && (@warning_timer / 8) % 2 == 0
+      Window.draw_rect(0.0, 88.0, 1280.0, 56.0, color: Color.new(120, 10, 25, 190), z: 6.0)
+      draw_centered(96.0, "WARNING!! FINAL SWARM - OVERLORD", 34, COLOR_GOLD, Font.sinclair, z: 6.0)
+    end
+
     # デバッグ情報
     pad_str = Input.gamepad_connected?(0) ? "[PAD: ON]" : "[PAD: OFF]"
     stock_str = @enemy_stock > 0 ? " (+#{@enemy_stock})" : ""
@@ -2136,19 +2871,27 @@ class PauseScene < Scene
     Window.draw_rect(0.0, 0.0, 1280.0, 720.0, color: COLOR_MENU_BG, z: 10.0)
     @game.draw_centered(130.0, "=== PAUSED ===", 40, Color::WHITE, Font.sinclair, z: 10.0)
 
-    lines = [
-      "LEVEL      : #{p.level}",
-      "HP         : #{p.hp} / #{p.max_hp}",
-      "SHAPE      : #{p.sides} sides",
-      "SPREAD     : #{p.shot_level} way",
-      "ORBITER    : #{p.orbiter_count} blades",
-      "MISSILE    : Lv #{p.missile_level}",
-      "SPEED      : #{p.speed.to_i}",
-      "FIRE RATE  : #{p.fire_rate} frames",
-      "MAGNET     : #{p.magnet_radius.to_i}"
+    shape_str = p.shape_overdrive ? "12 sides [OMEGA]" : "#{p.sides} sides"
+    spread_str = p.shot_level >= 6 ? "HYPER 7-WAY [OD]" : "#{p.shot_level} way"
+    orbiter_str = p.orbiter_count >= 5 ? "8 blades [CYCLONE]" : "#{p.orbiter_count} blades"
+    missile_str = p.missile_level >= 4 ? "Lv 4 [3x SALVO]" : "Lv #{p.missile_level}"
+    speed_str = p.speed_overdrive ? "10.5 [PHANTOM]" : "#{p.speed.to_i}"
+    rate_str = p.fire_rate_overdrive ? "1 frame [GATLING]" : "#{p.fire_rate} frames"
+    magnet_str = p.magnet_overdrive ? "1200 [SINGULARITY]" : "#{p.magnet_radius.to_i}"
+
+    rows = [
+      ["LEVEL      : #{p.level}", Color::WHITE],
+      ["HP         : #{p.hp} / #{p.max_hp}", Color::WHITE],
+      ["SHAPE      : #{shape_str}", p.shape_overdrive ? COLOR_GOLD : Color::WHITE],
+      ["SPREAD     : #{spread_str}", p.shot_level >= 6 ? COLOR_GOLD : Color::WHITE],
+      ["ORBITER    : #{orbiter_str}", p.orbiter_count >= 5 ? COLOR_GOLD : Color::WHITE],
+      ["MISSILE    : #{missile_str}", p.missile_level >= 4 ? COLOR_GOLD : Color::WHITE],
+      ["SPEED      : #{speed_str}", p.speed_overdrive ? COLOR_GOLD : Color::WHITE],
+      ["FIRE RATE  : #{rate_str}", p.fire_rate_overdrive ? COLOR_GOLD : Color::WHITE],
+      ["MAGNET     : #{magnet_str}", p.magnet_overdrive ? COLOR_GOLD : Color::WHITE]
     ]
-    lines.each_with_index do |line, i|
-      Window.draw_text(460.0, 210.0 + i.to_f * 34.0, line, font: Font.sinclair, size: 22, color: Color::WHITE, z: 10.0)
+    rows.each_with_index do |row, i|
+      Window.draw_text(420.0, 210.0 + i.to_f * 34.0, row[0], font: Font.sinclair, size: 22, color: row[1], z: 10.0)
     end
 
     @game.draw_centered(560.0, "ESC / START / Right Click / (B) to Resume", 20, Color::WHITE, Font.sinclair, z: 10.0)
@@ -2193,18 +2936,32 @@ class LevelUpScene < Scene
     @choices.each_with_index do |idx, i|
       top = row_top(i)
       is_selected = (@cursor == i)
+      is_od = @game.upgrade_overdrive?(idx)
 
-      if is_selected
-        Window.draw_rect(240.0, top, 800.0, 80.0, color: COLOR_BUTTON_HOVER, z: 10.0)
-        Window.draw_rect(236.0, top, 4.0, 80.0, color: Color::CYAN, z: 10.0)
+      if is_od
+        if is_selected
+          Window.draw_rect(240.0, top, 800.0, 80.0, color: COLOR_OVERDRIVE_HOVER, z: 10.0)
+          Window.draw_rect(236.0, top, 4.0, 80.0, color: COLOR_GOLD, z: 10.0)
+        else
+          Window.draw_rect(240.0, top, 800.0, 80.0, color: COLOR_OVERDRIVE_BG, z: 10.0)
+          Window.draw_rect(236.0, top, 4.0, 80.0, color: COLOR_GOLD, z: 10.0)
+        end
+        title_color = COLOR_GOLD
+        desc_color = Color::WHITE
       else
-        Window.draw_rect(240.0, top, 800.0, 80.0, color: Color.new(30, 30, 38, 220), z: 10.0)
+        if is_selected
+          Window.draw_rect(240.0, top, 800.0, 80.0, color: COLOR_BUTTON_HOVER, z: 10.0)
+          Window.draw_rect(236.0, top, 4.0, 80.0, color: Color::CYAN, z: 10.0)
+        else
+          Window.draw_rect(240.0, top, 800.0, 80.0, color: Color.new(30, 30, 38, 220), z: 10.0)
+        end
+        title_color = is_selected ? Color::CYAN : Color::WHITE
+        desc_color = COLOR_TEXT_GRAY
       end
 
-      title_color = is_selected ? Color::CYAN : Color::WHITE
       prefix = is_selected ? "> " : "  "
       Window.draw_text(260.0, top + 14.0, "#{prefix}#{@game.upgrade_title(idx)}", font: Font.sinclair, size: 26, color: title_color, z: 10.0)
-      Window.draw_text(300.0, top + 48.0, @game.upgrade_desc(idx), font: Font.sinclair, size: 18, color: COLOR_TEXT_GRAY, z: 10.0)
+      Window.draw_text(300.0, top + 48.0, @game.upgrade_desc(idx), font: Font.sinclair, size: 18, color: desc_color, z: 10.0)
     end
 
     @game.draw_centered(570.0, "[UP/DOWN/Stick] Select   [A / ENTER / Click] Choose", 20, Color::WHITE, Font.sinclair, z: 10.0)
@@ -2247,7 +3004,6 @@ class LevelUpScene < Scene
       return unless buy_pressed
 
       @game.execute_skill_upgrade(@choices[@cursor])
-      @game.sfx.play(Sfx::HEAL, 4)
       Scene.pop
     end
   end
