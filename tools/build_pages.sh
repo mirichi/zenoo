@@ -99,6 +99,8 @@ DEMOS=(
     "suncoast_run|SUNCOAST RUN: Coastal Highway Racer|suncoast_run|examples/game_suncoast_run.rb|examples/web/shell_suncoast_run.html"
     "rally_drift|RALLY DRIFT: Top-Down Counter-Steer Rally Championship|rally_drift|examples/game_rally_drift.rb|examples/web/shell_rally_drift.html"
     "strato_vanguard|STRATO VANGUARD: High-Speed 3D Surface Rail Shooter|strato_vanguard|examples/game_strato_vanguard.rb|examples/web/shell_strato_vanguard.html"
+    "rubber_tangle|RUBBER TANGLE: 3D Rope Untangle Puzzle|rubber_tangle|examples/game_rubber_tangle.rb|examples/web/shell_rubber_tangle.html"
+    "pixel_physics|320x240 Pixel Physics & Alchemy Sandbox|pixel_physics|examples/demo_pixel_physics.rb|examples/web/shell_pixel_physics.html"
 )
 
 # ターゲット検証 (all または定義済みターゲットか)
@@ -306,4 +308,6 @@ echo " WireRush   : ${DOCS_DIR}/wire_rush/index.html"
 echo " SuncoastRun: ${DOCS_DIR}/suncoast_run/index.html"
 echo " RallyDrift : ${DOCS_DIR}/rally_drift/index.html"
 echo " StratoVang : ${DOCS_DIR}/strato_vanguard/index.html"
+echo " RubberTangl: ${DOCS_DIR}/rubber_tangle/index.html"
+echo " PixelPhys  : ${DOCS_DIR}/pixel_physics/index.html"
 echo "=========================================================="

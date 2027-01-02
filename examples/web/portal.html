@@ -361,6 +361,21 @@
       color: #0b0d14;
       box-shadow: 0 0 20px rgba(250, 204, 21, 0.45);
     }
+    .card.rubber_tangle::before {
+      background: linear-gradient(90deg, #ee4454, #f5c024, #24c6ba);
+    }
+    .card.rubber_tangle .card-tag {
+      color: #24c6ba;
+    }
+    .card.rubber_tangle .btn-launch {
+      background: linear-gradient(135deg, #24c6ba, #f5c024);
+      color: #0b0d14;
+    }
+    .card.rubber_tangle .btn-launch:hover {
+      background: linear-gradient(135deg, #f5c024, #ee4454);
+      color: #ffffff;
+      box-shadow: 0 0 20px rgba(36, 198, 186, 0.45);
+    }
     .card.suncoast_run::before {
       background: linear-gradient(90deg, #ff7e5f, #feb47b, #38bdf8);
     }
@@ -420,6 +435,21 @@
       background: linear-gradient(135deg, #2563eb, #fb923c);
       color: #0b0d14;
       box-shadow: 0 0 22px rgba(56, 189, 248, 0.45);
+    }
+    .card.pixel_physics::before {
+      background: linear-gradient(90deg, #ff6b1a, #facc15, #4ade80);
+    }
+    .card.pixel_physics .card-tag {
+      color: #fb923c;
+    }
+    .card.pixel_physics .btn-launch {
+      background: linear-gradient(135deg, #ff6b1a, #facc15);
+      color: #0b0d14;
+    }
+    .card.pixel_physics .btn-launch:hover {
+      background: linear-gradient(135deg, #facc15, #4ade80);
+      color: #0b0d14;
+      box-shadow: 0 0 22px rgba(251, 146, 60, 0.45);
     }
 
     .card-actions {
@@ -488,6 +518,27 @@
       </div>
     </div>
 
+    <!-- 320x240 Pixel Physics & Alchemy Sandbox Card -->
+    <div class="card pixel_physics">
+      <div>
+        <div class="card-tag">Pixel Physics &amp; Falling Sand</div>
+        <h2>320x240 Pixel Physics Sandbox</h2>
+        <p class="desc">
+          320×240 の全ピクセルをリアルタイムにシミュレートする Noita 風サンドボックス。16×16 チャンクスリープと部分 GPU 転送により、砂・水・油・火薬・溶岩・強酸の化学反応や連鎖爆発を Pure Ruby + Wasm で 60fps 動作させています。
+        </p>
+        <ul class="features">
+          <li>岩・木・砂・水・油・火薬・溶岩・強酸・炎・煙・水蒸気の物理＆化学反応</li>
+          <li>爆風で吹き飛んだピクセルが放物線を描いて再定着する弾道飛散物理</li>
+          <li>錬金術師の移動・浮遊（WASD/矢印/Space）＆ 爆炎杖 / 水流杖 / マテリアルブラシ</li>
+          <li>カスタム GLSL シェーダーによる溶岩・炎・強酸のソフト発光表現（[G] で切替）</li>
+        </ul>
+      </div>
+      <div class="card-actions">
+        <a href="pixel_physics/" class="btn-launch">ピクセル物理を起動 (Launch Demo) →</a>
+        <a href="https://github.com/mirichi/zenoo/blob/master/examples/demo_pixel_physics.rb" target="_blank" rel="noopener noreferrer" class="btn-source-card">📄 ソース</a>
+      </div>
+    </div>
+
     <!-- Sprite Animation & Tilemap Demo Card -->
     <div class="card sprite-animation">
       <div>
@@ -545,6 +596,27 @@
       <div class="card-actions">
         <a href="jelly_slice/" class="btn-launch">ゲームをプレイ (Play Game) →</a>
         <a href="https://github.com/mirichi/zenoo/blob/master/examples/game_jelly_slice.rb" target="_blank" rel="noopener noreferrer" class="btn-source-card">📄 ソース</a>
+      </div>
+    </div>
+
+    <!-- RUBBER TANGLE 3D Rope Untangle Puzzle Card -->
+    <div class="card rubber_tangle">
+      <div>
+        <div class="card-tag">3D Rope Physics Puzzle</div>
+        <h2>RUBBER TANGLE</h2>
+        <p class="desc">
+          複雑に絡み合ったゴム紐を、下側のピンを持ち上げて空き穴へ入れ替えながらほどいていく 3D 物理パズル。Pure Ruby の 3D XPBD 弾性物理と 3D カプセル衝突で、ゴムらしい伸縮とリアルな絡まりを再現しています。
+        </p>
+        <ul class="features">
+          <li>3D XPBD ロープ弾性物理 × 3D カプセル連続衝突（すり抜け・二重ひねり対応）</li>
+          <li>接触影ハロー付き 3D 円柱シェーディング＆編み目リブによる直感的な前後視認性</li>
+          <li>手数制限なし・上3本/下4穴から最大8本/10穴＋無限ステージ生成</li>
+          <li>マウス＆タッチドラッグ操作＋手続き生成ゴム効果音（外部音声ファイル不要）</li>
+        </ul>
+      </div>
+      <div class="card-actions">
+        <a href="rubber_tangle/" class="btn-launch">ゲームをプレイ (Play Game) →</a>
+        <a href="https://github.com/mirichi/zenoo/blob/master/examples/game_rubber_tangle.rb" target="_blank" rel="noopener noreferrer" class="btn-source-card">📄 ソース</a>
       </div>
     </div>
 

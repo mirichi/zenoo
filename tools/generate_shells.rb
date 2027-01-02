@@ -24,8 +24,10 @@ DOCS_MAP = {
   "shell_neon_abyss.html" => "neon_abyss",
   "shell_particle_editor.html" => "particle_editor",
   "shell_particles.html" => "particles",
+  "shell_pixel_physics.html" => "pixel_physics",
   "shell_procedural_runner.html" => "procedural_runner",
   "shell_rally_drift.html" => "rally_drift",
+  "shell_rubber_tangle.html" => "rubber_tangle",
   "shell_skinned_mesh.html" => "skinned_mesh",
   "shell_sound_generator.html" => "sound_generator",
   "shell_sprite_animation.html" => "sprite_animation",
@@ -148,6 +150,13 @@ DEMOS = {
     src: "https://github.com/mirichi/zenoo/blob/master/examples/gpu_particles.rb",
     menu: false
   },
+  "shell_pixel_physics.html" => {
+    title: "Zenoo 320x240 Pixel Physics &amp; Alchemy Sandbox (Spinel Wasm)",
+    heading: "ZENOO 320x240 PIXEL PHYSICS &amp; ALCHEMY SANDBOX",
+    desc: "Noita風320x240全ピクセル物理・化学反応（砂・水・油・火薬・溶岩・強酸・蒸気）× 飛散粒子 × 発光シェーダー | Powered by Spinel AOT &amp; WebGL 2.0",
+    src: "https://github.com/mirichi/zenoo/blob/master/examples/demo_pixel_physics.rb",
+    menu: false
+  },
   "shell_skinned_mesh.html" => {
     title: "Zenoo 2D SkinnedMesh &amp; Bone Demo (Spinel Wasm)",
     heading: "Zenoo 2D SkinnedMesh &amp; Bone",
@@ -181,6 +190,13 @@ DEMOS = {
     heading: "SUNCOAST RUN — COASTAL HIGHWAY RACER",
     desc: "Classic Open-Top Pseudo-3D Arcade Racer &bull; GLSL Shaders &amp; YM2151 FM Synth | Powered by Spinel AOT &amp; WebGL 2.0",
     src: "https://github.com/mirichi/zenoo/blob/master/examples/game_suncoast_run.rb",
+    menu: false
+  },
+  "shell_rubber_tangle.html" => {
+    title: "RUBBER TANGLE — 3D Rope Untangle Puzzle (Spinel Wasm)",
+    heading: "RUBBER TANGLE — 3D ROPE UNTANGLE PUZZLE",
+    desc: "Pure Ruby 3D XPBD ロープ弾性物理 &times; 3Dカプセル衝突 &times; 多層シームレス立体ゴム紐描画 | Powered by Spinel AOT &amp; WebGL 2.0",
+    src: "https://github.com/mirichi/zenoo/blob/master/examples/game_rubber_tangle.rb",
     menu: false
   },
   "shell_zero_gravity.html" => {
