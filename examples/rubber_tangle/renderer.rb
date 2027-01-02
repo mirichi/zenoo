@@ -675,12 +675,19 @@ module RubberTangle
       )
 
       draw_ui_button(
+        GameState::BTN_PREV_10, "-10",
+        hovered: game.hover_btn_id == :prev_10,
+        disabled: game.stage <= 1,
+        font_size: 13
+      )
+      draw_ui_button(
         GameState::BTN_PREV_STAGE, "◀",
         hovered: game.hover_btn_id == :prev_stage,
-        disabled: game.stage <= 1
+        disabled: game.stage <= 1,
+        font_size: 13
       )
       Window.draw_rect(
-        94.0, 166.0, 78.0, 42.0,
+        106.0, 166.0, 54.0, 42.0,
         radius: 10.0,
         color: [16, 21, 34, 240],
         border_color: [74, 96, 140, 200],
@@ -689,13 +696,20 @@ module RubberTangle
       )
       Window.draw_text(
         133.0, 187.0, game.stage.to_s,
-        size: 24, color: [255, 255, 255, 255],
+        size: 22, color: [255, 255, 255, 255],
         align: :center, valign: :center, z: 53.0
       )
       draw_ui_button(
         GameState::BTN_NEXT_STAGE, "▶",
         hovered: game.hover_btn_id == :next_stage,
-        disabled: false
+        disabled: false,
+        font_size: 13
+      )
+      draw_ui_button(
+        GameState::BTN_NEXT_10, "+10",
+        hovered: game.hover_btn_id == :next_10,
+        disabled: false,
+        font_size: 13
       )
 
       draw_stat_card(px + 14.0, 228.0, pw - 28.0, 66.0, "ピン構成", "上 #{game.num_ropes}本 / 下 #{game.num_sockets}穴", [122, 210, 255, 255])
@@ -826,7 +840,7 @@ module RubberTangle
       )
     end
 
-    def draw_ui_button(rect, text, hovered: false, disabled: false, accent: [46, 78, 140])
+    def draw_ui_button(rect, text, hovered: false, disabled: false, accent: [46, 78, 140], font_size: 15)
       x = rect[0]
       y = rect[1]
       w = rect[2]
@@ -850,7 +864,7 @@ module RubberTangle
 
       Window.draw_rect(
         x, y, w, h,
-        radius: 11.0,
+        radius: 10.0,
         color: bg,
         border_color: bd,
         border_width: hovered ? 2.2 : 1.5,
@@ -858,7 +872,7 @@ module RubberTangle
       )
       Window.draw_text(
         x + w * 0.5, y + h * 0.5, text,
-        size: 15, color: tc,
+        size: font_size, color: tc,
         align: :center, valign: :center,
         z: 53.0
       )

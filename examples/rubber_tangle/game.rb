@@ -21,8 +21,10 @@ module RubberTangle
   # ゲーム進行・ステージ生成・ピンドラッグ操作・クリア判定を管理
   class GameState
     # UI ボタン矩形 [x, y, w, h]
-    BTN_PREV_STAGE  = [36.0,  166.0, 52.0,  42.0]
-    BTN_NEXT_STAGE  = [178.0, 166.0, 52.0,  42.0]
+    BTN_PREV_10     = [34.0,  166.0, 36.0,  42.0]
+    BTN_PREV_STAGE  = [74.0,  166.0, 28.0,  42.0]
+    BTN_NEXT_STAGE  = [164.0, 166.0, 28.0,  42.0]
+    BTN_NEXT_10     = [196.0, 166.0, 36.0,  42.0]
     BTN_RESET       = [36.0,  486.0, 194.0, 46.0]
     BTN_SHUFFLE     = [36.0,  544.0, 194.0, 46.0]
     BTN_MUTE        = [36.0,  602.0, 194.0, 42.0]
@@ -221,24 +223,34 @@ module RubberTangle
         return
       elsif Input.key_push?(:left_bracket) || Input.key_push?(:page_up)
         if @stage > 1
-          setup_stage(@stage - 1, new_seed: true)
+          delta = Input.key_pressed?(:shift) ? 10 : 1
+          target = @stage - delta
+          target = 1 if target < 1
+          setup_stage(target, new_seed: true)
           @audio.play(:ui)
           return
         end
       elsif Input.key_push?(:right_bracket) || Input.key_push?(:page_down)
-        setup_stage(@stage + 1, new_seed: true)
+        delta = Input.key_pressed?(:shift) ? 10 : 1
+        setup_stage(@stage + delta, new_seed: true)
         @audio.play(:ui)
         return
       end
 
       update_hover_ui(mx, my)
 
-      # 非ブロッキング問題生成モード（1フレーム1手ずつ進めることで画面固まりと音声途切れ・鳴りっぱなしを完全防止）
+      # 非ブロッキング問題生成モード（1フレームあたり最大8ms予算内で進めることで高速生成と音声安定を両立）
       if @mode == :generating
         if Input.mouse_push?(:left)
           return if handle_side_panel_click(mx, my)
         end
-        step_generation!
+        t_start = Window.real_time
+        steps_done = 0
+        while @mode == :generating && steps_done < 4
+          step_generation!
+          steps_done += 1
+          break if (Window.real_time - t_start) >= 0.008
+        end
         return
       end
 
@@ -617,10 +629,14 @@ module RubberTangle
     def update_hover_ui(mx, my)
       if @mode == :cleared && point_in_rect?(mx, my, BTN_CLEAR_NEXT)
         @hover_btn_id = :clear_next
+      elsif point_in_rect?(mx, my, BTN_PREV_10) && @stage > 1
+        @hover_btn_id = :prev_10
       elsif point_in_rect?(mx, my, BTN_PREV_STAGE) && @stage > 1
         @hover_btn_id = :prev_stage
       elsif point_in_rect?(mx, my, BTN_NEXT_STAGE)
         @hover_btn_id = :next_stage
+      elsif point_in_rect?(mx, my, BTN_NEXT_10)
+        @hover_btn_id = :next_10
       elsif point_in_rect?(mx, my, BTN_RESET)
         @hover_btn_id = :reset
       elsif point_in_rect?(mx, my, BTN_SHUFFLE)
@@ -633,7 +649,15 @@ module RubberTangle
     end
 
     def handle_side_panel_click(mx, my)
-      if point_in_rect?(mx, my, BTN_PREV_STAGE)
+      if point_in_rect?(mx, my, BTN_PREV_10)
+        if @stage > 1
+          target = @stage - 10
+          target = 1 if target < 1
+          setup_stage(target, new_seed: true)
+          @audio.play(:ui)
+        end
+        return true
+      elsif point_in_rect?(mx, my, BTN_PREV_STAGE)
         if @stage > 1
           setup_stage(@stage - 1, new_seed: true)
           @audio.play(:ui)
@@ -641,6 +665,10 @@ module RubberTangle
         return true
       elsif point_in_rect?(mx, my, BTN_NEXT_STAGE)
         setup_stage(@stage + 1, new_seed: true)
+        @audio.play(:ui)
+        return true
+      elsif point_in_rect?(mx, my, BTN_NEXT_10)
+        setup_stage(@stage + 10, new_seed: true)
         @audio.play(:ui)
         return true
       elsif point_in_rect?(mx, my, BTN_RESET)
