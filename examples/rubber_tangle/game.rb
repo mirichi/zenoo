@@ -289,16 +289,15 @@ module RubberTangle
         dx = @return_target_x - rr.pin_x
         dy = @return_target_y - rr.pin_y
         if dx * dx + dy * dy < 16.0
-          # 元の穴の真上に到達したら差し込む
+          # 元の穴の真上に到達したら垂直に差し込む
+          dn_subs = ((rr.pin_z - ANCHOR_Z).abs / MAX_PIN_STEP).to_i + 4
+          @world.step(@ropes, @returning_rope_idx, @return_target_x, @return_target_y, ANCHOR_Z, substeps: dn_subs, iters: 4, count_cross: true)
           rr.pin_x = @return_target_x
           rr.pin_y = @return_target_y
           rr.pin_z = ANCHOR_Z
           @returning_rope_idx = -1
-          @world.step(@ropes, -1, 0.0, 0.0, 0.0)
         else
-          lift_z = @world.max_board_z + 36.0
-          lift_z = 80.0 if lift_z < 80.0
-          @world.step(@ropes, @returning_rope_idx, @return_target_x, @return_target_y, lift_z)
+          @world.step(@ropes, @returning_rope_idx, @return_target_x, @return_target_y, @drag_target_z)
         end
         return
       end
@@ -435,7 +434,7 @@ module RubberTangle
       end
 
       # 最終落ち着きステップを経てプレイ開始！
-      @world.step(@ropes, -1, 0.0, 0.0, 0.0, substeps: 24, iters: 5)
+      @world.step(@ropes, -1, 0.0, 0.0, 0.0, substeps: 26, iters: 4)
       @initial_crossings  = @world.total_crossings
       @min_seen_crossings = @initial_crossings
       @prev_max_tension   = current_max_tension
@@ -485,8 +484,11 @@ module RubberTangle
       @socket_occ[@drag_origin_sock] = -1
       @hover_rope_idx = rope_idx
 
-      lift_z = @world.max_board_z + 36.0
-      lift_z = 80.0 if lift_z < 80.0
+      # ドラッグ開始時のボード最大高さから浮上高さを1回だけ決定し固定する
+      # （毎フレーム max_board_z に追従させると下の紐を引き上げた際に正帰還で暴走・貫通するのを防ぐ）
+      lift_z = @world.max_board_z * 1.35 + 42.0
+      lift_z = 96.0 if lift_z < 96.0
+      lift_z = 175.0 if lift_z > 175.0
       @drag_target_z = lift_z
       clamp_drag_xy(mx, my)
 
@@ -495,16 +497,19 @@ module RubberTangle
     end
 
     def update_active_drag(mx, my)
-      lift_z = @world.max_board_z + 36.0
-      lift_z = 80.0 if lift_z < 80.0
-      @drag_target_z = lift_z
       clamp_drag_xy(mx, my)
 
       # スナップ候補の空きソケットを探す（元の穴も含めて空きになっている）
       @hover_socket_idx = find_nearest_empty_socket(@drag_target_x, @drag_target_y)
 
       if Input.mouse_pressed?(:left)
-        @world.step(@ropes, @drag_rope_idx, @drag_target_x, @drag_target_y, @drag_target_z)
+        r = @ropes[@drag_rope_idx]
+        # まずソケット穴から十分真上へ抜き上げてから横移動させる（斜め引き抜きによる隣紐への引っかかり防止）
+        if r.pin_z < @drag_target_z - 16.0
+          @world.step(@ropes, @drag_rope_idx, r.pin_x, r.pin_y, @drag_target_z)
+        else
+          @world.step(@ropes, @drag_rope_idx, @drag_target_x, @drag_target_y, @drag_target_z)
+        end
       else
         finish_drag!
       end
@@ -518,7 +523,7 @@ module RubberTangle
       min_x = BOARD_X + 42.0
       max_x = BOARD_X + BOARD_W - 42.0
       min_y = TOP_RAIL_Y + 95.0
-      max_y = BOTTOM_RAIL_Y + 26.0
+      max_y = BOTTOM_RAIL_Y - 2.0
 
       tx = min_x if tx < min_x
       tx = max_x if tx > max_x
@@ -565,12 +570,12 @@ module RubberTangle
         @drag_rope_idx = -1
         @hover_socket_idx = -1
 
-        lift_z = r.pin_z > 80.0 ? r.pin_z : 80.0
+        lift_z = @drag_target_z
         horiz_d = Math.sqrt((dest_x - r.pin_x) * (dest_x - r.pin_x) + (dest_y - r.pin_y) * (dest_y - r.pin_y))
         h_subs = (horiz_d / MAX_PIN_STEP).to_i + 2
         @world.step(@ropes, ri, dest_x, dest_y, lift_z, substeps: h_subs, iters: 5, count_cross: false)
 
-        dn_subs = ((lift_z - ANCHOR_Z).abs / MAX_PIN_STEP).to_i + 4
+        dn_subs = ((r.pin_z - ANCHOR_Z).abs / MAX_PIN_STEP).to_i + 6
         @world.step(@ropes, ri, dest_x, dest_y, ANCHOR_Z, substeps: dn_subs, iters: 5, count_cross: true)
         r.pin_x = dest_x
         r.pin_y = dest_y

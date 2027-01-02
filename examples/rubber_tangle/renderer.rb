@@ -6,7 +6,13 @@ module RubberTangle
     # テクスチャ全幅(接触影ハロー込み)の基準半幅: 実チューブ部分は中央 62.5% (約23px幅)
     QUAD_HALF_WIDTH = 18.6
     TEX_W = 64
-    TEX_H = 64
+    TEX_BAND_H = 64
+    ATLAS_H = TEX_BAND_H * ROPE_PALETTE.length
+    # 各物理セグメントを 2 分割 Catmull-Rom スプライン描画して滑らかな曲線・厳密Z前後・高フレームレートを両立
+    SUBDIV = 2
+    RENDER_SEGS  = SEGMENTS_COUNT * SUBDIV
+    RENDER_NODES = RENDER_SEGS + 1
+    MAX_RENDER_SEGS = PhysicsWorld::MAX_ROPES * RENDER_SEGS
 
     def initialize
       Font.default = Font.mplus
@@ -30,29 +36,43 @@ module RubberTangle
         fade_out: 0.45
       )
 
-      # 各パレット色ごとの「接触影ハロー＋太縁取り＋3D円柱陰影＋編み目リブ＋艶ハイライト」テクスチャを生成
-      @tube_textures = build_all_tube_textures
+      # 全8色を1枚の 64x512 アトラスに統合（1ドローコール描画で WebGL オーバーヘッドを激減）
+      @tube_atlas = build_tube_atlas
 
-      # ロープ各セグメント用の4頂点マイター接続クアッドメッシュを事前確保（毎フレームのアロケーションゼロ）
-      max_segs = PhysicsWorld::MAX_ROPES * SEGMENTS_COUNT
-      @seg_meshes = []
-      i = 0
-      while i < max_segs
-        m = Mesh.quad(@tube_textures[0])
-        @seg_meshes << m
-        i += 1
-      end
+      # ロープ本数ごとの単一動的統合メッシュキャッシュ（毎フレーム1回のVBO更新＋1回の描画のみ）
+      @rope_meshes_by_count = Array.new(PhysicsWorld::MAX_ROPES + 1)
 
-      # マイターリボン計算用ワーク配列
-      @sx_buf  = Array.new(NODES_PER_ROPE, 0.0)
-      @sy_buf  = Array.new(NODES_PER_ROPE, 0.0)
-      @hw_buf  = Array.new(NODES_PER_ROPE, 0.0)
-      @tx_buf  = Array.new(SEGMENTS_COUNT, 0.0)
-      @ty_buf  = Array.new(SEGMENTS_COUNT, 1.0)
-      @lx_buf  = Array.new(NODES_PER_ROPE, 0.0)
-      @ly_buf  = Array.new(NODES_PER_ROPE, 0.0)
-      @rx_buf  = Array.new(NODES_PER_ROPE, 0.0)
-      @ry_buf  = Array.new(NODES_PER_ROPE, 0.0)
+      # Catmull-Rom 補間 & マイターリボン計算用ワーク配列
+      @rx3_buf = Array.new(RENDER_NODES, 0.0)
+      @ry3_buf = Array.new(RENDER_NODES, 0.0)
+      @rz3_buf = Array.new(RENDER_NODES, 0.0)
+      @sx_buf  = Array.new(RENDER_NODES, 0.0)
+      @sy_buf  = Array.new(RENDER_NODES, 0.0)
+      @hw_buf  = Array.new(RENDER_NODES, 0.0)
+      @tx_buf  = Array.new(RENDER_SEGS, 0.0)
+      @ty_buf  = Array.new(RENDER_SEGS, 1.0)
+      @lx_buf  = Array.new(RENDER_NODES, 0.0)
+      @ly_buf  = Array.new(RENDER_NODES, 0.0)
+      @rx_buf  = Array.new(RENDER_NODES, 0.0)
+      @ry_buf  = Array.new(RENDER_NODES, 0.0)
+
+      # 全ロープの全サブセグメントをZソートして1メッシュに書き込む事前確保フラット配列
+      @q_lx0   = Array.new(MAX_RENDER_SEGS, 0.0)
+      @q_ly0   = Array.new(MAX_RENDER_SEGS, 0.0)
+      @q_lx1   = Array.new(MAX_RENDER_SEGS, 0.0)
+      @q_ly1   = Array.new(MAX_RENDER_SEGS, 0.0)
+      @q_rx0   = Array.new(MAX_RENDER_SEGS, 0.0)
+      @q_ry0   = Array.new(MAX_RENDER_SEGS, 0.0)
+      @q_rx1   = Array.new(MAX_RENDER_SEGS, 0.0)
+      @q_ry1   = Array.new(MAX_RENDER_SEGS, 0.0)
+      @q_u0    = Array.new(MAX_RENDER_SEGS, 0.0)
+      @q_u1    = Array.new(MAX_RENDER_SEGS, 0.0)
+      @q_v0    = Array.new(MAX_RENDER_SEGS, 0.0)
+      @q_v1    = Array.new(MAX_RENDER_SEGS, 0.0)
+      @q_shade = Array.new(MAX_RENDER_SEGS, 1.0)
+      @q_zkey  = Array.new(MAX_RENDER_SEGS, 0.0)
+      @sort_order = Array.new(MAX_RENDER_SEGS, 0)
+      @last_total_segs = 0
     end
 
     def render(game)
@@ -87,29 +107,30 @@ module RubberTangle
     #   y = 17..46         : 3D 円柱ライティング + ゴム編み目リブ + 純白スペキュラハイライト
     #   y = 47..51         : 下側ダークリム（輪郭線）
     #   y = 52..61         : 下側コンタクトシャドウ（光源反対側なのでより濃い影を下の紐へ落とす）
-    def build_all_tube_textures
-      textures = []
+    def build_tube_atlas
+      bytes = Array.new(TEX_W * ATLAS_H * 4, 0)
       pi = 0
       while pi < ROPE_PALETTE.length
         pal = ROPE_PALETTE[pi]
-        textures << build_single_tube_texture(pal[0], pal[1], pal[2], pal[3])
+        write_tube_band(bytes, pi, pal[0], pal[1], pal[2], pal[3])
         pi += 1
       end
-      textures
+      Image.from_pixels(TEX_W, ATLAS_H, bytes.pack("C*"), filter: :linear, wrap: :repeat)
     end
 
-    def build_single_tube_texture(base_c, rim_c, core_c, spec_c)
-      bytes = Array.new(TEX_W * TEX_H * 4, 0)
+    def write_tube_band(bytes, band_idx, base_c, rim_c, core_c, spec_c)
+      y_offset = band_idx * TEX_BAND_H
 
       dark_rim_r = (rim_c[0] * 0.42).to_i
       dark_rim_g = (rim_c[1] * 0.42).to_i
       dark_rim_b = (rim_c[2] * 0.42).to_i
 
       y = 0
-      while y < TEX_H
+      while y < TEX_BAND_H
+        row_base = (y_offset + y) * TEX_W
         x = 0
         while x < TEX_W
-          idx = (y * TEX_W + x) * 4
+          idx = (row_base + x) * 4
           if y <= 1 || y >= 62
             # 境界2pxは完全透明 (初期値0のまま)
           elsif y < 12
@@ -197,8 +218,44 @@ module RubberTangle
         end
         y += 1
       end
+    end
 
-      Image.from_pixels(TEX_W, TEX_H, bytes.pack("C*"), filter: :linear, wrap: :repeat)
+    def get_or_create_ropes_mesh(n_ropes)
+      cached = @rope_meshes_by_count[n_ropes]
+      return cached if cached
+
+      total_segs = n_ropes * RENDER_SEGS
+      verts = Array.new(total_segs * 4 * 8, 0.0)
+      idxs = Array.new(total_segs * 6, 0)
+
+      qi = 0
+      while qi < total_segs
+        vi = qi * 32
+        verts[vi + 4]  = 255.0; verts[vi + 5]  = 255.0; verts[vi + 6]  = 255.0; verts[vi + 7]  = 255.0
+        verts[vi + 12] = 255.0; verts[vi + 13] = 255.0; verts[vi + 14] = 255.0; verts[vi + 15] = 255.0
+        verts[vi + 20] = 255.0; verts[vi + 21] = 255.0; verts[vi + 22] = 255.0; verts[vi + 23] = 255.0
+        verts[vi + 28] = 255.0; verts[vi + 29] = 255.0; verts[vi + 30] = 255.0; verts[vi + 31] = 255.0
+
+        vb = qi * 4
+        ii = qi * 6
+        idxs[ii]     = vb
+        idxs[ii + 1] = vb + 2
+        idxs[ii + 2] = vb + 1
+        idxs[ii + 3] = vb + 1
+        idxs[ii + 4] = vb + 2
+        idxs[ii + 5] = vb + 3
+        qi += 1
+      end
+
+      mesh = Mesh.from_vertices(
+        verts, idxs,
+        width: SCREEN_W.to_f,
+        height: SCREEN_H.to_f,
+        image: @tube_atlas,
+        blend: :alpha
+      )
+      @rope_meshes_by_count[n_ropes] = mesh
+      mesh
     end
 
     def consume_events(events)
@@ -422,40 +479,86 @@ module RubberTangle
         ri += 1
       end
 
-      # パス2: マイター接続クアッドメッシュによる完全非重複・接触影付き 3D ゴムチューブ描画
-      # 隣接セグメント同士が関節頂点 (lx[i], ly[i]) / (rx[i], ry[i]) を厳密共有するため:
-      #   - 同一紐内部の重なり・継ぎ目が完全にゼロ
-      #   - 各セグメントは物理 3D 高さ zm そのもの (z = 120.0 + zm) の単一 Z で描画され、下層のハイライト突き抜けがゼロ
-      #   - 上を通る紐のテクスチャ外周コンタクトシャドウが下の紐の上に直接落ちて暗くし、高さ明度差と合わせて上下関係が一目瞭然になる
+      # パス2: 2倍 Catmull-Rom 細分化 × マイター接続クアッドを単一メッシュに統合し1ドローコール描画
+      n_colors = ROPE_PALETTE.length
+      inv_atlas_h = 1.0 / ATLAS_H.to_f
+      u_step = 0.85 / SUBDIV.to_f
+      inv_255 = 1.0 / 255.0
+
+      q_lx0 = @q_lx0; q_ly0 = @q_ly0; q_lx1 = @q_lx1; q_ly1 = @q_ly1
+      q_rx0 = @q_rx0; q_ry0 = @q_ry0; q_rx1 = @q_rx1; q_ry1 = @q_ry1
+      q_u0 = @q_u0; q_u1 = @q_u1; q_v0 = @q_v0; q_v1 = @q_v1
+      q_shade = @q_shade; q_zkey = @q_zkey
+
       ri = 0
       while ri < n_ropes
         r = ropes[ri]
-        tex = @tube_textures[r.color_index % @tube_textures.length]
+        c_idx = r.color_index % n_colors
+        band_v0 = (c_idx * TEX_BAND_H + 1.0) * inv_atlas_h
+        band_v1 = ((c_idx + 1) * TEX_BAND_H - 1.0) * inv_atlas_h
+
         px = r.px
         py = r.py
         pz = r.pz
         nn = r.n_nodes
+        last_n = nn - 1
 
         stretch = r.tension
         stretch = 0.85 if stretch < 0.85
         stretch = 1.65 if stretch > 1.65
         thin = 1.0 / Math.sqrt(stretch)
 
-        # 1. 各ノードのスクリーン座標と遠近半幅を計算
+        # 1. Catmull-Rom 補間で 3D 曲線点列 (RENDER_NODES 点) を生成
+        #    ※ Z はオーバーシュート防止のため線形補間を使い、物理上の厳密な高さを100%忠実に維持する
+        seg_i = 0
+        while seg_i < SEGMENTS_COUNT
+          i0 = seg_i > 0 ? (seg_i - 1) : 0
+          i1 = seg_i
+          i2 = seg_i + 1
+          i3 = (seg_i + 2) <= last_n ? (seg_i + 2) : last_n
+
+          x0 = px[i0]; x1 = px[i1]; x2 = px[i2]; x3 = px[i3]
+          y0 = py[i0]; y1 = py[i1]; y2 = py[i2]; y3 = py[i3]
+          z1 = pz[i1]; z2 = pz[i2]
+
+          sub = 0
+          while sub < SUBDIV
+            k = seg_i * SUBDIV + sub
+            if sub == 0
+              @rx3_buf[k] = x1
+              @ry3_buf[k] = y1
+              @rz3_buf[k] = z1
+            else
+              t = sub.to_f / SUBDIV.to_f
+              t2 = t * t
+              t3 = t2 * t
+              @rx3_buf[k] = 0.5 * ((2.0 * x1) + (-x0 + x2) * t + (2.0 * x0 - 5.0 * x1 + 4.0 * x2 - x3) * t2 + (-x0 + 3.0 * x1 - 3.0 * x2 + x3) * t3)
+              @ry3_buf[k] = 0.5 * ((2.0 * y1) + (-y0 + y2) * t + (2.0 * y0 - 5.0 * y1 + 4.0 * y2 - y3) * t2 + (-y0 + 3.0 * y1 - 3.0 * y2 + y3) * t3)
+              @rz3_buf[k] = z1 + (z2 - z1) * t
+            end
+            sub += 1
+          end
+          seg_i += 1
+        end
+        @rx3_buf[RENDER_SEGS] = px[last_n]
+        @ry3_buf[RENDER_SEGS] = py[last_n]
+        @rz3_buf[RENDER_SEGS] = pz[last_n]
+
+        # 2. 各補間ノードのスクリーン座標と遠近半幅を計算
         i = 0
-        while i < nn
-          lift = pz[i] - FLOOR_Z
+        while i < RENDER_NODES
+          lift = @rz3_buf[i] - FLOOR_Z
           lift = 0.0 if lift < 0.0
-          @sx_buf[i] = px[i]
-          @sy_buf[i] = py[i] - lift * PROJ_Y_PER_Z
-          persp = 1.0 + lift * 0.0034
+          @sx_buf[i] = @rx3_buf[i]
+          @sy_buf[i] = @ry3_buf[i] - lift * PROJ_Y_PER_Z
+          persp = 1.0 + lift * 0.0028
           @hw_buf[i] = QUAD_HALF_WIDTH * thin * persp
           i += 1
         end
 
-        # 2. 各セグメントの単位接線ベクトルを計算
+        # 3. 各サブセグメントの単位接線ベクトルを計算
         i = 0
-        while i < SEGMENTS_COUNT
+        while i < RENDER_SEGS
           dx = @sx_buf[i + 1] - @sx_buf[i]
           dy = @sy_buf[i + 1] - @sy_buf[i]
           len = Math.sqrt(dx * dx + dy * dy)
@@ -470,9 +573,9 @@ module RubberTangle
           i += 1
         end
 
-        # 3. 各関節のマイター法線から左右エッジ頂点 (lx, ly) / (rx, ry) を算出
+        # 4. 各関節のマイター法線から左右エッジ頂点 (lx, ly) / (rx, ry) を算出
         i = 0
-        while i < nn
+        while i < RENDER_NODES
           tx = 0.0
           ty = 1.0
           n0x = -1.0
@@ -482,9 +585,9 @@ module RubberTangle
             ty = @ty_buf[0]
             n0x = -ty
             n0y = tx
-          elsif i == nn - 1
-            tx = @tx_buf[SEGMENTS_COUNT - 1]
-            ty = @ty_buf[SEGMENTS_COUNT - 1]
+          elsif i == RENDER_SEGS
+            tx = @tx_buf[RENDER_SEGS - 1]
+            ty = @ty_buf[RENDER_SEGS - 1]
             n0x = -ty
             n0y = tx
           else
@@ -506,7 +609,6 @@ module RubberTangle
             end
           end
 
-          # 左上側法線 (-ty, tx) とマイター幅補正（鋭角折れでのスパイク防止クランプ付き）
           nx = -ty
           ny = tx
           dot = nx * n0x + ny * n0y
@@ -515,8 +617,6 @@ module RubberTangle
 
           cx = @sx_buf[i]
           cy = @sy_buf[i]
-          # 光源方向（左上）側に v=0（ハイライト側）が来るよう法線向きを揃える
-          # 下向き(ty > 0)のとき nx = -ty < 0 (左向き) なので +nx が左・上側
           @lx_buf[i] = cx + nx * hw
           @ly_buf[i] = cy + ny * hw
           @rx_buf[i] = cx - nx * hw
@@ -524,38 +624,125 @@ module RubberTangle
           i += 1
         end
 
-        # 4. 各セグメントクアッドを更新して物理 3D 高さ順 (z = 120.0 + zm) で描画
-        mesh_base = ri * SEGMENTS_COUNT
+        # 5. 各サブセグメント情報をフラットバッファへ書き込み
+        slot_base = ri * RENDER_SEGS
         i = 0
-        while i < SEGMENTS_COUNT
-          q = @seg_meshes[mesh_base + i]
-          u0 = i.to_f * 0.85
-          u1 = (i + 1).to_f * 0.85
+        while i < RENDER_SEGS
+          slot = slot_base + i
+          q_lx0[slot] = @lx_buf[i]
+          q_ly0[slot] = @ly_buf[i]
+          q_lx1[slot] = @lx_buf[i + 1]
+          q_ly1[slot] = @ly_buf[i + 1]
+          q_rx0[slot] = @rx_buf[i]
+          q_ry0[slot] = @ry_buf[i]
+          q_rx1[slot] = @rx_buf[i + 1]
+          q_ry1[slot] = @ry_buf[i + 1]
 
-          # Mesh.quad 頂点順: 0:(col=0,row=0), 1:(col=1,row=0), 2:(col=0,row=1), 3:(col=1,row=1)
-          q.set_vertex(0, @lx_buf[i],     @ly_buf[i],     u0, 0.0)
-          q.set_vertex(1, @lx_buf[i + 1], @ly_buf[i + 1], u1, 0.0)
-          q.set_vertex(2, @rx_buf[i],     @ry_buf[i],     u0, 1.0)
-          q.set_vertex(3, @rx_buf[i + 1], @ry_buf[i + 1], u1, 1.0)
+          q_u0[slot] = i.to_f * u_step
+          q_u1[slot] = (i + 1).to_f * u_step
+          q_v0[slot] = band_v0
+          q_v1[slot] = band_v1
 
-          zm = (pz[i] + pz[i + 1]) * 0.5
+          zm = (@rz3_buf[i] + @rz3_buf[i + 1]) * 0.5
           lift_m = zm - FLOOR_Z
           lift_m = 0.0 if lift_m < 0.0
 
-          # 奥（下を通っている紐）は少し暗く落ち着かせ、手前（上を跨いでいる紐）は明るく鮮やかに浮かび上がらせる
           shade_t = lift_m / 22.0
           shade_t = 1.0 if shade_t > 1.0
-          shade = (196.0 + 59.0 * shade_t).to_i
-
-          # 同一高さで複数本が並んだ際のZファイティング防止用微小タイブレーク
-          z_seg = 120.0 + zm + ri * 0.002 + i * 0.00005
-          q.draw(0.0, 0.0, anchor: :top_left, image: tex, color: [shade, shade, shade], z: z_seg)
+          q_shade[slot] = (192.0 + 63.0 * shade_t) * inv_255
+          q_zkey[slot] = zm + ri * 0.002 + i * 0.00002
           i += 1
         end
 
         draw_movable_pin(game, r, ri)
         ri += 1
       end
+
+      total_segs = n_ropes * RENDER_SEGS
+      return if total_segs == 0
+
+      order = @sort_order
+      if total_segs != @last_total_segs
+        k = 0
+        while k < total_segs
+          order[k] = k
+          k += 1
+        end
+        @last_total_segs = total_segs
+      end
+
+      # 前フレームの並び順を引き継いだ挿入ソート（ほぼ整列済みのため実質 O(N)）
+      k = 1
+      while k < total_segs
+        key_idx = order[k]
+        key_z = q_zkey[key_idx]
+        m = k - 1
+        while m >= 0 && q_zkey[order[m]] > key_z
+          order[m + 1] = order[m]
+          m -= 1
+        end
+        order[m + 1] = key_idx
+        k += 1
+      end
+
+      # 奥→手前順に単一メッシュの頂点配列へ直接書き込んで1ドローコールで描画
+      mesh = get_or_create_ropes_mesh(n_ropes)
+      verts = mesh.vertices
+      k = 0
+      while k < total_segs
+        s = order[k]
+        vi = k * 32
+        u0 = q_u0[s]
+        u1 = q_u1[s]
+        v0 = q_v0[s]
+        v1 = q_v1[s]
+        sh = q_shade[s]
+
+        # 0: 左始点
+        verts[vi]      = q_lx0[s]
+        verts[vi + 1]  = q_ly0[s]
+        verts[vi + 2]  = u0
+        verts[vi + 3]  = v0
+        verts[vi + 4]  = sh
+        verts[vi + 5]  = sh
+        verts[vi + 6]  = sh
+        verts[vi + 7]  = 1.0
+
+        # 1: 左終点
+        verts[vi + 8]  = q_lx1[s]
+        verts[vi + 9]  = q_ly1[s]
+        verts[vi + 10] = u1
+        verts[vi + 11] = v0
+        verts[vi + 12] = sh
+        verts[vi + 13] = sh
+        verts[vi + 14] = sh
+        verts[vi + 15] = 1.0
+
+        # 2: 右始点
+        verts[vi + 16] = q_rx0[s]
+        verts[vi + 17] = q_ry0[s]
+        verts[vi + 18] = u0
+        verts[vi + 19] = v1
+        verts[vi + 20] = sh
+        verts[vi + 21] = sh
+        verts[vi + 22] = sh
+        verts[vi + 23] = 1.0
+
+        # 3: 右終点
+        verts[vi + 24] = q_rx1[s]
+        verts[vi + 25] = q_ry1[s]
+        verts[vi + 26] = u1
+        verts[vi + 27] = v1
+        verts[vi + 28] = sh
+        verts[vi + 29] = sh
+        verts[vi + 30] = sh
+        verts[vi + 31] = 1.0
+
+        k += 1
+      end
+
+      mesh.mark_dirty!
+      mesh.draw(0.0, 0.0, anchor: :top_left, z: 150.0)
     end
 
     def draw_movable_pin(game, rope, rope_idx)

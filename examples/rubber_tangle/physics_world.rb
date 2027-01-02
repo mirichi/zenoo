@@ -121,8 +121,7 @@ module RubberTangle
           is_dragged = (ri == drag_idx)
           gz = is_dragged ? DRAG_BUOYANCY_Z : GRAVITY_Z
           damp = is_dragged ? DRAG_DAMPING : DAMPING
-          ceil_z = is_dragged ? (r.pin_z + 18.0) : 260.0
-          pin_z_cur = r.pin_z
+          ceil_z = is_dragged ? (r.pin_z + 24.0) : 260.0
 
           i = 1
           while i < last
@@ -148,18 +147,6 @@ module RubberTangle
             nx = px[i] + sx
             ny = py[i] + sy
             nz = pz[i] + sz
-
-            # 持ち上げ中の紐は下半分〜中央を上空アーチへ柔らかく持ち上げる（直後の3Dカプセル衝突が優先されるため上の紐はすり抜けない）
-            if is_dragged
-              t_node = i.to_f / last.to_f
-              arch_ratio = t_node * t_node * (3.0 - 2.0 * t_node)
-              arch_z = ANCHOR_Z + (pin_z_cur - ANCHOR_Z) * arch_ratio
-              if nz < arch_z
-                lift_step = (arch_z - nz) * 0.28
-                lift_step = 2.0 if lift_step > 2.0
-                nz += lift_step
-              end
-            end
 
             nz = FLOOR_Z if nz < FLOOR_Z
             nz = ceil_z if nz > ceil_z
@@ -211,8 +198,8 @@ module RubberTangle
             vy[i] = (py[i] - prev_y[i]) * inv_dt
             vz[i] = (pz[i] - prev_z[i]) * inv_dt
             if pz[i] <= FLOOR_Z + 0.5 && ri != drag_idx
-              vx[i] *= 0.88
-              vy[i] *= 0.88
+              vx[i] *= 0.81
+              vy[i] *= 0.81
               vz[i] = 0.0 if vz[i] < 0.0
             end
             i += 1
@@ -245,8 +232,9 @@ module RubberTangle
       r = ropes[rope_idx]
       start_x = r.pin_x
       start_y = r.pin_y
-      lift_z = @max_board_z + 52.0
-      lift_z = 92.0 if lift_z < 92.0
+      lift_z = @max_board_z * 1.35 + 42.0
+      lift_z = 96.0 if lift_z < 96.0
+      lift_z = 175.0 if lift_z > 175.0
 
       # 1. ピンが lift_z に到達するまで真上に持ち上げる
       dz_up = (lift_z - r.pin_z).abs
@@ -276,10 +264,10 @@ module RubberTangle
       r.socket_index = dest_socket_idx
       dz_dn = (r.pin_z - ANCHOR_Z).abs
       dn_subs = (dz_dn / MAX_PIN_STEP).to_i + 6
-      step(ropes, rope_idx, dest_x, dest_y, ANCHOR_Z, substeps: dn_subs, iters: 5, count_cross: false)
+      step(ropes, rope_idx, dest_x, dest_y, ANCHOR_Z, substeps: dn_subs, iters: 4, count_cross: false)
 
       # 4. しっかり重力でボードへ落ち着かせて交差数を更新
-      step(ropes, -1, 0.0, 0.0, 0.0, substeps: 46, iters: 5, count_cross: true)
+      step(ropes, -1, 0.0, 0.0, 0.0, substeps: 30, iters: 4, count_cross: true)
     end
 
     # XY平面での交差数 + 3D上下密着重なり（ひねりフック検知）をカウントする
@@ -521,44 +509,71 @@ module RubberTangle
       s_min_z = @seg_min_z
       s_max_z = @seg_max_z
 
+      tunnel_prev_sq = (COLLIDE_DIST * 1.6) * (COLLIDE_DIST * 1.6)
+      tunnel_check_sq = (COLLIDE_DIST * 2.0) * (COLLIDE_DIST * 2.0)
+
       ri = 0
       while ri < n_ropes
         r = ropes[ri]
         px = r.px
         py = r.py
         pz = r.pz
+        prx = r.prev_x
+        pry = r.prev_y
+        prz = r.prev_z
         base = ri * SEGMENTS_COUNT
 
-        rmnx = px[0]
-        rmxx = rmnx
-        rmny = py[0]
-        rmxy = rmny
-        rmnz = pz[0]
-        rmxz = rmnz
+        rmnx = px[0] < prx[0] ? px[0] : prx[0]
+        rmxx = px[0] > prx[0] ? px[0] : prx[0]
+        rmny = py[0] < pry[0] ? py[0] : pry[0]
+        rmxy = py[0] > pry[0] ? py[0] : pry[0]
+        rmnz = pz[0] < prz[0] ? pz[0] : prz[0]
+        rmxz = pz[0] > prz[0] ? pz[0] : prz[0]
 
         i = 0
         while i < SEGMENTS_COUNT
-          x0 = px[i]
-          y0 = py[i]
-          z0 = pz[i]
-          x1 = px[i + 1]
-          y1 = py[i + 1]
-          z1 = pz[i + 1]
+          x0 = px[i];  x1 = px[i + 1]
+          y0 = py[i];  y1 = py[i + 1]
+          z0 = pz[i];  z1 = pz[i + 1]
+          px0 = prx[i]; px1 = prx[i + 1]
+          py0 = pry[i]; py1 = pry[i + 1]
+          pz0 = prz[i]; pz1 = prz[i + 1]
 
-          rmnx = x1 if x1 < rmnx
-          rmxx = x1 if x1 > rmxx
-          rmny = y1 if y1 < rmny
-          rmxy = y1 if y1 > rmxy
-          rmnz = z1 if z1 < rmnz
-          rmxz = z1 if z1 > rmxz
+          smnx = x0 < x1 ? x0 : x1
+          smnx = px0 if px0 < smnx
+          smnx = px1 if px1 < smnx
+          smxx = x0 > x1 ? x0 : x1
+          smxx = px0 if px0 > smxx
+          smxx = px1 if px1 > smxx
+
+          smny = y0 < y1 ? y0 : y1
+          smny = py0 if py0 < smny
+          smny = py1 if py1 < smny
+          smxy = y0 > y1 ? y0 : y1
+          smxy = py0 if py0 > smxy
+          smxy = py1 if py1 > smxy
+
+          smnz = z0 < z1 ? z0 : z1
+          smnz = pz0 if pz0 < smnz
+          smnz = pz1 if pz1 < smnz
+          smxz = z0 > z1 ? z0 : z1
+          smxz = pz0 if pz0 > smxz
+          smxz = pz1 if pz1 > smxz
+
+          rmnx = smnx if smnx < rmnx
+          rmxx = smxx if smxx > rmxx
+          rmny = smny if smny < rmny
+          rmxy = smxy if smxy > rmxy
+          rmnz = smnz if smnz < rmnz
+          rmxz = smxz if smxz > rmxz
 
           idx = base + i
-          s_min_x[idx] = (x0 < x1 ? x0 : x1) - rad
-          s_max_x[idx] = (x0 > x1 ? x0 : x1) + rad
-          s_min_y[idx] = (y0 < y1 ? y0 : y1) - rad
-          s_max_y[idx] = (y0 > y1 ? y0 : y1) + rad
-          s_min_z[idx] = (z0 < z1 ? z0 : z1) - rad
-          s_max_z[idx] = (z0 > z1 ? z0 : z1) + rad
+          s_min_x[idx] = smnx - rad
+          s_max_x[idx] = smxx + rad
+          s_min_y[idx] = smny - rad
+          s_max_y[idx] = smxy + rad
+          s_min_z[idx] = smnz - rad
+          s_max_z[idx] = smxz + rad
           i += 1
         end
 
@@ -577,12 +592,15 @@ module RubberTangle
         px_a = ra.px
         py_a = ra.py
         pz_a = ra.pz
+        prx_a = ra.prev_x
+        pry_a = ra.prev_y
+        prz_a = ra.prev_z
         wm_a = ra.inv_m
         base_a = a * SEGMENTS_COUNT
 
         b = a + 1
         while b < n_ropes
-          # 第1段階: ロープ全体の 3D AABB で非接触ペアを一括スキップ
+          # 第1段階: ロープ全体の 3D スイープ AABB で非接触ペアを一括スキップ
           unless r_max_x[a] < r_min_x[b] || r_min_x[a] > r_max_x[b] ||
                  r_max_y[a] < r_min_y[b] || r_min_y[a] > r_max_y[b] ||
                  r_max_z[a] < r_min_z[b] || r_min_z[a] > r_max_z[b]
@@ -590,6 +608,9 @@ module RubberTangle
             px_b = rb.px
             py_b = rb.py
             pz_b = rb.pz
+            prx_b = rb.prev_x
+            pry_b = rb.prev_y
+            prz_b = rb.prev_z
             wm_b = rb.inv_m
             base_b = b * SEGMENTS_COUNT
 
@@ -691,7 +712,30 @@ module RubberTangle
                     sep_z = (az0 + d1z * s_p) - (bz0 + d2z * t_p)
                     dist_sq = sep_x * sep_x + sep_y * sep_y + sep_z * sep_z
 
-                    if dist_sq < COLLIDE_DIST_SQ
+                    # 近接時のみ前サブステップ差分ベクトルから貫通（符号反転）を検知
+                    p_sep_x = 0.0
+                    p_sep_y = 0.0
+                    p_sep_z = 0.0
+                    p_dist_sq = 0.0
+                    tunneled = false
+
+                    if dist_sq < tunnel_check_sq
+                      pax = prx_a[i] + (prx_a[i + 1] - prx_a[i]) * s_p
+                      pay = pry_a[i] + (pry_a[i + 1] - pry_a[i]) * s_p
+                      paz = prz_a[i] + (prz_a[i + 1] - prz_a[i]) * s_p
+                      pbx = prx_b[j] + (prx_b[j + 1] - prx_b[j]) * t_p
+                      pby = pry_b[j] + (pry_b[j + 1] - pry_b[j]) * t_p
+                      pbz = prz_b[j] + (prz_b[j + 1] - prz_b[j]) * t_p
+                      p_sep_x = pax - pbx
+                      p_sep_y = pay - pby
+                      p_sep_z = paz - pbz
+                      p_dist_sq = p_sep_x * p_sep_x + p_sep_y * p_sep_y + p_sep_z * p_sep_z
+                      dot_prev = sep_x * p_sep_x + sep_y * p_sep_y + sep_z * p_sep_z
+
+                      tunneled = (dot_prev < 0.0) && (p_dist_sq < tunnel_prev_sq) && (p_dist_sq > 1.0e-6)
+                    end
+
+                    if dist_sq < COLLIDE_DIST_SQ || tunneled
                       wa0 = wm_a[i] * (1.0 - s_p)
                       wa1 = wm_a[i + 1] * s_p
                       wb0 = wm_b[j] * (1.0 - t_p)
@@ -709,24 +753,42 @@ module RubberTangle
                         nx = 0.0
                         ny = 0.0
                         nz = 1.0
-                        if dist > 1.0e-6
-                          inv_d = 1.0 / dist
-                          nx = sep_x * inv_d
-                          ny = sep_y * inv_d
-                          nz = sep_z * inv_d
+                        pen = 0.0
+                        max_push = 10.0
+
+                        if tunneled
+                          inv_pd = 1.0 / Math.sqrt(p_dist_sq)
+                          nx = p_sep_x * inv_pd
+                          ny = p_sep_y * inv_pd
+                          nz = p_sep_z * inv_pd
+                          pen = COLLIDE_DIST + dist
+                          max_push = COLLIDE_DIST
+                        else
+                          if dist > 1.0e-5
+                            inv_d = 1.0 / dist
+                            nx = sep_x * inv_d
+                            ny = sep_y * inv_d
+                            nz = sep_z * inv_d
+                          elsif p_dist_sq > 1.0e-6
+                            inv_pd = 1.0 / Math.sqrt(p_dist_sq)
+                            nx = p_sep_x * inv_pd
+                            ny = p_sep_y * inv_pd
+                            nz = p_sep_z * inv_pd
+                          end
+                          pen = COLLIDE_DIST - dist
+                          max_push = 10.0
                         end
 
-                        pen = COLLIDE_DIST - dist
                         imp = pen / w_denom
 
                         ca0 = wa0 * imp
                         ca1 = wa1 * imp
                         cb0 = wb0 * imp
                         cb1 = wb1 * imp
-                        ca0 = 5.0 if ca0 > 5.0
-                        ca1 = 5.0 if ca1 > 5.0
-                        cb0 = 5.0 if cb0 > 5.0
-                        cb1 = 5.0 if cb1 > 5.0
+                        ca0 = max_push if ca0 > max_push
+                        ca1 = max_push if ca1 > max_push
+                        cb0 = max_push if cb0 > max_push
+                        cb1 = max_push if cb1 > max_push
 
                         px_a[i]     += nx * ca0
                         py_a[i]     += ny * ca0
@@ -745,12 +807,18 @@ module RubberTangle
                         ax0n = px_a[i]; ax1n = px_a[i + 1]
                         ay0n = py_a[i]; ay1n = py_a[i + 1]
                         az0n = pz_a[i]; az1n = pz_a[i + 1]
-                        amn_x = (ax0n < ax1n ? ax0n : ax1n) - rad
-                        amx_x = (ax0n > ax1n ? ax0n : ax1n) + rad
-                        amn_y = (ay0n < ay1n ? ay0n : ay1n) - rad
-                        amx_y = (ay0n > ay1n ? ay0n : ay1n) + rad
-                        amn_z = (az0n < az1n ? az0n : az1n) - rad
-                        amx_z = (az0n > az1n ? az0n : az1n) + rad
+                        tmnx = (ax0n < ax1n ? ax0n : ax1n) - rad
+                        tmxx = (ax0n > ax1n ? ax0n : ax1n) + rad
+                        tmny = (ay0n < ay1n ? ay0n : ay1n) - rad
+                        tmxy = (ay0n > ay1n ? ay0n : ay1n) + rad
+                        tmnz = (az0n < az1n ? az0n : az1n) - rad
+                        tmxz = (az0n > az1n ? az0n : az1n) + rad
+                        amn_x = tmnx if tmnx < amn_x
+                        amx_x = tmxx if tmxx > amx_x
+                        amn_y = tmny if tmny < amn_y
+                        amx_y = tmxy if tmxy > amx_y
+                        amn_z = tmnz if tmnz < amn_z
+                        amx_z = tmxz if tmxz > amx_z
                         s_min_x[ia] = amn_x; s_max_x[ia] = amx_x
                         s_min_y[ia] = amn_y; s_max_y[ia] = amx_y
                         s_min_z[ia] = amn_z; s_max_z[ia] = amx_z
@@ -764,9 +832,12 @@ module RubberTangle
                         bmx_y = (by0n > by1n ? by0n : by1n) + rad
                         bmn_z = (bz0n < bz1n ? bz0n : bz1n) - rad
                         bmx_z = (bz0n > bz1n ? bz0n : bz1n) + rad
-                        s_min_x[ib] = bmn_x; s_max_x[ib] = bmx_x
-                        s_min_y[ib] = bmn_y; s_max_y[ib] = bmx_y
-                        s_min_z[ib] = bmn_z; s_max_z[ib] = bmx_z
+                        s_min_x[ib] = bmn_x if bmn_x < s_min_x[ib]
+                        s_max_x[ib] = bmx_x if bmx_x > s_max_x[ib]
+                        s_min_y[ib] = bmn_y if bmn_y < s_min_y[ib]
+                        s_max_y[ib] = bmx_y if bmx_y > s_max_y[ib]
+                        s_min_z[ib] = bmn_z if bmn_z < s_min_z[ib]
+                        s_max_z[ib] = bmx_z if bmx_z > s_max_z[ib]
 
                         rb_mnx = bmn_x if bmn_x < rb_mnx
                         rb_mxx = bmx_x if bmx_x > rb_mxx

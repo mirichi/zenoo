@@ -24,31 +24,31 @@ module RubberTangle
   PIN_PICK_RADIUS = 38.0
   SOCKET_SNAP_R   = 54.0
 
-  SUBSTEPS        = 10
-  SOLVER_ITERS    = 5
+  SUBSTEPS        = 6
+  SOLVER_ITERS    = 4
   SUB_DT          = (1.0 / 60.0) / SUBSTEPS.to_f
   GRAVITY_Z       = -3800.0
-  DRAG_BUOYANCY_Z = 1800.0
-  DAMPING         = 0.982
-  DRAG_DAMPING    = 0.945
+  DRAG_BUOYANCY_Z = 0.0
+  DAMPING         = 0.970
+  DRAG_DAMPING    = 0.910
 
   # すり抜け絶対防止のための1サブステップ移動上限 (< COLLIDE_DIST * 0.25)
-  MAX_NODE_STEP    = 5.2
-  MAX_PIN_STEP     = 5.8
-  MAX_TENSION_CORR = 2.8
+  MAX_NODE_STEP    = 5.4
+  MAX_PIN_STEP     = 6.2
+  MAX_TENSION_CORR = 3.0
 
   # ゴムの自然長比率（短めにして強い張力でシュパッと素早く縮むゴム感を出す）
   REST_LEN_RATIO  = 0.76
   # 伸び方向の弾性（小さいほど手放した瞬間に素早く力強く縮む。ドラッグ持ち上げ中は別コンプライアンスで柔軟に跨ぐ）
-  STRETCH_COMPLIANCE      = 0.000024
-  DRAG_STRETCH_COMPLIANCE = 0.000950
-  COMPRESS_COMPLIANCE     = 0.000010
-  BEND_COMPLIANCE         = 0.001000
+  STRETCH_COMPLIANCE      = 0.000045
+  DRAG_STRETCH_COMPLIANCE = 0.001600
+  COMPRESS_COMPLIANCE     = 0.000020
+  BEND_COMPLIANCE         = 0.001800
 
-  # 2.5D 投影係数（上の紐のアーチ浮き上がりがはっきり見えるよう強調）
-  PROJ_Y_PER_Z      = 0.36
-  SHADOW_DX_PER_Z   = 0.34
-  SHADOW_DY_PER_Z   = 0.40
+  # 2.5D 投影係数（真上寄りの視差にして多段重なり時の見かけの交差ズレを防止し、影と明度差で立体感を表現）
+  PROJ_Y_PER_Z      = 0.10
+  SHADOW_DX_PER_Z   = 0.28
+  SHADOW_DY_PER_Z   = 0.34
 
   # 鮮やかなゴム紐カラーパレット（8色: base, dark_rim, bright_core, specular, name）
   ROPE_PALETTE = [
