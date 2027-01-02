@@ -145,6 +145,7 @@ module Zenoo
       ffi_func :zen_ffi_image_msaa_samples, [:ptr], :int
       ffi_func :zen_image_get_pixel, [:ptr, :int, :int], :uint32
       ffi_func :zen_image_set_pixel, [:ptr, :int, :int, :uint32], :void
+      ffi_func :zen_image_fill_rect, [:ptr, :int, :int, :int, :int, :uint32], :void
       ffi_func :zen_ffi_image_set_pixel_rgba, [:ptr, :int, :int, :int, :int, :int, :int], :void
       ffi_func :zen_ffi_image_set_pixels, [:ptr, :binstr], :void
       ffi_func :zen_image_sync_to_gpu, [:ptr], :void
@@ -159,12 +160,14 @@ module Zenoo
         h = Zenoo::Native::C.zen_ffi_image_height(ptr)
         return "" if w <= 0 || h <= 0
 
-        pixels = []
+        pixels = Array.new(w * h, 0)
+        idx = 0
         y = 0
         while y < h
           x = 0
           while x < w
-            pixels << Zenoo::Native::C.zen_image_get_pixel(ptr, x, y)
+            pixels[idx] = Zenoo::Native::C.zen_image_get_pixel(ptr, x, y)
+            idx += 1
             x += 1
           end
           y += 1

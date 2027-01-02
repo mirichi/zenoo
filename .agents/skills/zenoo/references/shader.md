@@ -9,11 +9,11 @@ Source of Truth: `lib/zenoo/shader.rb`, `lib/zenoo/native.rb`
 | メソッド | 概要 | 定義 |
 | :--- | :--- | :--- |
 | `#initialize(vert_or_frag, frag = nil)` | ユーザー向け Shader コンストラクタ | `lib/zenoo/shader.rb:L12` |
-| `#set_int(name, val)` | int 型 uniform 変数を設定します | `lib/zenoo/native.rb:L503` |
-| `#set_float(name, val)` | float 型 uniform 変数を設定します | `lib/zenoo/native.rb:L509` |
-| `#set_vec2(name, x, y)` | vec2 型 uniform 変数を設定します | `lib/zenoo/native.rb:L515` |
-| `#set_vec3(name, x, y, z)` | vec3 型 uniform 変数を設定します | `lib/zenoo/native.rb:L521` |
-| `#set_vec4(name, x, y, z, w)` | vec4 型 uniform 変数を設定します | `lib/zenoo/native.rb:L527` |
-| `#set_vec4_array(name, data)` | vec4 配列の uniform 変数を設定します | `lib/zenoo/native.rb:L533` |
-| `#set_mat4(name, mat)` | mat4 (4x4 行列) uniform 変数を設定します | `lib/zenoo/native.rb:L541` |
-| `#set_texture(name, unit, image)` | sampler2D (テクスチャ) uniform 変数を設定します | `lib/zenoo/native.rb:L550` |
+| `#set_int(name, val)` | int 型 uniform 変数を設定します | `lib/zenoo/native.rb:L550` |
+| `#set_float(name, val)` | float 型 uniform 変数を設定します | `lib/zenoo/native.rb:L556` |
+| `#set_vec2(name, x, y)` | vec2 型 uniform 変数を設定します | `lib/zenoo/native.rb:L562` |
+| `#set_vec3(name, x, y, z)` | vec3 型 uniform 変数を設定します | `lib/zenoo/native.rb:L568` |
+| `#set_vec4(name, x, y, z, w)` | vec4 型 uniform 変数を設定します | `lib/zenoo/native.rb:L574` |
+| `#set_vec4_array(name, data)` | vec4 配列の uniform 変数を設定します | `lib/zenoo/native.rb:L580` |
+| `#set_mat4(name, mat)` | mat4 (4x4 行列) uniform 変数を設定します | `lib/zenoo/native.rb:L588` |
+| `#set_texture(name, unit, image)` | sampler2D (テクスチャ) uniform 変数を設定します | `lib/zenoo/native.rb:L597` |

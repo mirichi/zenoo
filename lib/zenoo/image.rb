@@ -75,18 +75,138 @@ class Zenoo::Image
     Zenoo::Color.new(r, g, b, a)
   end
 
+  # シンボル色からパック済み 32bit ABGR 整数への高速変換マップ
+  # @api private
+  SYMBOL_ABGR_MAP = {
+    white:   Zenoo::Color::WHITE.__abgr,
+    black:   Zenoo::Color::BLACK.__abgr,
+    red:     Zenoo::Color::RED.__abgr,
+    green:   Zenoo::Color::GREEN.__abgr,
+    blue:    Zenoo::Color::BLUE.__abgr,
+    cyan:    Zenoo::Color::CYAN.__abgr,
+    magenta: Zenoo::Color::MAGENTA.__abgr,
+    yellow:  Zenoo::Color::YELLOW.__abgr,
+    clear:   Zenoo::Color::CLEAR.__abgr
+  }.freeze
+
+  # 内部用: 任意の色指定をパック済み 32bit ABGR 整数（符号付き 32bit 範囲）へ高速変換する
+  # @api private
+  def self.__color_to_abgr(color)
+    if color.is_a?(Zenoo::Color)
+      return color.__abgr
+    elsif color.is_a?(Symbol)
+      abgr = SYMBOL_ABGR_MAP[color]
+      raise ArgumentError, "Unknown color: #{color.inspect}" if abgr.nil?
+      return abgr
+    elsif color.is_a?(Array)
+      len = color.length
+      v0 = len > 0 ? color[0] : 0
+      v1 = len > 1 ? color[1] : 0
+      v2 = len > 2 ? color[2] : 0
+      v3 = len > 3 ? color[3] : 255
+      r = v0.is_a?(Integer) ? v0 : v0.to_f.round
+      g = v1.is_a?(Integer) ? v1 : v1.to_f.round
+      b = v2.is_a?(Integer) ? v2 : v2.to_f.round
+      a = v3.is_a?(Integer) ? v3 : v3.to_f.round
+      r = 0 if r < 0
+      r = 255 if r > 255
+      g = 0 if g < 0
+      g = 255 if g > 255
+      b = 0 if b < 0
+      b = 255 if b > 255
+      a = 0 if a < 0
+      a = 255 if a > 255
+      low = ((a & 0x7F) << 24) | (b << 16) | (g << 8) | r
+      return (a >= 128) ? (low | -2147483648) : low
+    elsif color.nil?
+      return 0
+    elsif color.is_a?(String)
+      return Zenoo::Color.hex(color).__abgr
+    else
+      raise ArgumentError, "Unknown color: #{color.inspect}"
+    end
+  end
+
   # ピクセル色設定: image.set_pixel(x, y, color)
   #
   # - `x` (`Integer`): X座標（ピクセル単位）
   # - `y` (`Integer`): Y座標（ピクセル単位）
-  # - `color` (`Color`, `Symbol`, `Array<Integer>`): 設定する色（RGBA 0 〜 255、色名シンボル等）
+  # - `color` (`Color`, `Symbol`, `Array<Integer>`, `String`, `nil`): 設定する色（RGBA 0 〜 255、色名シンボル等）
   def set_pixel(x, y, color)
-    c = Zenoo::Backend.normalize_color(color)
-    r = (c[0] * 255.0).round.clamp(0, 255)
-    g = (c[1] * 255.0).round.clamp(0, 255)
-    b = (c[2] * 255.0).round.clamp(0, 255)
-    a = (c[3] * 255.0).round.clamp(0, 255)
-    raw_set_pixel_rgba(x.to_i, y.to_i, r, g, b, a)
+    if color.is_a?(Zenoo::Color)
+      Zenoo::Native::C.zen_image_set_pixel(@ptr, x.to_i, y.to_i, color.__abgr)
+      return nil
+    elsif color.is_a?(Symbol)
+      abgr = SYMBOL_ABGR_MAP[color]
+      raise ArgumentError, "Unknown color: #{color.inspect}" if abgr.nil?
+      Zenoo::Native::C.zen_image_set_pixel(@ptr, x.to_i, y.to_i, abgr)
+      return nil
+    elsif color.is_a?(Array)
+      len = color.length
+      v0 = len > 0 ? color[0] : 0
+      v1 = len > 1 ? color[1] : 0
+      v2 = len > 2 ? color[2] : 0
+      v3 = len > 3 ? color[3] : 255
+      r = v0.is_a?(Integer) ? v0 : v0.to_f.round
+      g = v1.is_a?(Integer) ? v1 : v1.to_f.round
+      b = v2.is_a?(Integer) ? v2 : v2.to_f.round
+      a = v3.is_a?(Integer) ? v3 : v3.to_f.round
+      r = 0 if r < 0
+      r = 255 if r > 255
+      g = 0 if g < 0
+      g = 255 if g > 255
+      b = 0 if b < 0
+      b = 255 if b > 255
+      a = 0 if a < 0
+      a = 255 if a > 255
+      Zenoo::Native::C.zen_ffi_image_set_pixel_rgba(@ptr, x.to_i, y.to_i, r, g, b, a)
+      return nil
+    end
+
+    Zenoo::Native::C.zen_image_set_pixel(@ptr, x.to_i, y.to_i, Zenoo::Image.__color_to_abgr(color))
+    nil
+  end
+
+  # 指定した矩形領域のピクセルを単色で高速に塗りつぶします（画像範囲外は自動クリップ）。
+  #
+  # - `x` (`Integer`): 左上 X 座標（ピクセル単位）
+  # - `y` (`Integer`): 左上 Y 座標（ピクセル単位）
+  # - `width` (`Integer`): 塗りつぶす幅（ピクセル単位、0 以下は何もしない）
+  # - `height` (`Integer`): 塗りつぶす高さ（ピクセル単位、0 以下は何もしない）
+  # - `color` (`Color`, `Symbol`, `Array<Integer>`, `String`, `nil`): 塗りつぶす色（RGBA 0 〜 255）
+  # - 戻り値: `Image` (`self`)
+  def fill_rect(x, y, width, height, color)
+    abgr = Zenoo::Image.__color_to_abgr(color)
+    w = width.to_i
+    h = height.to_i
+    return self if w <= 0 || h <= 0
+
+    Zenoo::Native::C.zen_image_fill_rect(@ptr, x.to_i, y.to_i, w, h, abgr)
+    self
+  end
+
+  # 画像領域全体の RGBA ピクセルデータをバイナリ文字列（各成分 0〜255、`width * height * 4` バイト）として取得します。
+  # `sub_image` に対して呼び出した場合は、その切り出し領域のピクセルデータのみを返します。
+  #
+  # - 戻り値: `String` (ASCII-8BIT バイナリ文字列)
+  def get_pixels
+    raw_get_pixels
+  end
+
+  # RGBA バイナリ文字列（各成分 0〜255、最低 `width * height * 4` バイト）から画像領域全体のピクセルを一括設定します。
+  # `sub_image` に対して呼び出した場合は、親テクスチャの外側を保持したまま切り出し領域のみを更新します。
+  #
+  # - `pixels` (`String`): RGBA 各 1 バイトでパックされたバイナリ文字列
+  # - 戻り値: `Image` (`self`)
+  def set_pixels(pixels)
+    raise ArgumentError, "Expected binary String for pixels, got #{pixels.class}" unless pixels.is_a?(String)
+    required = @width * @height * 4
+    if pixels.bytesize < required
+      raise ArgumentError, "Pixel data buffer too short (expected #{required} bytes, got #{pixels.bytesize})"
+    end
+
+    Zenoo::Native::C.zen_ffi_image_set_pixels(@ptr, pixels)
+    self
   end
 
 

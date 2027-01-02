@@ -335,6 +335,14 @@ struct ZenTexture {
     int filter;          // テクスチャフィルタ (ZEN_FILTER_NEAREST / ZEN_FILTER_LINEAR)
     int format;          // ピクセルフォーマット (ZEN_IMAGE_FORMAT_RGBA / ZEN_IMAGE_FORMAT_R8)
     int wrap;            // テクスチャラップモード (ZEN_WRAP_CLAMP / ZEN_WRAP_REPEAT)
+    uint32_t* pixels;    // 共有 CPU ピクセルバッファ (物理テクスチャ全体 width * height)
+    int cpu_dirty;       // CPU 側が GPU より古い場合 1
+    int gpu_dirty;       // GPU 側が CPU より古い場合 1
+    int gpu_initialized; // GPU テクスチャ全体が初期化・描画済みの場合 1
+    int dirty_x0;        // GPU 転送が必要な Dirty 矩形の左上 X (inclusive)
+    int dirty_y0;        // GPU 転送が必要な Dirty 矩形の左上 Y (inclusive)
+    int dirty_x1;        // GPU 転送が必要な Dirty 矩形の右下 X (exclusive)
+    int dirty_y1;        // GPU 転送が必要な Dirty 矩形の右下 Y (exclusive)
 };
 typedef struct ZenTexture ZenTexture;
 
@@ -352,9 +360,6 @@ struct ZenImage {
     int has_depth;           // 1 なら FBO に 24bit Depth Renderbuffer をアタッチ
     uint32_t depth_rbo;      // 通常 FBO 用 Depth RBO (0なら未生成)
     uint32_t msaa_depth_rbo; // MSAA FBO 用 Depth RBO (0なら未生成)
-    uint32_t* pixels;        // CPU側ピクセルバッファ (RGBA)
-    int cpu_dirty;           // CPU側がGPUより古い場合 1
-    int gpu_dirty;           // GPU側がCPUより古い場合 1
 };
 typedef struct ZenImage ZenImage;
 
@@ -395,6 +400,7 @@ uint32_t  zen_image_get_texture_id(const ZenImage* image);
 // ピクセル直接アクセス & 保存
 uint32_t  zen_image_get_pixel(ZenImage* image, int x, int y);
 void      zen_image_set_pixel(ZenImage* image, int x, int y, uint32_t color);
+void      zen_image_fill_rect(ZenImage* image, int x, int y, int width, int height, uint32_t color);
 void      zen_image_get_pixels(ZenImage* image, uint32_t* out_pixels);
 void      zen_image_set_pixels(ZenImage* image, const uint32_t* in_pixels);
 void      zen_image_sync_to_gpu(ZenImage* image);

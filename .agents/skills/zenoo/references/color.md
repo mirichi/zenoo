@@ -12,20 +12,20 @@ Source of Truth: `lib/zenoo/color.rb`
 | `#g` | 緑成分 (`0..255`) | `lib/zenoo/color.rb:L6` |
 | `#b` | 青成分 (`0..255`) | `lib/zenoo/color.rb:L7` |
 | `#a` | 不透明度 (`0..255`) | `lib/zenoo/color.rb:L8` |
-| `#initialize(r, g, b, a = 255)` | 新しい Color インスタンスを生成します。 | `lib/zenoo/color.rb:L16` |
-| `#rf` | 赤成分を `0.0..1.0` の浮動小数点数で返します。 | `lib/zenoo/color.rb:L27` |
-| `#gf` | 緑成分を `0.0..1.0` の浮動小数点数で返します。 | `lib/zenoo/color.rb:L32` |
-| `#bf` | 青成分を `0.0..1.0` の浮動小数点数で返します。 | `lib/zenoo/color.rb:L37` |
-| `#af` | 不透明度を `0.0..1.0` の浮動小数点数で返します。 | `lib/zenoo/color.rb:L42` |
-| `.rgb(r, g, b)` | 不透明 (アルファ 255) の Color を生成します。 | `lib/zenoo/color.rb:L55` |
-| `.rgba(r, g, b, a)` | アルファ指定付きの Color を生成します。 | `lib/zenoo/color.rb:L65` |
-| `.hsv(h, s, v, a = 255)` | HSV (色相: 0..360, 彩度: 0.0..1.0, 明度: 0.0..1.0) から Color を生成します。 | `lib/zenoo/color.rb:L75` |
-| `.hex(val, a = 255)` | HEX文字列 (`"#RRGGBB"` / `"#RRGGBBAA"`) から Color を生成します。 | `lib/zenoo/color.rb:L113` |
-| `#with_alpha(new_a)` | アルファ値のみ変更した新しい Color を生成します。 | `lib/zenoo/color.rb:L132` |
-| `#lerp(target, t)` | 別の色との線形補間 (Lerp) を行った新しい Color を返します。 | `lib/zenoo/color.rb:L140` |
-| `#*(factor)` | 明度スケーリング (color * 0.8) を行った新しい Color を返します (アルファ値は維持)。 | `lib/zenoo/color.rb:L152` |
-| `#+(other)` | 加算合成した新しい Color を返します (アルファ値は維持)。 | `lib/zenoo/color.rb:L160` |
-| `#-(other)` | 減算合成した新しい Color を返します (アルファ値は維持)。 | `lib/zenoo/color.rb:L167` |
-| `#to_a` | 0〜255 の整数配列 [r, g, b, a] を返します。 | `lib/zenoo/color.rb:L176` |
-| `#to_f4` | 0.0〜1.0 の浮動小数点配列 [r, g, b, a] を返します (シェーダー直接送出用)。 | `lib/zenoo/color.rb:L181` |
-| `#==(other)` | 別のオブジェクトと各 RGBA 成分が一致するか判定します。 | `lib/zenoo/color.rb:L188` |
+| `#initialize(r, g, b, a = 255)` | 新しい Color インスタンスを生成します。 | `lib/zenoo/color.rb:L20` |
+| `#rf` | 赤成分を `0.0..1.0` の浮動小数点数で返します。 | `lib/zenoo/color.rb:L33` |
+| `#gf` | 緑成分を `0.0..1.0` の浮動小数点数で返します。 | `lib/zenoo/color.rb:L38` |
+| `#bf` | 青成分を `0.0..1.0` の浮動小数点数で返します。 | `lib/zenoo/color.rb:L43` |
+| `#af` | 不透明度を `0.0..1.0` の浮動小数点数で返します。 | `lib/zenoo/color.rb:L48` |
+| `.rgb(r, g, b)` | 不透明 (アルファ 255) の Color を生成します。 | `lib/zenoo/color.rb:L61` |
+| `.rgba(r, g, b, a)` | アルファ指定付きの Color を生成します。 | `lib/zenoo/color.rb:L71` |
+| `.hsv(h, s, v, a = 255)` | HSV (色相: 0..360, 彩度: 0.0..1.0, 明度: 0.0..1.0) から Color を生成します。 | `lib/zenoo/color.rb:L81` |
+| `.hex(val, a = 255)` | HEX文字列 (`"#RRGGBB"` / `"#RRGGBBAA"`) から Color を生成します。 | `lib/zenoo/color.rb:L119` |
+| `#with_alpha(new_a)` | アルファ値のみ変更した新しい Color を生成します。 | `lib/zenoo/color.rb:L138` |
+| `#lerp(target, t)` | 別の色との線形補間 (Lerp) を行った新しい Color を返します。 | `lib/zenoo/color.rb:L146` |
+| `#*(factor)` | 明度スケーリング (color * 0.8) を行った新しい Color を返します (アルファ値は維持)。 | `lib/zenoo/color.rb:L158` |
+| `#+(other)` | 加算合成した新しい Color を返します (アルファ値は維持)。 | `lib/zenoo/color.rb:L166` |
+| `#-(other)` | 減算合成した新しい Color を返します (アルファ値は維持)。 | `lib/zenoo/color.rb:L173` |
+| `#to_a` | 0〜255 の整数配列 [r, g, b, a] を返します。 | `lib/zenoo/color.rb:L182` |
+| `#to_f4` | 0.0〜1.0 の浮動小数点配列 [r, g, b, a] を返します (シェーダー直接送出用)。 | `lib/zenoo/color.rb:L187` |
+| `#==(other)` | 別のオブジェクトと各 RGBA 成分が一致するか判定します。 | `lib/zenoo/color.rb:L194` |

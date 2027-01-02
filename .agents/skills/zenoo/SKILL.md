@@ -133,6 +133,9 @@ Zenoo スクリプトを Spinel AOT でネイティブバイナリや WebAssembl
    - `yield` は呼び出し元へインライン展開されます。重い前処理・後処理は別メソッドに分け、`&block` / `yield` を持つメソッド内で別の `&block` / `yield` 付きメソッドをブロック無しで呼ばないでください（ブロック誤捕捉による2重実行防止）。
 6. **不要な防御的チェックを書かない**:
    - `defined?(Window)` や `respond_to?` のような過剰な防御分岐は静的最適化を妨げるため書かないでください。
+7. **32bit Wasm の整数オーバーフロー回避（シフト前マスク・31bit 範囲厳守）**:
+   - `wasm32-emscripten` では `Integer` が符号付き 32bit となり、`<<` / `+` / `-` / `*` が範囲を超えると `RangeError: integer overflow` が発生します（CRuby や 64bit Linux では再現しません）。
+   - 左シフトは `(x << 13) & 0x7FFFFFFF` のようにシフト後マスクせず、必ず `((x & 0x3FFFF) << 13)` のように **シフト前にマスク** して符号ビット（bit 31）への溢れを防いでください。LCG 乱数やハッシュ等の大きな整数乗算も中間値が約 21 億を超えないよう注意してください。
 
 ---
 
@@ -159,6 +162,8 @@ Zenoo スクリプトを Spinel AOT でネイティブバイナリや WebAssembl
   - ゲーム側入力を処理する前に `UI.mouse_captured?` を確認してください。
 - ❌ **`ruby -c` の構文チェックだけで完了とみなす**:
   - `ruby -c` では未定義キーワード引数（`ArgumentError`）や `NoMethodError` を検出できません。
+- ❌ **Xorshift やビットパックで `(x << 13) & 0x7FFFFFFF` のようにシフト後マスクを書く**:
+  - 32bit Wasm では左シフト時点で `RangeError: integer overflow in <<` になります。必ず `((x & 0x3FFFF) << 13)` のように **シフト前にマスク** してください。
 
 ### 実行確認・切り分け手順
 - **CRuby での実コード通過確認**:

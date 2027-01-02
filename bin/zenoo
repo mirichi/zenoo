@@ -90,24 +90,31 @@ def ext_outdated?(so_path, patterns)
   end
 end
 
-def native_extension_outdated?
+def core_extension_outdated?
   core_patterns = [
     File.join(ZENOO_ROOT, 'src', '*.c'),
     File.join(ZENOO_ROOT, 'include', '**', '*.h'),
     File.join(ZENOO_ROOT, 'ext', 'zenoo', '*.c'),
     File.join(ZENOO_ROOT, 'ext', 'zenoo', 'extconf.rb')
   ]
+  ext_outdated?(native_extension_path, core_patterns)
+end
+
+def synth_extension_outdated?
   synth_patterns = [
     File.join(ZENOO_ROOT, 'include', 'zenoo_audio_host.h'),
     File.join(ZENOO_ROOT, 'ext', 'zenoo_synth', '*.c'),
     File.join(ZENOO_ROOT, 'ext', 'zenoo_synth', '*.h'),
     File.join(ZENOO_ROOT, 'ext', 'zenoo_synth', 'extconf.rb')
   ]
-  ext_outdated?(native_extension_path, core_patterns) ||
-    ext_outdated?(synth_extension_path, synth_patterns)
+  ext_outdated?(synth_extension_path, synth_patterns)
 end
 
-def build_cruby_ext(label, ext_dir, clean)
+def native_extension_outdated?
+  core_extension_outdated? || synth_extension_outdated?
+end
+
+def build_cruby_ext(label, ext_dir, clean, outdated: false)
   makefile = File.join(ext_dir, 'Makefile')
   extconf = File.join(ext_dir, 'extconf.rb')
 
@@ -120,6 +127,9 @@ def build_cruby_ext(label, ext_dir, clean)
     if clean
       ok = system('make', 'clean')
       exit 1 unless ok
+    elsif outdated
+      # Unity build (*_all.c) が #include 先の src/*.c や include/*.h の更新を検知できるようタイムスタンプを更新
+      Dir.glob('*_all.c').each { |f| FileUtils.touch(f) }
     end
     ok = system('make')
     exit 1 unless ok
@@ -130,8 +140,10 @@ def cmd_setup(args)
   clean = args.include?('--clean')
   ensure_windows_gcc_env!
 
-  build_cruby_ext('CRuby core C extension (zenoo.so)', File.join(ZENOO_ROOT, 'ext', 'zenoo'), clean)
-  build_cruby_ext('CRuby synth C extension (zenoo_synth.so)', File.join(ZENOO_ROOT, 'ext', 'zenoo_synth'), clean)
+  build_cruby_ext('CRuby core C extension (zenoo.so)', File.join(ZENOO_ROOT, 'ext', 'zenoo'), clean,
+                  outdated: core_extension_outdated?)
+  build_cruby_ext('CRuby synth C extension (zenoo_synth.so)', File.join(ZENOO_ROOT, 'ext', 'zenoo_synth'), clean,
+                  outdated: synth_extension_outdated?)
   puts "[Zenoo] C extensions ready: #{native_extension_path}, #{synth_extension_path}"
 end
 

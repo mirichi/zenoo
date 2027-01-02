@@ -5,13 +5,13 @@
 
 | モジュール / カテゴリ | Require | 名前空間 | 抽出シンボル数 |
 | :--- | :--- | :--- | ---: |
-| [Window](window.md) | コア (`require 'zenoo'`) | Zenoo::Window, Zenoo::Window::CharContext | 107 |
+| [Window](window.md) | コア (`require 'zenoo'`) | Zenoo::Window, Zenoo::Window::CharContext | 115 |
 | [Sprite](sprite.md) | Sprite はコア同梱。コマアニメーション (`add_animation` / `play` 等) は `require 'zenoo/ext/animator'` | Zenoo::Sprite | 82 |
 | [Input](input.md) | コア (`require 'zenoo'`) | Zenoo::Touch, Zenoo::Input | 87 |
-| [Collision](collision.md) | 基本形状・交差判定 (`check` / `check_all`) はコア同梱。押し出し/MTV (`Hit` / `penetration` / `push_out_of`) は `require 'zenoo/ext/penetration'`、2D 空間ハッシュ (`SpatialWorkspace` / `*_spatial`) は `require 'zenoo/ext/spatial_hash'` | Zenoo::Collision::Shape, Zenoo::Collision::Circle, Zenoo::Collision::Point, Zenoo::Collision::Rect, Zenoo::Collision::Polygon, Zenoo::Collision, Zenoo::Collision::Hit, Zenoo::Sprite | 98 |
+| [Collision](collision.md) | 基本形状・交差判定 (`check` / `check_all`) はコア同梱。押し出し/MTV (`Hit` / `penetration` / `push_out_of`) は `require 'zenoo/ext/penetration'`、2D 空間ハッシュ (`SpatialWorkspace` / `*_spatial`) は `require 'zenoo/ext/spatial_hash'` | Zenoo::Collision, Zenoo::Collision::Shape, Zenoo::Collision::Circle, Zenoo::Collision::Point, Zenoo::Collision::Rect, Zenoo::Collision::Polygon, Zenoo::Collision::Hit, Zenoo::Sprite | 99 |
 | [Physics](physics.md) | `require 'zenoo/ext/physics'` | Zenoo::Physics::Response, Zenoo::Physics::PairResponse, Zenoo::Physics, Zenoo::PhysicsSprite | 75 |
 | [Camera](camera.md) | コア (`require 'zenoo'`) | Zenoo::Camera | 37 |
-| [Image / TextureAtlas](image.md) | コア (`require 'zenoo'`) | Zenoo::Image | 33 |
+| [Image / TextureAtlas](image.md) | コア (`require 'zenoo'`) | Zenoo::Image | 39 |
 | [Audio / Sound](sound.md) | Audio / Sound はコア同梱。動的波形合成 (`SoundEffect`) は `require 'zenoo/ext/sound_effect'` | Zenoo::Audio, Zenoo::Sound, Zenoo::SoundEffect | 70 |
 | [Integrated Synthesizer (YM2151 FM / PSG / PCM / MML)](synth.md) | `require 'zenoo/ext/synth'` | Zenoo::Synth, Zenoo::Synth::Player, Zenoo::Synth::MML, Zenoo::Synth::OperatorPatch, Zenoo::Synth::FMPatch, Zenoo::Synth::PSGPatch, Zenoo::Synth::PCMPatch, Zenoo::Synth::Presets | 216 |
 | [Tween / Easing](tween.md) | Tween / Tweenable は `require 'zenoo/ext/tween'`、Easing 単体は `require 'zenoo/ext/easing'` | Zenoo::Tween::ParallelBuilder, Zenoo::Tween, Zenoo::Tweenable, Zenoo::Easing | 34 |

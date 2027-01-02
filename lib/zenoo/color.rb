@@ -7,6 +7,10 @@ module Zenoo
     def b; @b; end # 青成分 (`0..255`)
     def a; @a; end # 不透明度 (`0..255`)
 
+    # 内部用: C 側 `zen_image_set_pixel` 向けのパック済み 32bit ABGR 整数（符号付き 32bit 範囲）
+    # @api private
+    def __abgr; @__abgr; end
+
     # 新しい Color インスタンスを生成します。
     #
     # - `r` (`Integer`): 赤成分 (`0..255` にクランプ)
@@ -19,6 +23,8 @@ module Zenoo
       @b = clamp(b, 0, 255)
       @a = clamp(a, 0, 255)
       @f4 = [@r / 255.0, @g / 255.0, @b / 255.0, @a / 255.0].freeze
+      low = ((@a & 0x7F) << 24) | (@b << 16) | (@g << 8) | @r
+      @__abgr = (@a >= 128) ? (low | -2147483648) : low
     end
 
     # 浮動小数点 (0.0..1.0) ゲッター (シェーダー連携用)

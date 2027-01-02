@@ -903,6 +903,18 @@ static VALUE cruby_zen_image_set_pixel(VALUE self, VALUE arg0, VALUE arg1, VALUE
     return Qnil;
 }
 
+static VALUE cruby_zen_image_fill_rect(VALUE self, VALUE arg0, VALUE arg1, VALUE arg2, VALUE arg3, VALUE arg4, VALUE arg5) {
+    (void)self;
+    void* c_arg0 = NIL_P(arg0) ? NULL : (void*)(uintptr_t)NUM2ULL(arg0);
+    int c_arg1 = NUM2INT(arg1);
+    int c_arg2 = NUM2INT(arg2);
+    int c_arg3 = NUM2INT(arg3);
+    int c_arg4 = NUM2INT(arg4);
+    uint32_t c_arg5 = (uint32_t)NUM2LL(arg5);
+    zen_image_fill_rect(c_arg0, c_arg1, c_arg2, c_arg3, c_arg4, c_arg5);
+    return Qnil;
+}
+
 static VALUE cruby_zen_ffi_image_set_pixel_rgba(VALUE self, VALUE arg0, VALUE arg1, VALUE arg2, VALUE arg3, VALUE arg4, VALUE arg5, VALUE arg6) {
     (void)self;
     void* c_arg0 = NIL_P(arg0) ? NULL : (void*)(uintptr_t)NUM2ULL(arg0);
@@ -2423,6 +2435,7 @@ void Init_zenoo(void) {
     rb_define_singleton_method(rb_mC, "zen_ffi_image_msaa_samples", cruby_zen_ffi_image_msaa_samples, 1);
     rb_define_singleton_method(rb_mC, "zen_image_get_pixel", cruby_zen_image_get_pixel, 3);
     rb_define_singleton_method(rb_mC, "zen_image_set_pixel", cruby_zen_image_set_pixel, 4);
+    rb_define_singleton_method(rb_mC, "zen_image_fill_rect", cruby_zen_image_fill_rect, 6);
     rb_define_singleton_method(rb_mC, "zen_ffi_image_set_pixel_rgba", cruby_zen_ffi_image_set_pixel_rgba, 7);
     rb_define_singleton_method(rb_mC, "zen_ffi_image_set_pixels", cruby_zen_ffi_image_set_pixels, 2);
     rb_define_singleton_method(rb_mC, "zen_image_sync_to_gpu", cruby_zen_image_sync_to_gpu, 1);

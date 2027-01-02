@@ -4,103 +4,104 @@
 Require: 基本形状・交差判定 (`check` / `check_all`) はコア同梱。押し出し/MTV (`Hit` / `penetration` / `push_out_of`) は `require 'zenoo/ext/penetration'`、2D 空間ハッシュ (`SpatialWorkspace` / `*_spatial`) は `require 'zenoo/ext/spatial_hash'`
 Source of Truth: `lib/zenoo/collision.rb`, `lib/zenoo/ext/penetration.rb`, `lib/zenoo/ext/spatial_hash.rb`
 
+## `Zenoo::Collision`
+
+| メソッド | 概要 | 定義 |
+| :--- | :--- | :--- |
+| `.parse_pivot(val)` |  | `lib/zenoo/collision.rb:L51` |
+| `.check(shape_a, shape_b)` | 2つの形状またはコライダー付きオブジェクトの衝突を判定する | `lib/zenoo/collision.rb:L1139` |
+| `.check_all(group_a, group_b = nil, &block)` | 配列・オブジェクト同士の一括衝突判定 (DXRuby 互換: ブロック省略時は衝突ペア配列を返す) | `lib/zenoo/collision.rb:L1554` |
+| `.circle(x, y, rx, ry = rx, angle: 0.0, scale_x: 1.0, scale_y: 1.0)` | ファクトリメソッド | `lib/zenoo/collision.rb:L1585` |
+| `.rect(x, y, w, h, angle: 0.0, radius: 0.0, scale_x: 1.0, scale_y: 1.0)` | 矩形 / 角丸矩形（左上基準） | `lib/zenoo/collision.rb:L1600` |
+| `.point(x, y, angle: 0.0, scale_x: 1.0, scale_y: 1.0)` | 点 | `lib/zenoo/collision.rb:L1612` |
+| `.line(x1, y1, x2, y2, width = 1.0)` | 太さを持つ直線 / 線分 (角丸なしの OBB: 端面は直角) | `lib/zenoo/collision.rb:L1624` |
+| `.segment(x1, y1, x2, y2, r)` | セグメント (両端が半円のカプセル形状: 角丸矩形 Rect に統合) | `lib/zenoo/collision.rb:L1643` |
+| `.polygon(vertices, x: 0.0, y: 0.0, angle: 0.0, scale_x: 1.0, scale_y: 1.0)` | 多角形 | `lib/zenoo/collision.rb:L1665` |
+| `.penetration(shape_a, shape_b)` | 2つの形状間のめり込み量・法線・接触点（MTV）を計算する | `lib/zenoo/ext/penetration.rb:L107` |
+| `.penetration_all(group_a, group_b = nil, &block)` | 配列・オブジェクト同士の一括めり込み量・押し出し (MTV) 判定 | `lib/zenoo/ext/penetration.rb:L302` |
+| `.each_pair_spatial(group, cell_size: 64.0, &block)` | 空間ハッシュによる近傍ペア列挙 (ブロードフェーズ) | `lib/zenoo/ext/spatial_hash.rb:L256` |
+| `.check_spatial(group, cell_size: 64.0, &block)` | 空間ハッシュによる一括衝突判定 (ナローフェーズ幾何チェック込み) | `lib/zenoo/ext/spatial_hash.rb:L271` |
+| `.penetration_spatial(group, cell_size: 64.0, &block)` | 空間ハッシュによる一括めり込み量 (MTV) 判定 | `lib/zenoo/ext/spatial_hash.rb:L287` |
+
 ## `Zenoo::Collision::Shape`
 
 | メソッド | 概要 | 定義 |
 | :--- | :--- | :--- |
-| `#initialize(x = 0.0, y = 0.0, angle: 0.0, scale_x: 1.0, scale_y: 1.0)` | 衝突形状の基底プロパティを初期化する | `lib/zenoo/collision.rb:L72` |
-| `#x` | 現在の X 座標を返す | `lib/zenoo/collision.rb:L134` |
-| `#x=(v)` | X 座標を設定する | `lib/zenoo/collision.rb:L139` |
-| `#y` | 現在の Y 座標を返す | `lib/zenoo/collision.rb:L149` |
-| `#y=(v)` | Y 座標を設定する | `lib/zenoo/collision.rb:L154` |
-| `#angle` | 現在の回転角度（度数法）を返す | `lib/zenoo/collision.rb:L164` |
-| `#angle=(v)` | 回転角度（度数法）を設定する | `lib/zenoo/collision.rb:L169` |
-| `#scale_x` | 現在の X 方向スケールを返す | `lib/zenoo/collision.rb:L179` |
-| `#scale_x=(v)` | X 方向スケールを設定する | `lib/zenoo/collision.rb:L184` |
-| `#scale_y` | 現在の Y 方向スケールを返す | `lib/zenoo/collision.rb:L194` |
-| `#scale_y=(v)` | Y 方向スケールを設定する | `lib/zenoo/collision.rb:L199` |
-| `#scale=(v)` | X / Y 方向のスケールを同じ値で一括設定する | `lib/zenoo/collision.rb:L209` |
-| `#center_x` | ワールド重心の X 座標を返す | `lib/zenoo/collision.rb:L220` |
-| `#center_y` | ワールド重心の Y 座標を返す | `lib/zenoo/collision.rb:L225` |
-| `#center_x=(val)` | 重心の X 座標を設定する | `lib/zenoo/collision.rb:L230` |
-| `#center_y=(val)` | 重心の Y 座標を設定する | `lib/zenoo/collision.rb:L235` |
-| `#set_center(cx, cy)` | 重心座標 `(cx, cy)` を直接設定する | `lib/zenoo/collision.rb:L241` |
-| `#draw_debug(color: DEFAULT_DEBUG_COLOR, border_color: DEFAULT_DEBUG_BORDER_COLOR, border_width: 1.5, camera: true, z: 0.0)` | コライダー形状をデバッグ可視化描画します（サブクラスで実装）。 | `lib/zenoo/collision.rb:L253` |
-| `#collide?(other)` | 対象と衝突しているか判定します。 | `lib/zenoo/collision.rb:L262` |
+| `#initialize(x = 0.0, y = 0.0, angle: 0.0, scale_x: 1.0, scale_y: 1.0)` | 衝突形状の基底プロパティを初期化する | `lib/zenoo/collision.rb:L74` |
+| `#x` | 現在の X 座標を返す | `lib/zenoo/collision.rb:L136` |
+| `#x=(v)` | X 座標を設定する | `lib/zenoo/collision.rb:L141` |
+| `#y` | 現在の Y 座標を返す | `lib/zenoo/collision.rb:L151` |
+| `#y=(v)` | Y 座標を設定する | `lib/zenoo/collision.rb:L156` |
+| `#angle` | 現在の回転角度（度数法）を返す | `lib/zenoo/collision.rb:L166` |
+| `#angle=(v)` | 回転角度（度数法）を設定する | `lib/zenoo/collision.rb:L171` |
+| `#scale_x` | 現在の X 方向スケールを返す | `lib/zenoo/collision.rb:L181` |
+| `#scale_x=(v)` | X 方向スケールを設定する | `lib/zenoo/collision.rb:L186` |
+| `#scale_y` | 現在の Y 方向スケールを返す | `lib/zenoo/collision.rb:L196` |
+| `#scale_y=(v)` | Y 方向スケールを設定する | `lib/zenoo/collision.rb:L201` |
+| `#scale=(v)` | X / Y 方向のスケールを同じ値で一括設定する | `lib/zenoo/collision.rb:L211` |
+| `#center_x` | ワールド重心の X 座標を返す | `lib/zenoo/collision.rb:L222` |
+| `#center_y` | ワールド重心の Y 座標を返す | `lib/zenoo/collision.rb:L227` |
+| `#center_x=(val)` | 重心の X 座標を設定する | `lib/zenoo/collision.rb:L232` |
+| `#center_y=(val)` | 重心の Y 座標を設定する | `lib/zenoo/collision.rb:L237` |
+| `#set_center(cx, cy)` | 重心座標 `(cx, cy)` を直接設定する | `lib/zenoo/collision.rb:L243` |
+| `#draw_debug(color: DEFAULT_DEBUG_COLOR, border_color: DEFAULT_DEBUG_BORDER_COLOR, border_width: 1.5, camera: true, z: 0.0)` | コライダー形状をデバッグ可視化描画します（サブクラスで実装）。 | `lib/zenoo/collision.rb:L255` |
+| `#collide?(other)` | 対象と衝突しているか判定します。 | `lib/zenoo/collision.rb:L264` |
 | `#penetration(other)` | 対象とのめり込み量・押し出しベクトル (`Hit`) を計算します（`self` を `other` から押し出す向き）。 | `lib/zenoo/ext/penetration.rb:L90` |
 
 ## `Zenoo::Collision::Circle`
 
 | メソッド | 概要 | 定義 |
 | :--- | :--- | :--- |
-| `#initialize(x = 0.0, y = 0.0, radius_x = 0.0, radius_y = radius_x, angle: 0.0, scale_x: 1.0, scale_y: 1.0)` | 円または楕円形状を生成する（中心基準） | `lib/zenoo/collision.rb:L319` |
-| `#radius_x` | X 半径を取得する | `lib/zenoo/collision.rb:L332` |
-| `#radius_y` | Y 半径を取得する | `lib/zenoo/collision.rb:L337` |
-| `#radius` | X 半径を取得する | `lib/zenoo/collision.rb:L342` |
-| `#radius=(val)` | X / Y 半径を同じ値で一括設定する | `lib/zenoo/collision.rb:L347` |
-| `#radius_x=(val)` | X 半径を設定する | `lib/zenoo/collision.rb:L358` |
-| `#radius_y=(val)` | Y 半径を設定する | `lib/zenoo/collision.rb:L368` |
-| `#draw_debug(color: DEFAULT_DEBUG_COLOR, border_color: DEFAULT_DEBUG_BORDER_COLOR, border_width: 1.5, camera: true, z: 0.0)` | 円 / 楕円コライダーをデバッグ描画します。 | `lib/zenoo/collision.rb:L463` |
+| `#initialize(x = 0.0, y = 0.0, radius_x = 0.0, radius_y = radius_x, angle: 0.0, scale_x: 1.0, scale_y: 1.0)` | 円または楕円形状を生成する（中心基準） | `lib/zenoo/collision.rb:L321` |
+| `#radius_x` | X 半径を取得する | `lib/zenoo/collision.rb:L334` |
+| `#radius_y` | Y 半径を取得する | `lib/zenoo/collision.rb:L339` |
+| `#radius` | X 半径を取得する | `lib/zenoo/collision.rb:L344` |
+| `#radius=(val)` | X / Y 半径を同じ値で一括設定する | `lib/zenoo/collision.rb:L349` |
+| `#radius_x=(val)` | X 半径を設定する | `lib/zenoo/collision.rb:L360` |
+| `#radius_y=(val)` | Y 半径を設定する | `lib/zenoo/collision.rb:L370` |
+| `#draw_debug(color: DEFAULT_DEBUG_COLOR, border_color: DEFAULT_DEBUG_BORDER_COLOR, border_width: 1.5, camera: true, z: 0.0)` | 円 / 楕円コライダーをデバッグ描画します。 | `lib/zenoo/collision.rb:L465` |
 
 ## `Zenoo::Collision::Point`
 
 | メソッド | 概要 | 定義 |
 | :--- | :--- | :--- |
-| `#initialize(x = 0.0, y = 0.0, angle: 0.0, scale_x: 1.0, scale_y: 1.0)` | 点形状を生成する | `lib/zenoo/collision.rb:L488` |
-| `#draw_debug(color: DEFAULT_DEBUG_COLOR, border_color: DEFAULT_DEBUG_BORDER_COLOR, border_width: 1.5, camera: true, z: 0.0)` | 点コライダーをデバッグ描画します。 | `lib/zenoo/collision.rb:L512` |
+| `#initialize(x = 0.0, y = 0.0, angle: 0.0, scale_x: 1.0, scale_y: 1.0)` | 点形状を生成する | `lib/zenoo/collision.rb:L490` |
+| `#draw_debug(color: DEFAULT_DEBUG_COLOR, border_color: DEFAULT_DEBUG_BORDER_COLOR, border_width: 1.5, camera: true, z: 0.0)` | 点コライダーをデバッグ描画します。 | `lib/zenoo/collision.rb:L514` |
 
 ## `Zenoo::Collision::Rect`
 
 | メソッド | 概要 | 定義 |
 | :--- | :--- | :--- |
-| `#radius` | 角丸の半径（ピクセル） | `lib/zenoo/collision.rb:L521` |
-| `#initialize(x = 0.0, y = 0.0, width = 0.0, height = 0.0, angle: 0.0, radius: 0.0, scale_x: 1.0, scale_y: 1.0)` | 矩形・OBB・角丸矩形形状を生成する（左上基準） | `lib/zenoo/collision.rb:L547` |
-| `#width` | 矩形の幅を返す | `lib/zenoo/collision.rb:L565` |
-| `#width=(v)` | 矩形の幅を設定する | `lib/zenoo/collision.rb:L570` |
-| `#height` | 矩形の高さを返す | `lib/zenoo/collision.rb:L580` |
-| `#height=(v)` | 矩形の高さを設定する | `lib/zenoo/collision.rb:L585` |
-| `#radius=(v)` | 角丸の半径を設定する | `lib/zenoo/collision.rb:L595` |
-| `#center_x` | 中心 X 座標を返す（左上 `@x` + `@half_w`） | `lib/zenoo/collision.rb:L605` |
-| `#center_y` | 中心 Y 座標を返す（左上 `@y` + `@half_h`） | `lib/zenoo/collision.rb:L613` |
-| `#center_x=(v)` | 中心 X 座標を設定する | `lib/zenoo/collision.rb:L621` |
-| `#center_y=(v)` | 中心 Y 座標を設定する | `lib/zenoo/collision.rb:L629` |
-| `#set_center(cx, cy)` | 中心座標 `(cx, cy)` を直接設定する | `lib/zenoo/collision.rb:L638` |
-| `#world_vertices` | ワールド座標系での4頂点 (SAT射影用: 配列再利用キャッシュ) | `lib/zenoo/collision.rb:L778` |
-| `#draw_debug(color: DEFAULT_DEBUG_COLOR, border_color: DEFAULT_DEBUG_BORDER_COLOR, border_width: 1.5, camera: true, z: 0.0)` | 矩形 / OBB / 角丸矩形コライダーをデバッグ描画します。 | `lib/zenoo/collision.rb:L799` |
+| `#radius` | 角丸の半径（ピクセル） | `lib/zenoo/collision.rb:L523` |
+| `#initialize(x = 0.0, y = 0.0, width = 0.0, height = 0.0, angle: 0.0, radius: 0.0, scale_x: 1.0, scale_y: 1.0)` | 矩形・OBB・角丸矩形形状を生成する（左上基準） | `lib/zenoo/collision.rb:L549` |
+| `#width` | 矩形の幅を返す | `lib/zenoo/collision.rb:L567` |
+| `#width=(v)` | 矩形の幅を設定する | `lib/zenoo/collision.rb:L572` |
+| `#height` | 矩形の高さを返す | `lib/zenoo/collision.rb:L582` |
+| `#height=(v)` | 矩形の高さを設定する | `lib/zenoo/collision.rb:L587` |
+| `#radius=(v)` | 角丸の半径を設定する | `lib/zenoo/collision.rb:L597` |
+| `#center_x` | 中心 X 座標を返す（左上 `@x` + `@half_w`） | `lib/zenoo/collision.rb:L607` |
+| `#center_y` | 中心 Y 座標を返す（左上 `@y` + `@half_h`） | `lib/zenoo/collision.rb:L615` |
+| `#center_x=(v)` | 中心 X 座標を設定する | `lib/zenoo/collision.rb:L623` |
+| `#center_y=(v)` | 中心 Y 座標を設定する | `lib/zenoo/collision.rb:L631` |
+| `#set_center(cx, cy)` | 中心座標 `(cx, cy)` を直接設定する | `lib/zenoo/collision.rb:L640` |
+| `#world_vertices` | ワールド座標系での4頂点 (SAT射影用: 配列再利用キャッシュ) | `lib/zenoo/collision.rb:L780` |
+| `#draw_debug(color: DEFAULT_DEBUG_COLOR, border_color: DEFAULT_DEBUG_BORDER_COLOR, border_width: 1.5, camera: true, z: 0.0)` | 矩形 / OBB / 角丸矩形コライダーをデバッグ描画します。 | `lib/zenoo/collision.rb:L801` |
 
 ## `Zenoo::Collision::Polygon`
 
 | メソッド | 概要 | 定義 |
 | :--- | :--- | :--- |
-| `#vertices` | ローカル頂点座標配列 `[[x, y], ...]` | `lib/zenoo/collision.rb:L855` |
-| `#initialize(vertices, x: 0.0, y: 0.0, angle: 0.0, scale_x: 1.0, scale_y: 1.0)` | 凸多角形形状を生成する | `lib/zenoo/collision.rb:L867` |
-| `#vertices=(v)` | ローカル頂点座標の配列を再設定する | `lib/zenoo/collision.rb:L880` |
-| `#center_x` | ワールド重心の X 座標を返す | `lib/zenoo/collision.rb:L885` |
-| `#center_y` | ワールド重心の Y 座標を返す | `lib/zenoo/collision.rb:L893` |
-| `#center_x=(v)` | ワールド重心の X 座標を設定する | `lib/zenoo/collision.rb:L901` |
-| `#center_y=(v)` | ワールド重心の Y 座標を設定する | `lib/zenoo/collision.rb:L913` |
-| `#set_center(cx, cy)` | ワールド重心座標 `(cx, cy)` を直接設定する | `lib/zenoo/collision.rb:L926` |
-| `#support(dx, dy)` |  | `lib/zenoo/collision.rb:L1063` |
-| `#world_vertices` | ワールド座標系での頂点配列 (SAT射影用: 配列再利用キャッシュ) | `lib/zenoo/collision.rb:L1097` |
-| `#draw_debug(color: DEFAULT_DEBUG_COLOR, border_color: DEFAULT_DEBUG_BORDER_COLOR, border_width: 1.5, camera: true, z: 0.0)` | 凸多角形コライダーをデバッグ描画します。 | `lib/zenoo/collision.rb:L1123` |
-
-## `Zenoo::Collision`
-
-| メソッド | 概要 | 定義 |
-| :--- | :--- | :--- |
-| `.check(shape_a, shape_b)` | 2つの形状またはコライダー付きオブジェクトの衝突を判定する | `lib/zenoo/collision.rb:L1137` |
-| `.check_all(group_a, group_b = nil, &block)` | 配列・オブジェクト同士の一括衝突判定 (DXRuby 互換: ブロック省略時は衝突ペア配列を返す) | `lib/zenoo/collision.rb:L1552` |
-| `.circle(x, y, rx, ry = rx, angle: 0.0, scale_x: 1.0, scale_y: 1.0)` | ファクトリメソッド | `lib/zenoo/collision.rb:L1583` |
-| `.rect(x, y, w, h, angle: 0.0, radius: 0.0, scale_x: 1.0, scale_y: 1.0)` | 矩形 / 角丸矩形（左上基準） | `lib/zenoo/collision.rb:L1598` |
-| `.point(x, y, angle: 0.0, scale_x: 1.0, scale_y: 1.0)` | 点 | `lib/zenoo/collision.rb:L1610` |
-| `.line(x1, y1, x2, y2, width = 1.0)` | 太さを持つ直線 / 線分 (角丸なしの OBB: 端面は直角) | `lib/zenoo/collision.rb:L1622` |
-| `.segment(x1, y1, x2, y2, r)` | セグメント (両端が半円のカプセル形状: 角丸矩形 Rect に統合) | `lib/zenoo/collision.rb:L1641` |
-| `.polygon(vertices, x: 0.0, y: 0.0, angle: 0.0, scale_x: 1.0, scale_y: 1.0)` | 多角形 | `lib/zenoo/collision.rb:L1663` |
-| `.penetration(shape_a, shape_b)` | 2つの形状間のめり込み量・法線・接触点（MTV）を計算する | `lib/zenoo/ext/penetration.rb:L107` |
-| `.penetration_all(group_a, group_b = nil, &block)` | 配列・オブジェクト同士の一括めり込み量・押し出し (MTV) 判定 | `lib/zenoo/ext/penetration.rb:L302` |
-| `.each_pair_spatial(group, cell_size: 64.0, &block)` | 空間ハッシュによる近傍ペア列挙 (ブロードフェーズ) | `lib/zenoo/ext/spatial_hash.rb:L256` |
-| `.check_spatial(group, cell_size: 64.0, &block)` | 空間ハッシュによる一括衝突判定 (ナローフェーズ幾何チェック込み) | `lib/zenoo/ext/spatial_hash.rb:L271` |
-| `.penetration_spatial(group, cell_size: 64.0, &block)` | 空間ハッシュによる一括めり込み量 (MTV) 判定 | `lib/zenoo/ext/spatial_hash.rb:L287` |
+| `#vertices` | ローカル頂点座標配列 `[[x, y], ...]` | `lib/zenoo/collision.rb:L857` |
+| `#initialize(vertices, x: 0.0, y: 0.0, angle: 0.0, scale_x: 1.0, scale_y: 1.0)` | 凸多角形形状を生成する | `lib/zenoo/collision.rb:L869` |
+| `#vertices=(v)` | ローカル頂点座標の配列を再設定する | `lib/zenoo/collision.rb:L882` |
+| `#center_x` | ワールド重心の X 座標を返す | `lib/zenoo/collision.rb:L887` |
+| `#center_y` | ワールド重心の Y 座標を返す | `lib/zenoo/collision.rb:L895` |
+| `#center_x=(v)` | ワールド重心の X 座標を設定する | `lib/zenoo/collision.rb:L903` |
+| `#center_y=(v)` | ワールド重心の Y 座標を設定する | `lib/zenoo/collision.rb:L915` |
+| `#set_center(cx, cy)` | ワールド重心座標 `(cx, cy)` を直接設定する | `lib/zenoo/collision.rb:L928` |
+| `#support(dx, dy)` |  | `lib/zenoo/collision.rb:L1065` |
+| `#world_vertices` | ワールド座標系での頂点配列 (SAT射影用: 配列再利用キャッシュ) | `lib/zenoo/collision.rb:L1099` |
+| `#draw_debug(color: DEFAULT_DEBUG_COLOR, border_color: DEFAULT_DEBUG_BORDER_COLOR, border_width: 1.5, camera: true, z: 0.0)` | 凸多角形コライダーをデバッグ描画します。 | `lib/zenoo/collision.rb:L1125` |
 
 ## `Zenoo::Collision::Hit`
 

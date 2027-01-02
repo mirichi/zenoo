@@ -67,6 +67,8 @@ static ZenImage* create_atlas_image(void) {
     ZenTexture* tex = zen_texture_create(ATLAS_WIDTH, ATLAS_HEIGHT);
     if (!tex) return NULL;
     tex->format = ZEN_IMAGE_FORMAT_R8;
+    tex->gpu_initialized = 1;
+    tex->cpu_dirty = 1;
 
     glBindTexture(GL_TEXTURE_2D, tex->id);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -548,6 +550,9 @@ int zen_font_get_glyph(ZenFont* font, int codepoint, float font_size, int mode, 
             glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
             glTexSubImage2D(GL_TEXTURE_2D, 0, dest_x + pad, dest_y + pad, w, h_out, GL_RED, GL_UNSIGNED_BYTE, pixels);
             glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+            if (s_atlas_image && s_atlas_image->texture) {
+                s_atlas_image->texture->cpu_dirty = 1;
+            }
 
             if (use_bitmap) {
                 free(pixels);

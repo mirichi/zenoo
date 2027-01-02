@@ -59,6 +59,10 @@ void zen_texture_release(ZenTexture* texture) {
         if (texture->id && zen__window() != NULL) {
             glDeleteTextures(1, &texture->id);
         }
+        if (texture->pixels) {
+            free(texture->pixels);
+            texture->pixels = NULL;
+        }
         free(texture);
     }
 }
@@ -181,10 +185,6 @@ void zen_image_replace_texture(ZenImage* dst, ZenImage* src) {
     if (dst->texture) {
         zen_texture_release(dst->texture);
     }
-    if (dst->pixels) {
-        free(dst->pixels);
-        dst->pixels = NULL;
-    }
 
     dst->texture = src->texture;
     dst->texture->ref_count++;
@@ -192,8 +192,6 @@ void zen_image_replace_texture(ZenImage* dst, ZenImage* src) {
     dst->y = src->y;
     dst->width = src->width;
     dst->height = src->height;
-    dst->cpu_dirty = 1;
-    dst->gpu_dirty = 0;
 }
 
 // ------------------------------------------
@@ -219,9 +217,14 @@ ZenImage* zen_image_create_format(int width, int height, int format) {
         unsigned char* clear_buf = (unsigned char*)calloc(1, (size_t)width * (size_t)height);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, width, height, 0, GL_RED, GL_UNSIGNED_BYTE, clear_buf);
         if (clear_buf) free(clear_buf);
+        tex->gpu_initialized = 1;
     } else {
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        tex->gpu_initialized = 0;
     }
+    tex->pixels = NULL;
+    tex->cpu_dirty = 0;
+    tex->gpu_dirty = 0;
 
     ZenImage* img = (ZenImage*)zen__alloc(sizeof(ZenImage));
     if (!img) {
@@ -234,10 +237,6 @@ ZenImage* zen_image_create_format(int width, int height, int format) {
     img->y = 0;
     img->width = width;
     img->height = height;
-
-    img->pixels = NULL;
-    img->cpu_dirty = 1;
-    img->gpu_dirty = 0;
 
     return img;
 }
@@ -286,6 +285,13 @@ ZenImage* zen_image_create_from_pixels(int width, int height, const uint32_t* pi
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+    tex->pixels = (uint32_t*)malloc((size_t)width * (size_t)height * sizeof(uint32_t));
+    if (tex->pixels) {
+        memcpy(tex->pixels, pixels, (size_t)width * (size_t)height * sizeof(uint32_t));
+    }
+    tex->gpu_initialized = 1;
+    tex->cpu_dirty = 0;
+    tex->gpu_dirty = 0;
 
     ZenImage* img = (ZenImage*)zen__alloc(sizeof(ZenImage));
     if (!img) {
@@ -299,13 +305,6 @@ ZenImage* zen_image_create_from_pixels(int width, int height, const uint32_t* pi
     img->width = width;
     img->height = height;
 
-    img->pixels = (uint32_t*)malloc((size_t)width * (size_t)height * sizeof(uint32_t));
-    if (img->pixels) {
-        memcpy(img->pixels, pixels, (size_t)width * (size_t)height * sizeof(uint32_t));
-    }
-    img->cpu_dirty = 0;
-    img->gpu_dirty = 0;
-
     return img;
 }
 
@@ -314,17 +313,14 @@ ZenImage* zen_image_sub_image(ZenImage* parent, int x, int y, int width, int hei
     int px = parent->x + x;
     int py = parent->y + y;
     if (px < 0 || py < 0 || px + width > parent->texture->width || py + height > parent->texture->height) return NULL;
-    if (parent->gpu_dirty) {
-        zen_image_sync_to_gpu(parent);
-    }
 
     ZenImage* img = (ZenImage*)zen__alloc(sizeof(ZenImage));
     if (!img) return NULL;
 
     img->texture = parent->texture;
     img->texture->ref_count++;
-    img->x = parent->x + x;
-    img->y = parent->y + y;
+    img->x = px;
+    img->y = py;
     img->width = width;
     img->height = height;
 
@@ -382,10 +378,6 @@ void zen_image_destroy(ZenImage* image) {
     if (image->texture) {
         zen_texture_release(image->texture);
         image->texture = NULL;
-    }
-    if (image->pixels) {
-        free(image->pixels);
-        image->pixels = NULL;
     }
     free(image);
 }
@@ -450,138 +442,288 @@ uint32_t zen_image_get_texture_id(const ZenImage* image) {
 #define zen_strcasecmp strcasecmp
 #endif
 
+static inline void zen__mark_gpu_dirty_rect(ZenTexture* tex, int x0, int y0, int x1, int y1) {
+    if (!tex || x0 >= x1 || y0 >= y1) return;
+    if (!tex->gpu_dirty) {
+        tex->gpu_dirty = 1;
+        tex->dirty_x0 = x0;
+        tex->dirty_y0 = y0;
+        tex->dirty_x1 = x1;
+        tex->dirty_y1 = y1;
+    } else {
+        if (x0 < tex->dirty_x0) tex->dirty_x0 = x0;
+        if (y0 < tex->dirty_y0) tex->dirty_y0 = y0;
+        if (x1 > tex->dirty_x1) tex->dirty_x1 = x1;
+        if (y1 > tex->dirty_y1) tex->dirty_y1 = y1;
+    }
+}
+
 static void zen__ensure_cpu_pixels(ZenImage* img) {
-    if (!img || !img->texture || img->width <= 0 || img->height <= 0) return;
+    if (!img || !img->texture) return;
+    ZenTexture* tex = img->texture;
+    int tw = tex->width;
+    int th = tex->height;
+    if (tw <= 0 || th <= 0) return;
+
     if (zen_batch_has_pending_draws(img)) {
-        img->cpu_dirty = 1;
+        tex->cpu_dirty = 1;
         zen_batch_flush_image(img);
     }
-    if (!img->pixels) {
-        img->pixels = (uint32_t*)calloc((size_t)img->width * (size_t)img->height, sizeof(uint32_t));
-        img->cpu_dirty = 1;
+
+    if (tex->pixels && !tex->cpu_dirty) {
+        return;
     }
-    if (img->cpu_dirty) {
+
+    if (!tex->pixels) {
+        tex->pixels = (uint32_t*)calloc((size_t)tw * (size_t)th, sizeof(uint32_t));
+        if (!tex->pixels) return;
+        if (!tex->gpu_initialized) {
+            // まだ一度も GPU 描画・アップロードされていない新規空画像なので glReadPixels 不要
+            tex->cpu_dirty = 0;
+            return;
+        }
+        tex->cpu_dirty = 1;
+    }
+
+    if (tex->cpu_dirty) {
         zen_ensure_context();
-        GLint prev_fbo = 0;
-        glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prev_fbo);
 
         if (img->msaa_samples > 0 && img->msaa_fbo != 0) {
             zen_image_resolve_msaa(img);
-        }
-
-        if (!img->has_fbo) {
-            glGenFramebuffers(1, &img->fbo);
-            glBindFramebuffer(GL_FRAMEBUFFER, img->fbo);
-            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, img->texture->id, 0);
-            img->has_fbo = 1;
         } else {
-            glBindFramebuffer(GL_FRAMEBUFFER, img->fbo);
+            ZenImage* cur_rt = zen__gfx_render_target();
+            if (cur_rt && cur_rt->texture == tex && cur_rt->msaa_samples > 0 && cur_rt->msaa_fbo != 0) {
+                zen_image_resolve_msaa(cur_rt);
+            }
         }
 
-        int tw = img->texture->width;
-        int th = img->texture->height;
-        int rx0 = (img->x < 0) ? 0 : img->x;
-        int ry0 = (img->y < 0) ? 0 : img->y;
-        int rx1 = (img->x + img->width > tw) ? tw : (img->x + img->width);
-        int ry1 = (img->y + img->height > th) ? th : (img->y + img->height);
-        int rw = rx1 - rx0;
-        int rh = ry1 - ry0;
+        GLint prev_fbo = 0;
+        glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prev_fbo);
 
-        if (rw <= 0 || rh <= 0) {
-            memset(img->pixels, 0, (size_t)img->width * (size_t)img->height * sizeof(uint32_t));
-        } else if (img->texture->format == ZEN_IMAGE_FORMAT_R8) {
-            if (rw != img->width || rh != img->height) {
-                memset(img->pixels, 0, (size_t)img->width * (size_t)img->height * sizeof(uint32_t));
-            }
-            uint32_t* temp = (uint32_t*)malloc((size_t)rw * (size_t)rh * sizeof(uint32_t));
-            if (temp) {
-                glReadPixels(rx0, ry0, rw, rh, GL_RGBA, GL_UNSIGNED_BYTE, temp);
-                int dst_ox = rx0 - img->x;
-                int dst_oy = ry0 - img->y;
-                for (int r = 0; r < rh; r++) {
-                    for (int c = 0; c < rw; c++) {
-                        uint32_t v = temp[r * rw + c] & 0xFFu;
-                        img->pixels[(dst_oy + r) * img->width + (dst_ox + c)] = 0xFF000000u | (v << 16) | (v << 8) | v;
-                    }
-                }
-                free(temp);
-            }
-        } else if (rx0 == img->x && ry0 == img->y && rw == img->width && rh == img->height) {
-            glReadPixels(img->x, img->y, img->width, img->height, GL_RGBA, GL_UNSIGNED_BYTE, img->pixels);
+        GLuint read_fbo = 0;
+        int temp_fbo = 0;
+        if (img->has_fbo && img->fbo != 0) {
+            read_fbo = img->fbo;
+            glBindFramebuffer(GL_FRAMEBUFFER, read_fbo);
         } else {
-            memset(img->pixels, 0, (size_t)img->width * (size_t)img->height * sizeof(uint32_t));
-            uint32_t* temp = (uint32_t*)malloc((size_t)rw * (size_t)rh * sizeof(uint32_t));
-            if (temp) {
-                glReadPixels(rx0, ry0, rw, rh, GL_RGBA, GL_UNSIGNED_BYTE, temp);
-                int dst_ox = rx0 - img->x;
-                int dst_oy = ry0 - img->y;
-                for (int r = 0; r < rh; r++) {
-                    memcpy(&img->pixels[(dst_oy + r) * img->width + dst_ox], &temp[r * rw], (size_t)rw * sizeof(uint32_t));
-                }
-                free(temp);
+            glGenFramebuffers(1, &read_fbo);
+            glBindFramebuffer(GL_FRAMEBUFFER, read_fbo);
+            glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex->id, 0);
+            temp_fbo = 1;
+        }
+
+        glReadPixels(0, 0, tw, th, GL_RGBA, GL_UNSIGNED_BYTE, tex->pixels);
+        if (tex->format == ZEN_IMAGE_FORMAT_R8) {
+            size_t total = (size_t)tw * (size_t)th;
+            for (size_t i = 0; i < total; i++) {
+                uint32_t v = tex->pixels[i] & 0xFFu;
+                tex->pixels[i] = 0xFF000000u | (v << 16) | (v << 8) | v;
             }
         }
 
-        glBindFramebuffer(GL_FRAMEBUFFER, prev_fbo);
-        img->cpu_dirty = 0;
+        glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)prev_fbo);
+        if (temp_fbo && read_fbo != 0) {
+            glDeleteFramebuffers(1, &read_fbo);
+        }
+        tex->cpu_dirty = 0;
+        tex->gpu_dirty = 0;
     }
 }
 
 void zen_image_sync_to_gpu(ZenImage* img) {
-    if (!img || !img->texture || !img->gpu_dirty || !img->pixels) return;
-    zen_ensure_context();
-    glBindTexture(GL_TEXTURE_2D, img->texture->id);
-    if (img->texture->format == ZEN_IMAGE_FORMAT_R8) {
-        size_t count = (size_t)img->width * (size_t)img->height;
-        unsigned char* temp = (unsigned char*)malloc(count);
-        if (temp) {
-            for (size_t i = 0; i < count; i++) {
-                temp[i] = (unsigned char)(img->pixels[i] & 0xFFu);
-            }
-            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-            glTexSubImage2D(GL_TEXTURE_2D, 0, img->x, img->y, img->width, img->height, GL_RED, GL_UNSIGNED_BYTE, temp);
-            glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-            free(temp);
-        }
-    } else {
-        glTexSubImage2D(GL_TEXTURE_2D, 0, img->x, img->y, img->width, img->height, GL_RGBA, GL_UNSIGNED_BYTE, img->pixels);
+    if (!img || !img->texture) return;
+    ZenTexture* tex = img->texture;
+    if (!tex->gpu_dirty || !tex->pixels) return;
+
+    int tw = tex->width;
+    int th = tex->height;
+    if (tw <= 0 || th <= 0) {
+        tex->gpu_dirty = 0;
+        return;
     }
-    img->gpu_dirty = 0;
+
+    int dx0, dy0, dx1, dy1;
+    if (!tex->gpu_initialized) {
+        dx0 = 0;
+        dy0 = 0;
+        dx1 = tw;
+        dy1 = th;
+        tex->gpu_initialized = 1;
+    } else {
+        dx0 = (tex->dirty_x0 < 0) ? 0 : tex->dirty_x0;
+        dy0 = (tex->dirty_y0 < 0) ? 0 : tex->dirty_y0;
+        dx1 = (tex->dirty_x1 > tw) ? tw : tex->dirty_x1;
+        dy1 = (tex->dirty_y1 > th) ? th : tex->dirty_y1;
+    }
+
+    int dw = dx1 - dx0;
+    int dh = dy1 - dy0;
+    if (dw > 0 && dh > 0) {
+        zen_ensure_context();
+        glBindTexture(GL_TEXTURE_2D, tex->id);
+        if (tex->format == ZEN_IMAGE_FORMAT_R8) {
+            size_t count = (size_t)dw * (size_t)dh;
+            unsigned char* temp = (unsigned char*)malloc(count);
+            if (temp) {
+                for (int r = 0; r < dh; r++) {
+                    const uint32_t* src_row = tex->pixels + (size_t)(dy0 + r) * (size_t)tw + (size_t)dx0;
+                    unsigned char* dst_row = temp + (size_t)r * (size_t)dw;
+                    for (int c = 0; c < dw; c++) {
+                        dst_row[c] = (unsigned char)(src_row[c] & 0xFFu);
+                    }
+                }
+                glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+                glTexSubImage2D(GL_TEXTURE_2D, 0, dx0, dy0, dw, dh, GL_RED, GL_UNSIGNED_BYTE, temp);
+                glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+                free(temp);
+            }
+        } else if (dx0 == 0 && dw == tw) {
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, dy0, tw, dh, GL_RGBA, GL_UNSIGNED_BYTE,
+                            tex->pixels + (size_t)dy0 * (size_t)tw);
+        } else {
+            glPixelStorei(GL_UNPACK_ROW_LENGTH, tw);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, dx0, dy0, dw, dh, GL_RGBA, GL_UNSIGNED_BYTE,
+                            tex->pixels + (size_t)dy0 * (size_t)tw + (size_t)dx0);
+            glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+        }
+    }
+
+    tex->gpu_dirty = 0;
+    tex->dirty_x0 = tw;
+    tex->dirty_y0 = th;
+    tex->dirty_x1 = 0;
+    tex->dirty_y1 = 0;
 }
 
 uint32_t zen_image_get_pixel(ZenImage* img, int x, int y) {
-    if (!img || x < 0 || y < 0 || x >= img->width || y >= img->height) return 0;
+    if (!img || !img->texture || x < 0 || y < 0 || x >= img->width || y >= img->height) return 0;
     zen__ensure_cpu_pixels(img);
-    if (!img->pixels) return 0;
-    return img->pixels[y * img->width + x];
+    ZenTexture* tex = img->texture;
+    if (!tex->pixels) return 0;
+    int tx = img->x + x;
+    int ty = img->y + y;
+    return tex->pixels[(size_t)ty * (size_t)tex->width + (size_t)tx];
 }
 
 void zen_image_set_pixel(ZenImage* img, int x, int y, uint32_t color) {
-    if (!img || x < 0 || y < 0 || x >= img->width || y >= img->height) return;
+    if (!img || !img->texture || x < 0 || y < 0 || x >= img->width || y >= img->height) return;
     zen__ensure_cpu_pixels(img);
-    if (!img->pixels) return;
-    img->pixels[y * img->width + x] = color;
-    img->gpu_dirty = 1;
+    ZenTexture* tex = img->texture;
+    if (!tex->pixels) return;
+    int tx = img->x + x;
+    int ty = img->y + y;
+    tex->pixels[(size_t)ty * (size_t)tex->width + (size_t)tx] = color;
+    zen__mark_gpu_dirty_rect(tex, tx, ty, tx + 1, ty + 1);
+}
+
+void zen_image_fill_rect(ZenImage* img, int x, int y, int width, int height, uint32_t color) {
+    if (!img || !img->texture || width <= 0 || height <= 0) return;
+    int x0 = (x < 0) ? 0 : x;
+    int y0 = (y < 0) ? 0 : y;
+    int x1 = (x + width > img->width) ? img->width : (x + width);
+    int y1 = (y + height > img->height) ? img->height : (y + height);
+    if (x0 >= x1 || y0 >= y1) return;
+
+    ZenTexture* tex = img->texture;
+    int tw = tex->width;
+    int th = tex->height;
+    int tx0 = img->x + x0;
+    int ty0 = img->y + y0;
+    int tx1 = img->x + x1;
+    int ty1 = img->y + y1;
+
+    // 物理テクスチャ全体を上書きする場合は glReadPixels をスキップする
+    if (tx0 == 0 && ty0 == 0 && tx1 == tw && ty1 == th) {
+        if (zen_batch_has_pending_draws(img)) {
+            zen_batch_flush_image(img);
+        }
+        if (!tex->pixels) {
+            tex->pixels = (uint32_t*)malloc((size_t)tw * (size_t)th * sizeof(uint32_t));
+        }
+        if (!tex->pixels) return;
+        size_t total = (size_t)tw * (size_t)th;
+        if (color == 0) {
+            memset(tex->pixels, 0, total * sizeof(uint32_t));
+        } else {
+            uint32_t* dst = tex->pixels;
+            for (size_t i = 0; i < total; i++) {
+                dst[i] = color;
+            }
+        }
+        tex->cpu_dirty = 0;
+        zen__mark_gpu_dirty_rect(tex, 0, 0, tw, th);
+        return;
+    }
+
+    zen__ensure_cpu_pixels(img);
+    if (!tex->pixels) return;
+
+    int fill_w = tx1 - tx0;
+    for (int ry = ty0; ry < ty1; ry++) {
+        uint32_t* row = tex->pixels + (size_t)ry * (size_t)tw + (size_t)tx0;
+        if (color == 0) {
+            memset(row, 0, (size_t)fill_w * sizeof(uint32_t));
+        } else {
+            for (int cx = 0; cx < fill_w; cx++) {
+                row[cx] = color;
+            }
+        }
+    }
+    zen__mark_gpu_dirty_rect(tex, tx0, ty0, tx1, ty1);
 }
 
 void zen_image_get_pixels(ZenImage* img, uint32_t* out_pixels) {
-    if (!img || !out_pixels) return;
+    if (!img || !img->texture || !out_pixels || img->width <= 0 || img->height <= 0) return;
     zen__ensure_cpu_pixels(img);
-    if (!img->pixels) return;
-    memcpy(out_pixels, img->pixels, (size_t)img->width * (size_t)img->height * sizeof(uint32_t));
+    ZenTexture* tex = img->texture;
+    if (!tex->pixels) return;
+
+    int tw = tex->width;
+    if (img->x == 0 && img->width == tw) {
+        memcpy(out_pixels,
+               tex->pixels + (size_t)img->y * (size_t)tw,
+               (size_t)img->width * (size_t)img->height * sizeof(uint32_t));
+    } else {
+        size_t row_bytes = (size_t)img->width * sizeof(uint32_t);
+        for (int r = 0; r < img->height; r++) {
+            memcpy(out_pixels + (size_t)r * (size_t)img->width,
+                   tex->pixels + (size_t)(img->y + r) * (size_t)tw + (size_t)img->x,
+                   row_bytes);
+        }
+    }
 }
 
 void zen_image_set_pixels(ZenImage* img, const uint32_t* in_pixels) {
-    if (!img || !in_pixels) return;
-    if (!img->pixels) {
-        img->pixels = (uint32_t*)calloc((size_t)img->width * (size_t)img->height, sizeof(uint32_t));
+    if (!img || !img->texture || !in_pixels || img->width <= 0 || img->height <= 0) return;
+    ZenTexture* tex = img->texture;
+    int tw = tex->width;
+    int th = tex->height;
+
+    // 物理テクスチャ全体を一括更新する場合は glReadPixels をスキップする
+    if (img->x == 0 && img->y == 0 && img->width == tw && img->height == th) {
+        if (zen_batch_has_pending_draws(img)) {
+            zen_batch_flush_image(img);
+        }
+        if (!tex->pixels) {
+            tex->pixels = (uint32_t*)malloc((size_t)tw * (size_t)th * sizeof(uint32_t));
+        }
+        if (!tex->pixels) return;
+        memcpy(tex->pixels, in_pixels, (size_t)tw * (size_t)th * sizeof(uint32_t));
+        tex->cpu_dirty = 0;
+        zen__mark_gpu_dirty_rect(tex, 0, 0, tw, th);
+        return;
     }
-    if (img->pixels) {
-        memcpy(img->pixels, in_pixels, (size_t)img->width * (size_t)img->height * sizeof(uint32_t));
+
+    zen__ensure_cpu_pixels(img);
+    if (!tex->pixels) return;
+
+    size_t row_bytes = (size_t)img->width * sizeof(uint32_t);
+    for (int r = 0; r < img->height; r++) {
+        memcpy(tex->pixels + (size_t)(img->y + r) * (size_t)tw + (size_t)img->x,
+               in_pixels + (size_t)r * (size_t)img->width,
+               row_bytes);
     }
-    img->cpu_dirty = 0;
-    img->gpu_dirty = 1;
-    zen_image_sync_to_gpu(img);
+    zen__mark_gpu_dirty_rect(tex, img->x, img->y, img->x + img->width, img->y + img->height);
 }
 
 ZenImage* zen_image_clone(const ZenImage* src) {
@@ -589,30 +731,55 @@ ZenImage* zen_image_clone(const ZenImage* src) {
     zen_ensure_context();
 
     zen__ensure_cpu_pixels((ZenImage*)src);
-    if (!src->pixels) return NULL;
+    ZenTexture* tex = src->texture;
+    if (!tex->pixels) return NULL;
 
-    ZenImage* clone = zen_image_create_from_pixels(src->width, src->height, src->pixels);
+    ZenImage* clone = NULL;
+    if (src->x == 0 && src->width == tex->width) {
+        clone = zen_image_create_from_pixels(src->width, src->height,
+                                             tex->pixels + (size_t)src->y * (size_t)tex->width);
+    } else {
+        uint32_t* sub_buf = (uint32_t*)malloc((size_t)src->width * (size_t)src->height * sizeof(uint32_t));
+        if (!sub_buf) return NULL;
+        zen_image_get_pixels((ZenImage*)src, sub_buf);
+        clone = zen_image_create_from_pixels(src->width, src->height, sub_buf);
+        free(sub_buf);
+    }
     if (!clone) return NULL;
 
-    if (src->texture) {
-        zen_image_set_filter(clone, src->texture->filter);
-    }
+    zen_image_set_filter(clone, tex->filter);
+    zen_image_set_wrap(clone, tex->wrap);
     return clone;
 }
 
 int zen_image_save(ZenImage* img, const char* filepath) {
-    if (!img || !filepath) return 0;
+    if (!img || !img->texture || !filepath || img->width <= 0 || img->height <= 0) return 0;
     zen__ensure_cpu_pixels(img);
-    if (!img->pixels) return 0;
+    ZenTexture* tex = img->texture;
+    if (!tex->pixels) return 0;
 
+    uint32_t* temp_buf = NULL;
+    const uint32_t* save_pixels = NULL;
+    if (img->x == 0 && img->width == tex->width) {
+        save_pixels = tex->pixels + (size_t)img->y * (size_t)tex->width;
+    } else {
+        temp_buf = (uint32_t*)malloc((size_t)img->width * (size_t)img->height * sizeof(uint32_t));
+        if (!temp_buf) return 0;
+        zen_image_get_pixels(img, temp_buf);
+        save_pixels = temp_buf;
+    }
+
+    int ok = 0;
     const char* ext = strrchr(filepath, '.');
     if (ext && (zen_strcasecmp(ext, ".bmp") == 0)) {
-        return stbi_write_bmp(filepath, img->width, img->height, 4, img->pixels) ? 1 : 0;
+        ok = stbi_write_bmp(filepath, img->width, img->height, 4, save_pixels) ? 1 : 0;
     } else if (ext && (zen_strcasecmp(ext, ".tga") == 0)) {
-        return stbi_write_tga(filepath, img->width, img->height, 4, img->pixels) ? 1 : 0;
+        ok = stbi_write_tga(filepath, img->width, img->height, 4, save_pixels) ? 1 : 0;
     } else if (ext && (zen_strcasecmp(ext, ".jpg") == 0 || zen_strcasecmp(ext, ".jpeg") == 0)) {
-        return stbi_write_jpg(filepath, img->width, img->height, 4, img->pixels, 90) ? 1 : 0;
+        ok = stbi_write_jpg(filepath, img->width, img->height, 4, save_pixels, 90) ? 1 : 0;
     } else {
-        return stbi_write_png(filepath, img->width, img->height, 4, img->pixels, img->width * 4) ? 1 : 0;
+        ok = stbi_write_png(filepath, img->width, img->height, 4, save_pixels, img->width * 4) ? 1 : 0;
     }
+    if (temp_buf) free(temp_buf);
+    return ok;
 }

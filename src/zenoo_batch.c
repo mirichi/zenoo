@@ -1019,6 +1019,7 @@ void zen_batch_clear_clips(void) {
 }
 
 int zen_batch_has_pending_draws(ZenImage* image) {
+    if (image && s_target_count <= 0) return 0;
     ZenDrawQueue* q = image ? queue_for_target(image, 0) : &s_screen_queue;
     return queue_has_pending(q);
 }

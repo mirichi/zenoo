@@ -11,33 +11,39 @@ Source of Truth: `lib/zenoo/image.rb`, `lib/zenoo/native.rb`
 | `#slice_tiles(xcount = 1, ycount = 1, tile_width: nil, tile_height: nil)` | 指定したピクセルサイズまたは分割数で画像を格子状に分割した Image の配列を返す | `lib/zenoo/image.rb:L19` |
 | `.load_tiles(filename, xcount = 1, ycount = 1, tile_width: nil, tile_height: nil)` | ファイルから画像をロードし、格子状に分割した配列を生成 | `lib/zenoo/image.rb:L59` |
 | `#get_pixel(x, y)` | ピクセル色取得: image.get_pixel(x, y) -> Color | `lib/zenoo/image.rb:L69` |
-| `#set_pixel(x, y, color)` | ピクセル色設定: image.set_pixel(x, y, color) | `lib/zenoo/image.rb:L83` |
-| `.render_to(target)` | オフスクリーンFBO描画ブロック | `lib/zenoo/image.rb:L101` |
-| `#clear(color = :clear)` | 画像のクリア (引数省略時は透明色 [0, 0, 0, 0]) | `lib/zenoo/image.rb:L140` |
-| `#apply_filter(shader, uniforms: nil)` | シェーダーフィルターの適用 (画像加工・ポストプロセス) | `lib/zenoo/image.rb:L153` |
-| `#apply_filter!(shader, uniforms: nil)` | 破壊版: 自身のテクスチャをシェーダー処理で上書き加工します | `lib/zenoo/image.rb:L168` |
-| `#initialize(width, height, color = nil, filter: nil, msaa: nil)` | 指定サイズの空 `Image` を生成する。 | `lib/zenoo/native.rb:L136` |
-| `.load(path, filter: nil)` | 画像ファイルを読み込んで `Image` を生成する。 | `lib/zenoo/native.rb:L175` |
-| `.from_pixels(width, height, pixels, filter: nil)` | RGBA ピクセル配列のバイナリ文字列から `Image` を生成します。 | `lib/zenoo/native.rb:L192` |
-| `.create_msaa(w, h, samples = 4)` | MSAA 対応のオフスクリーン描画用 `Image` を生成します。 | `lib/zenoo/native.rb:L237` |
-| `.reset_render_target` | 描画先レンダーターゲットをデフォルトのウィンドウバックバッファに戻します。 | `lib/zenoo/native.rb:L247` |
-| `.default_texture_filter` | 新規作成される画像にデフォルトで適用されるテクスチャ補間フィルタを取得します。 | `lib/zenoo/native.rb:L263` |
-| `.default_texture_filter=(val)` | 新規作成される画像のデフォルトのテクスチャ補間フィルタを設定します。 | `lib/zenoo/native.rb:L270` |
-| `#width` | 画像の論理幅をピクセル単位で返します。 | `lib/zenoo/native.rb:L277` |
-| `#height` | 画像の論理高さをピクセル単位で返します。 | `lib/zenoo/native.rb:L284` |
-| `#x` | 親テクスチャ内におけるこの画像の切り出し開始 X 座標（ピクセル）を返します。 | `lib/zenoo/native.rb:L291` |
-| `#y` | 親テクスチャ内におけるこの画像の切り出し開始 Y 座標（ピクセル）を返します。 | `lib/zenoo/native.rb:L298` |
-| `#texture_width` | GPU 上の物理テクスチャ全体の幅をピクセル単位で返します。 | `lib/zenoo/native.rb:L305` |
-| `#texture_height` | GPU 上の物理テクスチャ全体の高さをピクセル単位で返します。 | `lib/zenoo/native.rb:L312` |
-| `#texture_id` | OpenGL / WebGL のネイティブテクスチャ ID を返します。 | `lib/zenoo/native.rb:L319` |
-| `#uv` | テクスチャ全体における正規化 UV 座標 `[u, v, uw, vh]` を返します。 | `lib/zenoo/native.rb:L326` |
-| `#sub_image?` | この画像が親テクスチャの一部を切り出したサブ画像かどうかを返します。 | `lib/zenoo/native.rb:L333` |
-| `#texture_filter` | この画像に適用されているテクスチャ補間フィルタを取得します。 | `lib/zenoo/native.rb:L340` |
-| `#texture_filter=(val)` | この画像の拡大・縮小時のテクスチャ補間フィルタを設定します。 | `lib/zenoo/native.rb:L347` |
-| `#replace_texture!(src)` | 別の `Image` が保持する GPU テクスチャ実体でこの画像のテクスチャを置き換えます。 | `lib/zenoo/native.rb:L355` |
-| `#msaa?` | MSAA レンダーターゲット用の画像かどうかを返します。 | `lib/zenoo/native.rb:L364` |
-| `#msaa_samples` | MSAA サンプル数を返します（無効時は `0`）。 | `lib/zenoo/native.rb:L371` |
-| `#sub_image(sx, sy, sw, sh)` | 部分領域を切り出した新しいサブ `Image` を返します（テクスチャ実体は共有）。 | `lib/zenoo/native.rb:L389` |
-| `#sync` | CPU 側のピクセル変更を GPU テクスチャへ同期します。 | `lib/zenoo/native.rb:L455` |
-| `#clone` | この画像の独立した複製（ディープコピー）を作成して返します。 | `lib/zenoo/native.rb:L463` |
-| `#save(filepath)` | 画像を PNG 等の画像ファイルへ保存します。 | `lib/zenoo/native.rb:L474` |
+| `#set_pixel(x, y, color)` | ピクセル色設定: image.set_pixel(x, y, color) | `lib/zenoo/image.rb:L135` |
+| `#fill_rect(x, y, width, height, color)` | 指定した矩形領域のピクセルを単色で高速に塗りつぶします（画像範囲外は自動クリップ）。 | `lib/zenoo/image.rb:L178` |
+| `#get_pixels` | 画像領域全体の RGBA ピクセルデータをバイナリ文字列（各成分 0〜255、`width * height * 4` バイト）として取得します。 | `lib/zenoo/image.rb:L192` |
+| `#set_pixels(pixels)` | RGBA バイナリ文字列（各成分 0〜255、最低 `width * height * 4` バイト）から画像領域全体のピクセルを一括設定します。 | `lib/zenoo/image.rb:L201` |
+| `.render_to(target)` | オフスクリーンFBO描画ブロック | `lib/zenoo/image.rb:L221` |
+| `#clear(color = :clear)` | 画像のクリア (引数省略時は透明色 [0, 0, 0, 0]) | `lib/zenoo/image.rb:L260` |
+| `#apply_filter(shader, uniforms: nil)` | シェーダーフィルターの適用 (画像加工・ポストプロセス) | `lib/zenoo/image.rb:L273` |
+| `#apply_filter!(shader, uniforms: nil)` | 破壊版: 自身のテクスチャをシェーダー処理で上書き加工します | `lib/zenoo/image.rb:L288` |
+| `#initialize(width, height, color = nil, filter: nil, msaa: nil, depth: false, wrap: nil)` | 指定サイズの空 `Image` を生成する。 | `lib/zenoo/native.rb:L147` |
+| `.load(path, filter: nil, wrap: nil)` | 画像ファイルを読み込んで `Image` を生成する。 | `lib/zenoo/native.rb:L196` |
+| `.from_pixels(width, height, pixels, filter: nil, wrap: nil)` | RGBA ピクセル配列のバイナリ文字列から `Image` を生成します。 | `lib/zenoo/native.rb:L216` |
+| `.create_msaa(w, h, samples = 4)` | MSAA 対応のオフスクリーン描画用 `Image` を生成します。 | `lib/zenoo/native.rb:L263` |
+| `.reset_render_target` | 描画先レンダーターゲットをデフォルトのウィンドウバックバッファに戻します。 | `lib/zenoo/native.rb:L273` |
+| `.default_texture_filter` | 新規作成される画像にデフォルトで適用されるテクスチャ補間フィルタを取得します。 | `lib/zenoo/native.rb:L289` |
+| `.default_texture_filter=(val)` | 新規作成される画像のデフォルトのテクスチャ補間フィルタを設定します。 | `lib/zenoo/native.rb:L296` |
+| `#width` | 画像の論理幅をピクセル単位で返します。 | `lib/zenoo/native.rb:L303` |
+| `#height` | 画像の論理高さをピクセル単位で返します。 | `lib/zenoo/native.rb:L310` |
+| `#x` | 親テクスチャ内におけるこの画像の切り出し開始 X 座標（ピクセル）を返します。 | `lib/zenoo/native.rb:L317` |
+| `#y` | 親テクスチャ内におけるこの画像の切り出し開始 Y 座標（ピクセル）を返します。 | `lib/zenoo/native.rb:L324` |
+| `#texture_width` | GPU 上の物理テクスチャ全体の幅をピクセル単位で返します。 | `lib/zenoo/native.rb:L331` |
+| `#texture_height` | GPU 上の物理テクスチャ全体の高さをピクセル単位で返します。 | `lib/zenoo/native.rb:L338` |
+| `#texture_id` | OpenGL / WebGL のネイティブテクスチャ ID を返します。 | `lib/zenoo/native.rb:L345` |
+| `#uv` | テクスチャ全体における正規化 UV 座標 `[u, v, uw, vh]` を返します。 | `lib/zenoo/native.rb:L352` |
+| `#sub_image?` | この画像が親テクスチャの一部を切り出したサブ画像かどうかを返します。 | `lib/zenoo/native.rb:L359` |
+| `#texture_filter` | この画像に適用されているテクスチャ補間フィルタを取得します。 | `lib/zenoo/native.rb:L366` |
+| `#texture_filter=(val)` | この画像の拡大・縮小時のテクスチャ補間フィルタを設定します。 | `lib/zenoo/native.rb:L373` |
+| `#texture_wrap` | この画像に適用されているテクスチャラップモードを取得します。 | `lib/zenoo/native.rb:L380` |
+| `#texture_wrap=(val)` | この画像のテクスチャラップモードを設定します。 | `lib/zenoo/native.rb:L387` |
+| `#depth?` | オフスクリーン描画用 FBO に深度バッファ（24bit）が有効かどうかを返します。 | `lib/zenoo/native.rb:L394` |
+| `#replace_texture!(src)` | 別の `Image` が保持する GPU テクスチャ実体でこの画像のテクスチャを置き換えます。 | `lib/zenoo/native.rb:L402` |
+| `#msaa?` | MSAA レンダーターゲット用の画像かどうかを返します。 | `lib/zenoo/native.rb:L411` |
+| `#msaa_samples` | MSAA サンプル数を返します（無効時は `0`）。 | `lib/zenoo/native.rb:L418` |
+| `#sub_image(sx, sy, sw, sh)` | 部分領域を切り出した新しいサブ `Image` を返します（テクスチャ実体は共有）。 | `lib/zenoo/native.rb:L436` |
+| `#sync` | CPU 側のピクセル変更を GPU テクスチャへ同期します。 | `lib/zenoo/native.rb:L502` |
+| `#clone` | この画像の独立した複製（ディープコピー）を作成して返します。 | `lib/zenoo/native.rb:L510` |
+| `#save(filepath)` | 画像を PNG 等の画像ファイルへ保存します。 | `lib/zenoo/native.rb:L521` |

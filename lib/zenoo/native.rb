@@ -178,7 +178,13 @@ module Zenoo
       Native::C.zen_image_set_wrap(ptr, wrap_id) unless wrap_id.nil?
       Native::C.zen_image_set_depth(ptr, 1) if depth
       __bind_ptr(ptr)
-      clear(color) unless color.nil?
+      unless color.nil?
+        if samples > 0
+          clear(color)
+        else
+          Native::C.zen_image_fill_rect(ptr, 0, 0, w, h, Image.__color_to_abgr(color))
+        end
+      end
     end
 
     # 画像ファイルを読み込んで `Image` を生成する。

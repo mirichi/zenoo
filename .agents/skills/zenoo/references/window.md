@@ -78,45 +78,53 @@ Source of Truth: `lib/zenoo/window.rb`
 | `.camera=(cam)` | 描画に使用するカメラを設定します（`nil` でカメラ解除）。 | `lib/zenoo/window.rb:L873` |
 | `.without_camera` | カメラを一時的に無効化して UI などを画面ピクセル座標で描画 | `lib/zenoo/window.rb:L882` |
 | `.flush` | 現在までに予約された描画コマンドと、以降の描画コマンドのあいだに Z ソートの区切り（パス境界）を設けます。 | `lib/zenoo/window.rb:L894` |
-| `.camera_enabled?` | 現在描画に対してカメラが有効に適用されているかどうかを返します。 | `lib/zenoo/window.rb:L901` |
-| `.to_world(sx, sy)` | 画面座標 -> ワールド座標変換 (マウス位置など) | `lib/zenoo/window.rb:L911` |
-| `.to_screen(wx, wy)` | ワールド座標 -> 画面座標変換 | `lib/zenoo/window.rb:L925` |
-| `.current_clip` | 現在有効なクリッピング矩形 `[x, y, w, h]` を取得します（未設定時は `nil`）。 | `lib/zenoo/window.rb:L953` |
-| `.clip(x, y, w, h, local: false, z: 0.0)` | 指定した矩形範囲内に描画を限定するクリッピングブロックを実行します（ネスト対応・親領域との交差で自動クリップ）。 | `lib/zenoo/window.rb:L1033` |
-| `.draw_rect(x, y, w, h, color: nil, alpha: 255, radius: 0.0, border_color: nil, border_width: nil, shadow_blur: 0.0, shadow_color: nil, angle: 0.0, pivot: nil, image: nil, blend: :alpha, camera: true, z: 0.0)` | SDF 角丸矩形描画 (アンチエイリアス・枠線・ドロップシャドウ・回転・画像マッピング対応) | `lib/zenoo/window.rb:L1075` |
-| `.draw_circle(x, y, r, ry = nil, color: nil, alpha: 255, border_color: nil, border_width: nil, shadow_blur: 0.0, shadow_color: nil, angle: 0.0, image: nil, blend: :alpha, camera: true, z: 0.0)` | SDF 円 / 楕円描画 (解析的アンチエイリアス・回転・画像マッピング・枠線・ドロップシャドウ対応) | `lib/zenoo/window.rb:L1206` |
-| `.draw(x, y, image, width: nil, height: nil, anchor: :center, pivot: :center, color: nil, angle: 0.0, scale: nil, scale_x: 1.0, scale_y: 1.0, alpha: 255, blend: nil, shader: nil, uniforms: nil, image_override: nil, camera: true, z: 0.0)` | 画像またはメッシュを描画します | `lib/zenoo/window.rb:L1293` |
-| `.draw_triangle(x1, y1, x2, y2, x3, y3, color: :white, alpha: 255, blend: :alpha, camera: true, z: 0.0)` | 三角形描画 (GPUポリゴンラスタライズ描画) | `lib/zenoo/window.rb:L1597` |
-| `.draw_line(x1, y1, x2, y2, color: :white, alpha: 255, width: 1.0, cap: :butt, border_color: nil, border_width: nil, shadow_blur: 0.0, shadow_color: nil, blend: :alpha, camera: true, z: 0.0)` | SDF 線分描画 (解析的アンチエイリアス・端点形状・枠線・影対応) | `lib/zenoo/window.rb:L1655` |
-| `.draw_text(x, y, text, font: nil, size: 24, color: :white, alpha: 255, align: :left, valign: :top, line_spacing: nil, weight: 0.0, outline_width: 0.0, outline_color: :black, shadow_blur: 0.0, shadow_color: nil, shadow_dx: 0.0, shadow_dy: 0.0, sdf: nil, blend: :alpha, camera: true, z: 0.0, &block)` | 高品質 SDF テキスト描画 API (改行・アライメント対応) | `lib/zenoo/window.rb:L1879` |
+| `.depth_test` | 深度テスト（Zバッファ判定）が有効かどうかを返します（デフォルト: `false`）。 | `lib/zenoo/window.rb:L901` |
+| `.depth_test=(enabled)` | 深度テスト（Zバッファ判定）の有効・無効を切り替えます。 | `lib/zenoo/window.rb:L908` |
+| `.depth_write` | 深度バッファへの書き込みが有効かどうかを返します（デフォルト: `true`）。 | `lib/zenoo/window.rb:L916` |
+| `.depth_write=(enabled)` | 深度バッファへの書き込みの有効・無効を切り替えます。 | `lib/zenoo/window.rb:L923` |
+| `.cull_face` | 背面カリングモードを取得します（デフォルト: `:none`）。 | `lib/zenoo/window.rb:L930` |
+| `.cull_face=(mode)` | 背面カリングモードを設定します。 | `lib/zenoo/window.rb:L937` |
+| `.clear_depth` | 現在の描画先の深度バッファ（Zバッファ）をクリアします。 | `lib/zenoo/window.rb:L942` |
+| `.with_depth(test: true, write: true, cull: nil)` | ブロック内のみ深度テスト・書き込み・カリング設定を一時変更します。 | `lib/zenoo/window.rb:L951` |
+| `.camera_enabled?` | 現在描画に対してカメラが有効に適用されているかどうかを返します。 | `lib/zenoo/window.rb:L974` |
+| `.to_world(sx, sy)` | 画面座標 -> ワールド座標変換 (マウス位置など) | `lib/zenoo/window.rb:L984` |
+| `.to_screen(wx, wy)` | ワールド座標 -> 画面座標変換 | `lib/zenoo/window.rb:L998` |
+| `.current_clip` | 現在有効なクリッピング矩形 `[x, y, w, h]` を取得します（未設定時は `nil`）。 | `lib/zenoo/window.rb:L1026` |
+| `.clip(x, y, w, h, local: false, z: 0.0)` | 指定した矩形範囲内に描画を限定するクリッピングブロックを実行します（ネスト対応・親領域との交差で自動クリップ）。 | `lib/zenoo/window.rb:L1106` |
+| `.draw_rect(x, y, w, h, color: nil, alpha: 255, radius: 0.0, border_color: nil, border_width: nil, shadow_blur: 0.0, shadow_color: nil, angle: 0.0, pivot: nil, image: nil, blend: :alpha, camera: true, z: 0.0)` | SDF 角丸矩形描画 (アンチエイリアス・枠線・ドロップシャドウ・回転・画像マッピング対応) | `lib/zenoo/window.rb:L1151` |
+| `.draw_circle(x, y, r, ry = nil, color: nil, alpha: 255, border_color: nil, border_width: nil, shadow_blur: 0.0, shadow_color: nil, angle: 0.0, image: nil, blend: :alpha, camera: true, z: 0.0)` | SDF 円 / 楕円描画 (解析的アンチエイリアス・回転・画像マッピング・枠線・ドロップシャドウ対応) | `lib/zenoo/window.rb:L1282` |
+| `.draw(x, y, image, width: nil, height: nil, anchor: :center, pivot: :center, color: nil, angle: 0.0, scale: nil, scale_x: 1.0, scale_y: 1.0, alpha: 255, blend: nil, shader: nil, uniforms: nil, image_override: nil, camera: true, z: 0.0)` | 画像またはメッシュを描画します | `lib/zenoo/window.rb:L1369` |
+| `.draw_triangle(x1, y1, x2, y2, x3, y3, color: :white, alpha: 255, blend: :alpha, camera: true, z: 0.0)` | 三角形描画 (GPUポリゴンラスタライズ描画) | `lib/zenoo/window.rb:L1673` |
+| `.draw_line(x1, y1, x2, y2, color: :white, alpha: 255, width: 1.0, cap: :butt, border_color: nil, border_width: nil, shadow_blur: 0.0, shadow_color: nil, blend: :alpha, camera: true, z: 0.0)` | SDF 線分描画 (解析的アンチエイリアス・端点形状・枠線・影対応) | `lib/zenoo/window.rb:L1731` |
+| `.draw_text(x, y, text, font: nil, size: 24, color: :white, alpha: 255, align: :left, valign: :top, line_spacing: nil, weight: 0.0, outline_width: 0.0, outline_color: :black, shadow_blur: 0.0, shadow_color: nil, shadow_dx: 0.0, shadow_dy: 0.0, sdf: nil, blend: :alpha, camera: true, z: 0.0, &block)` | 高品質 SDF テキスト描画 API (改行・アライメント対応) | `lib/zenoo/window.rb:L1955` |
 
 ## `Zenoo::Window::CharContext`
 
 | メソッド | 概要 | 定義 |
 | :--- | :--- | :--- |
-| `#char` | 描画対象の 1 文字 (`String`) | `lib/zenoo/window.rb:L1771` |
-| `#char=(v)` | 描画対象の文字を設定します | `lib/zenoo/window.rb:L1772` |
-| `#index` | 文字列全体の文字インデックス（0始まり） | `lib/zenoo/window.rb:L1773` |
-| `#index=(v)` | 文字インデックスを設定します | `lib/zenoo/window.rb:L1774` |
-| `#line_index` | 行番号インデックス（0始まり） | `lib/zenoo/window.rb:L1775` |
-| `#line_index=(v)` | 行番号インデックスを設定します | `lib/zenoo/window.rb:L1776` |
-| `#x` | 文字の描画 X 座標（ピクセル） | `lib/zenoo/window.rb:L1777` |
-| `#x=(v)` | 文字の描画 X 座標を設定します | `lib/zenoo/window.rb:L1778` |
-| `#y` | 文字の描画 Y 座標（ピクセル） | `lib/zenoo/window.rb:L1779` |
-| `#y=(v)` | 文字の描画 Y 座標を設定します | `lib/zenoo/window.rb:L1780` |
-| `#w` | 文字の幅（ピクセル） | `lib/zenoo/window.rb:L1781` |
-| `#w=(v)` | 文字の幅を設定します | `lib/zenoo/window.rb:L1782` |
-| `#h` | 文字の高さ（ピクセル） | `lib/zenoo/window.rb:L1783` |
-| `#h=(v)` | 文字の高さを設定します | `lib/zenoo/window.rb:L1784` |
-| `#visible` | この文字を描画するかどうか (`Boolean`) | `lib/zenoo/window.rb:L1785` |
-| `#visible=(v)` | この文字を描画するかどうかを設定します | `lib/zenoo/window.rb:L1786` |
-| `#outline_width` | 縁取り幅（ピクセル） | `lib/zenoo/window.rb:L1787` |
-| `#outline_width=(v)` | 縁取り幅を設定します | `lib/zenoo/window.rb:L1788` |
-| `#weight` | フォントの太さ補正値 (`-1.0..1.0` 程度、デフォルト: `0.0`) | `lib/zenoo/window.rb:L1789` |
-| `#weight=(v)` | フォントの太さ補正値を設定します | `lib/zenoo/window.rb:L1790` |
-| `#color` | この文字の描画色を取得します（初期値は `0..255` の `[r, g, b, a]`）。 | `lib/zenoo/window.rb:L1795` |
-| `#color=(val)` | この文字の描画色を設定します。 | `lib/zenoo/window.rb:L1802` |
-| `#outline_color` | この文字の縁取り色を取得します（初期値は `0..255` の `[r, g, b, a]`）。 | `lib/zenoo/window.rb:L1809` |
-| `#outline_color=(val)` | この文字の縁取り色を設定します。 | `lib/zenoo/window.rb:L1816` |
-| `#scale` | この文字の拡大倍率を取得します（デフォルト: `1.0`）。 | `lib/zenoo/window.rb:L1823` |
-| `#scale=(val)` | この文字の拡大倍率を設定します。 | `lib/zenoo/window.rb:L1830` |
+| `#char` | 描画対象の 1 文字 (`String`) | `lib/zenoo/window.rb:L1847` |
+| `#char=(v)` | 描画対象の文字を設定します | `lib/zenoo/window.rb:L1848` |
+| `#index` | 文字列全体の文字インデックス（0始まり） | `lib/zenoo/window.rb:L1849` |
+| `#index=(v)` | 文字インデックスを設定します | `lib/zenoo/window.rb:L1850` |
+| `#line_index` | 行番号インデックス（0始まり） | `lib/zenoo/window.rb:L1851` |
+| `#line_index=(v)` | 行番号インデックスを設定します | `lib/zenoo/window.rb:L1852` |
+| `#x` | 文字の描画 X 座標（ピクセル） | `lib/zenoo/window.rb:L1853` |
+| `#x=(v)` | 文字の描画 X 座標を設定します | `lib/zenoo/window.rb:L1854` |
+| `#y` | 文字の描画 Y 座標（ピクセル） | `lib/zenoo/window.rb:L1855` |
+| `#y=(v)` | 文字の描画 Y 座標を設定します | `lib/zenoo/window.rb:L1856` |
+| `#w` | 文字の幅（ピクセル） | `lib/zenoo/window.rb:L1857` |
+| `#w=(v)` | 文字の幅を設定します | `lib/zenoo/window.rb:L1858` |
+| `#h` | 文字の高さ（ピクセル） | `lib/zenoo/window.rb:L1859` |
+| `#h=(v)` | 文字の高さを設定します | `lib/zenoo/window.rb:L1860` |
+| `#visible` | この文字を描画するかどうか (`Boolean`) | `lib/zenoo/window.rb:L1861` |
+| `#visible=(v)` | この文字を描画するかどうかを設定します | `lib/zenoo/window.rb:L1862` |
+| `#outline_width` | 縁取り幅（ピクセル） | `lib/zenoo/window.rb:L1863` |
+| `#outline_width=(v)` | 縁取り幅を設定します | `lib/zenoo/window.rb:L1864` |
+| `#weight` | フォントの太さ補正値 (`-1.0..1.0` 程度、デフォルト: `0.0`) | `lib/zenoo/window.rb:L1865` |
+| `#weight=(v)` | フォントの太さ補正値を設定します | `lib/zenoo/window.rb:L1866` |
+| `#color` | この文字の描画色を取得します（初期値は `0..255` の `[r, g, b, a]`）。 | `lib/zenoo/window.rb:L1871` |
+| `#color=(val)` | この文字の描画色を設定します。 | `lib/zenoo/window.rb:L1878` |
+| `#outline_color` | この文字の縁取り色を取得します（初期値は `0..255` の `[r, g, b, a]`）。 | `lib/zenoo/window.rb:L1885` |
+| `#outline_color=(val)` | この文字の縁取り色を設定します。 | `lib/zenoo/window.rb:L1892` |
+| `#scale` | この文字の拡大倍率を取得します（デフォルト: `1.0`）。 | `lib/zenoo/window.rb:L1899` |
+| `#scale=(val)` | この文字の拡大倍率を設定します。 | `lib/zenoo/window.rb:L1906` |
